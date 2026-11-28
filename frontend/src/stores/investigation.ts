@@ -199,6 +199,8 @@ export const useInvestigationStore = defineStore('investigation', () => {
   });
   /** Dated edges exist: trace, paths by time and the timeline have something to work with. */
   const hasAmounts = computed(() => unified.value.edges.some((e) => e.__amount !== undefined && e.__t !== undefined));
+  /** Whether this case offers "Follow the money": what its type says, else only a graph that has money to follow. */
+  const offersTrace = computed(() => caseType.value?.analysis_defaults?.trace?.enabled ?? hasAmounts.value);
   const hasTimes = computed(() => unified.value.edges.some((e) => e.__t !== undefined));
 
   /** Confirmed roles by unified node id (annotations kind role). */
@@ -1087,6 +1089,7 @@ export const useInvestigationStore = defineStore('investigation', () => {
     sourceColors,
     unified,
     hasAmounts,
+    offersTrace,
     hasTimes,
     roles,
     entityTags,

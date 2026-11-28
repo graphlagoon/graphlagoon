@@ -94,7 +94,7 @@ async function loadTab(id: AdminTab, force = false) {
       await Promise.all([loadLibrary(), loadAuthoring(), caseTypes.value.length ? Promise.resolve() : loadCaseTypes()]);
       break;
     case 'case-types':
-      await Promise.all([loadCaseTypes(), loadAuthoring(), library.value.length ? Promise.resolve() : loadLibrary()]);
+      await Promise.all([loadCaseTypes(), loadAuthoring(), loadTypeContexts(), library.value.length ? Promise.resolve() : loadLibrary()]);
       break;
     case 'groups':
       // Users feed the member/inspector datalists; permissions feed the
@@ -135,6 +135,16 @@ async function loadAuthoring() {
     authoring.value = await api.getOrgAuthoring();
   } catch {
     /* older server: the editors work without the help */
+  }
+}
+/** The contexts this admin reads, for a case type's "Data" picker (the editor takes ids without them). */
+const typeContexts = ref<{ id: string; title: string }[]>([]);
+async function loadTypeContexts() {
+  if (typeContexts.value.length) return;
+  try {
+    typeContexts.value = (await api.getGraphContexts()).map((c) => ({ id: c.id, title: c.title }));
+  } catch {
+    /* the picker falls back to typing the id */
   }
 }
 const caseTypes = ref<CaseType[]>([]);
@@ -783,6 +793,7 @@ function openGraph(id: string) {
         :library="library"
         :authoring="authoring"
         :case-types="caseTypes.map((t) => ({ slug: t.slug, label: t.label }))"
+        :contexts="typeContexts"
         :busy="caseTypeBusy"
         @save="saveCaseType"
         @cancel="caseTypeDraft = null"

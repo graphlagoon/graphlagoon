@@ -58,7 +58,7 @@ Human twin: `GET /api/investigations`
 
 ### get_case
 
-Case summary: status and stage, its case type (label, outcomes, actions, fields, stages, notice, playbook), its fields, tags, settings (vocabularies), agent_suggest_kinds (the kinds of your writes that arrive as suggestions here: item kinds such as note, document, table and annotation kinds such as role, tag), deadline, the decisions so far (outcome, targets, review, hash), the confirmed roles and the counts of items, suggestions and entities.
+Case summary: status and stage, its case type (label, outcomes, actions, fields, stages, notice, playbook, and ``contexts``: where the data for this kind of case lives, ids for describe_context), its fields and ``missing_fields`` (required ones still empty: no decision or proposal without them), tags, settings (vocabularies), agent_suggest_kinds (the kinds of your writes that arrive as suggestions here: item kinds such as note, document, table and annotation kinds such as role, tag), deadline, the decisions so far (outcome, targets, review, hash), the confirmed roles and the counts of items, suggestions and entities.
 
 Human twin: `GET /api/investigations/{investigation_id}`
 
@@ -68,7 +68,7 @@ Human twin: `GET /api/investigations/{investigation_id}`
 
 ### create_case
 
-Open a new case owned by the person you act for. ``case_type`` is a slug from get_case_type (its required fields go in ``fields``); ``external_ref`` is the alert or ticket id: the same one again returns the case already opened for it (``created`` false), so a retry is safe.
+Open a new case owned by the person you act for. ``case_type`` is a slug from get_case_type; give the ``fields`` you know. A required field you do not have yet does not stop the case from opening unless the type asks for it at opening (``required_at`` "open"): ``missing_fields`` lists what a decision will need, never invent a value. ``external_ref`` is the alert or ticket id: the same one again returns the case already opened for it (``created`` false), so a retry is safe.
 
 Human twin: `POST /api/investigations`
 
@@ -243,7 +243,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items`
 
 ### import_file
 
-Import a delimited or fixed-width text file as a table/csv item, with the text inline (up to agent_upload_max_bytes, 10 MB by default; for a PDF, DOCX, image, XLSX or any other file use upload_file). ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter": ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type", "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges": [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}. ``props`` is {property: "t.col" | {"col", "convert" | "normalize"}}: a column reaches the graph only when a node or an edge lists it. For rows that are events or transactions, list the time and the measure in the edge ``props`` and name them in the spec: "edge_semantics": {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then dated (the case timeline and the trace read that) and carry an amount. Each row is one edge; to get one edge per pair with a count, add_table the aggregate and promote_tables it. The result's ``graph`` says what was built (nodes and edges by type, edges_with_time). The org's saved mappings are library docs of kind "mapping" (get_playbook lists and reads them; the body is the mapping JSON). {as: "enrichment", spec: {name, input: {delimiter, header}, key_column, columns, normalize?, match_node_types? (default every type), target?: "nodes" | "edges"}} adds its columns as properties of the nodes (or edges) already on the canvas whose key matches; values already there win unless overwrite. Bigger files: POST the bytes to /api/investigations/{id}/items?kind=table &subkind=csv&filename=… with the same token, then update_item. Needs the investigation.upload permission of the person you act for.
+Import a delimited or fixed-width text file as a table/csv item, with the text inline (up to agent_upload_max_bytes, 10 MB by default; for a PDF, DOCX, image, XLSX or any other file use upload_file). ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter": ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type", "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges": [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}. ``props`` is {property: "t.col" | {"col": "t.col", "convert": "cents" | "decimal_comma" | "trim" | "upper" | "digits"}}: a column reaches the graph only when a node or an edge lists it, always as alias.COLUMN; a number or a date needs no convert. For rows that are events or transactions, list the time and the measure in the edge ``props`` and name them in the spec: "edge_semantics": {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then dated (the case timeline and the trace read that) and carry an amount. Each row is one edge; to get one edge per pair with a count, add_table the aggregate and promote_tables it. The result's ``graph`` says what was built (nodes and edges by type, edges_with_time). The org's saved mappings are library docs of kind "mapping" (get_playbook lists and reads them; the body is the mapping JSON). {as: "enrichment", spec: {name, input: {delimiter, header}, key_column, columns, normalize?, match_node_types? (default every type), target?: "nodes" | "edges"}} adds its columns as properties of the nodes (or edges) already on the canvas whose key matches; values already there win unless overwrite. Bigger files: POST the bytes to /api/investigations/{id}/items?kind=table &subkind=csv&filename=… with the same token, then update_item. Needs the investigation.upload permission of the person you act for.
 
 Human twin: `POST /api/investigations/{investigation_id}/items`
 
@@ -773,7 +773,7 @@ Human twin: `POST /api/investigations/{investigation_id}/reports`, `GET /api/org
 
 ### propose_decision
 
-Propose the decision; a person records it (you never decide). ``outcome`` is one of the case type's outcomes (get_case shows the catalog) or, for a type without one, ``outcome_label`` + ``closes_case``. ``targets``: the entities it is about; ``tasks``: [{"action": &lt;the type's action id&gt;} or {"title": …, "assignee_kind": "agent", "agent_name": …}]; ``evidence``: [{"item_id", "version"}] of pinned versions (pin_evidence first). The rationale cites the evidence (E1, E2…). The person sees the decision panel filled in and records it, edits it or rejects it.
+Propose the decision; a person records it (you never decide). ``outcome`` is one of the case type's outcomes (get_case shows the catalog) or, for a type without one, ``outcome_label`` + ``closes_case``. ``targets``: the entities it is about; ``tasks``: [{"action": &lt;the type's action id&gt;} or {"title": …, "assignee_kind": "agent", "agent_name": …}]; ``evidence``: [{"item_id", "version"}] of pinned versions (pin_evidence first). The rationale cites the evidence (E1, E2…). The person sees the decision panel filled in and records it, edits it or rejects it. Refused with FIELD_REQUIRED while the case has ``missing_fields``.
 
 Human twin: `POST /api/investigations/{investigation_id}/annotations`
 
@@ -817,7 +817,7 @@ Human twin: `GET /api/investigations/{investigation_id}/events`, `GET /api/inves
 
 ### get_case_type
 
-The org's case types (slug, label, description) when ``slug`` is omitted; one type in full otherwise: vocabularies (roles, tags, link_attributes), outcomes and actions of its decisions, its fields (what create_case needs), stages, SLA hours, notice and playbook. Use its vocabulary before inventing a role or tag.
+The org's case types (slug, label, description) when ``slug`` is omitted; one type in full otherwise: vocabularies (roles, tags, link_attributes), outcomes and actions of its decisions, its fields (``required`` ones are needed to decide, or to open the case when ``required_at`` is "open"), stages, SLA hours, notice, playbook and ``contexts`` (the graph contexts holding this kind of case's data, with a note each: start there instead of searching list_contexts). Use its vocabulary before inventing a role or tag.
 
 Human twin: `GET /api/org/case-types`, `GET /api/org/case-types/{slug}`
 

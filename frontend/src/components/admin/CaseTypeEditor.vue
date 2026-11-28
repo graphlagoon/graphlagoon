@@ -27,10 +27,12 @@ const props = defineProps<{
   authoring?: OrgAuthoring | null;
   /** The org's types, so the AI prompt does not duplicate one. */
   caseTypes?: { slug: string; label: string }[];
+  /** Graph contexts the admin can read, to pick where a type's data lives (ids are typed when absent). */
+  contexts?: { id: string; title: string }[];
 }>();
 const emit = defineEmits<{ save: [slug: string, spec: CaseTypeSpec]; cancel: [] }>();
 
-const FIELD_TYPES: CaseFieldType[] = ['text', 'number', 'money', 'date', 'enum'];
+const FIELD_TYPES: CaseFieldType[] = ['text', 'number', 'money', 'date', 'datetime', 'enum'];
 const isNew = computed(() => !props.caseType);
 const list = (v: string[] | undefined | null) => (v ?? []).join(', ');
 const split = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
@@ -56,7 +58,7 @@ function formFrom(t: (Partial<CaseTypeSpec> & { slug?: string }) | null) {
     actions: (t?.actions ?? []).map((a) => ({ id: a.id ?? '', label: a.label ?? '', due_hours: blank(a.due_hours) })),
     fields: (t?.fields ?? []).map((f) => ({
       id: f.id ?? '', label: f.label ?? '', type: (f.type ?? 'text') as CaseFieldType,
-      options: list(f.options), required: f.required ?? false, in_queue: f.in_queue ?? false,
+      options: list(f.options), required: f.required ?? false, required_at: f.required_at ?? 'decision', in_queue: f.in_queue ?? false,
     })),
     stages: list(t?.stages),
     sla_open: blank(t?.sla_hours?.open),
@@ -68,6 +70,8 @@ function formFrom(t: (Partial<CaseTypeSpec> & { slug?: string }) | null) {
     playbook: t?.playbook ?? '',
     starter_queries: (t?.starter_queries ?? []).map((q) => ({ ...q, parameters: q.parameters ?? [] })),
     report_templates: [...(t?.report_templates ?? [])],
+    contexts: (t?.contexts ?? []).map((c) => ({ id: c.id ?? '', note: c.note ?? '' })),
+    trace_enabled: (t?.analysis_defaults?.trace?.enabled == null ? 'auto' : t.analysis_defaults.trace.enabled ? 'on' : 'off') as 'auto' | 'on' | 'off',
     trace_hops: blank(t?.analysis_defaults?.trace?.max_hops),
     trace_dwell: blank(t?.analysis_defaults?.trace?.max_dwell_hours),
     trace_min: blank(t?.analysis_defaults?.trace?.min_amount),
@@ -95,12 +99,16 @@ function addAction() {
   form.actions.push({ id: '', label: '', due_hours: '' });
 }
 function addField() {
-  form.fields.push({ id: '', label: '', type: 'text', options: '', required: false, in_queue: false });
+  form.fields.push({ id: '', label: '', type: 'text', options: '', required: false, required_at: 'decision', in_queue: false });
 }
 const num = (v: number | '' | null | undefined) => (v === '' || v === null || v === undefined ? null : Number(v));
 
+const contextOptions = computed(() => props.contexts ?? []);
+
 /** The spec as the server takes it (no validation here: see submit). */
 function buildSpec(): CaseTypeSpec {
+  const { enabled: _enabled, ...restOfTrace } = baseTrace.value;
+  const contexts = form.contexts.filter((c) => c.id.trim()).map((c) => ({ id: c.id.trim(), note: c.note.trim() || null }));
   return {
     label: form.label.trim(),
     description: form.description.trim() || null,
@@ -121,6 +129,8 @@ function buildSpec(): CaseTypeSpec {
         type: f.type,
         options: f.type === 'enum' ? split(f.options) : [],
         required: f.required,
+        // "decision" is the server's default: only the exception is written.
+        ...(f.required && f.required_at === 'open' ? { required_at: 'open' as const } : {}),
         in_queue: f.in_queue,
       })),
     sla_hours: { open: num(form.sla_open), analysis: num(form.sla_analysis) },
@@ -132,8 +142,13 @@ function buildSpec(): CaseTypeSpec {
       .filter((q) => q.title.trim() && q.query.trim())
       .map((q) => ({ ...q, title: q.title.trim(), query: q.query.trim() })),
     report_templates: [...form.report_templates], // the server checks they are templates of the library
+    ...(contexts.length ? { contexts } : {}),
     analysis_defaults: {
-      trace: { ...baseTrace.value, max_hops: num(form.trace_hops), max_dwell_hours: num(form.trace_dwell), min_amount: num(form.trace_min) },
+      trace: {
+        ...restOfTrace, max_hops: num(form.trace_hops), max_dwell_hours: num(form.trace_dwell), min_amount: num(form.trace_min),
+        // "automatic" is the server's default (null): only a choice is written.
+        ...(form.trace_enabled === 'auto' ? {} : { enabled: form.trace_enabled === 'on' }),
+      },
     },
   };
 }
@@ -303,7 +318,7 @@ async function copyJson() {
     <fieldset data-testid="ct-fields">
       <legend>Case fields <span class="muted">filled at creation, filterable in the queue</span>
         <HelpTip title="Case fields" testid="ct-fields">
-          <span>Structured data of the case: an id, an amount, a reason code, a rating. <b>Required</b> fields are asked when the case is opened (also by the API and agents).</span>
+          <span>Structured data of the case: an id, an amount, a reason code, a rating. A <b>required</b> field is needed <b>to decide</b>: the case opens without it (an alert arrives before everything is known) and shows it as pending; no decision or agent proposal is recorded until it is filled. Choose <b>to open the case</b> for a field nothing can start without.</span>
           <span><b>In the queue</b>: a column, a filter (≥ for numbers, money and dates; contains for text; equals for enum) and a sort key once the queue is filtered by this type.</span>
           <span><code>enum</code> needs its options. Report templates read a field as <code v-pre>{{fields.&lt;id&gt;}}</code>.</span>
         </HelpTip>
@@ -320,7 +335,13 @@ async function copyJson() {
               </select>
             </td>
             <td><input v-model="f.options" class="form-control" :disabled="f.type !== 'enum'" placeholder="A, B, C" /></td>
-            <td><input v-model="f.required" type="checkbox" /></td>
+            <td class="required-cell">
+              <input v-model="f.required" type="checkbox" :data-testid="`ct-field-required-${i}`" />
+              <select v-if="f.required" v-model="f.required_at" class="form-control" aria-label="Required when" :data-testid="`ct-field-required-at-${i}`">
+                <option value="decision">to decide</option>
+                <option value="open">to open the case</option>
+              </select>
+            </td>
             <td><input v-model="f.in_queue" type="checkbox" :data-testid="`ct-field-queue-${i}`" /></td>
             <td><button type="button" class="btn btn-outline btn-sm" @click="form.fields.splice(i, 1)">×</button></td>
           </tr>
@@ -373,7 +394,8 @@ async function copyJson() {
         <HelpTip title="A new case starts with" testid="ct-data">
           <span><b>Starter queries</b> (SQL or Cypher, with <code>:name</code> parameters) are copied into each new case as query items; the analysis bar lists them as <b>Detectors</b>. Parameters can be set through Import JSON.</span>
           <span><b>Report templates</b> are offered first in the dossier's "Draft report" (library docs of kind report template).</span>
-          <span><b>Trace</b>: what "Follow the money" starts with on these cases (0 hours = no dwell limit).</span>
+          <span><b>Data</b>: the graph contexts where this kind of case finds its data, with a line on what each holds. An agent reads them (<code>get_case_type</code>, <code>get_case</code>) instead of searching every context.</span>
+          <span><b>Follow the money</b>: <i>automatic</i> offers it when the case graph has edges with an amount and a time; <i>never</i> hides it (logs, org charts); <i>always</i> shows it. <b>Trace</b>: what it starts with on these cases (0 hours = no dwell limit).</span>
         </HelpTip>
       </legend>
       <div v-for="(q, i) in form.starter_queries" :key="i" class="row query" :data-testid="`ct-query-${i}`">
@@ -388,6 +410,24 @@ async function copyJson() {
         <label v-for="d in templates" :key="d.slug" class="check"><input v-model="form.report_templates" type="checkbox" :value="d.slug" :data-testid="`ct-template-${d.slug}`" /> {{ d.title }}</label>
       </div>
       <p v-else class="muted">Report templates are org library docs of kind "report template".</p>
+      <div v-for="(c, i) in form.contexts" :key="`ctx-${i}`" class="row" :data-testid="`ct-context-${i}`">
+        <select v-if="contextOptions.length" v-model="c.id" class="form-control" aria-label="Graph context">
+          <option value="">— a graph context —</option>
+          <option v-if="c.id && !contextOptions.some((o) => o.id === c.id)" :value="c.id">{{ c.id }}</option>
+          <option v-for="o in contextOptions" :key="o.id" :value="o.id">{{ o.title }}</option>
+        </select>
+        <input v-else v-model="c.id" class="form-control mono" placeholder="graph context id" aria-label="Graph context id" />
+        <input v-model="c.note" class="form-control" maxlength="300" placeholder="What it holds, e.g. card transactions, one edge per sale" aria-label="What it holds" />
+        <button type="button" class="link-btn" @click="form.contexts.splice(i, 1)">remove</button>
+      </div>
+      <button type="button" class="link-btn" data-testid="ct-add-context" @click="form.contexts.push({ id: '', note: '' })">+ data <span class="muted">(a graph context where this kind of case finds its data)</span></button>
+      <label class="trace-enabled">Follow the money
+        <select v-model="form.trace_enabled" class="form-control" data-testid="ct-trace-enabled">
+          <option value="auto">automatic (when edges carry an amount)</option>
+          <option value="on">always</option>
+          <option value="off">never</option>
+        </select>
+      </label>
       <div class="grid three">
         <label>Trace · max layers <input v-model="form.trace_hops" type="number" min="1" max="20" class="form-control" placeholder="3" data-testid="ct-trace-hops" /></label>
         <label>Trace · max dwell (hours) <input v-model="form.trace_dwell" type="number" min="0" class="form-control" placeholder="24 (0 = none)" /></label>

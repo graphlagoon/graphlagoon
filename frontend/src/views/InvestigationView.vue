@@ -667,7 +667,7 @@ onMounted(() => {
   clusterProgramActions.register();
   configurableMenuActions.register();
   for (const [direction, label] of TRACE_ACTIONS) {
-    contextMenu.addAction({ id: `trace-${direction}`, label, icon: Banknote, handler: (t) => followMoney(t, direction) });
+    contextMenu.addAction({ id: `trace-${direction}`, label, icon: Banknote, visible: () => store.offersTrace, handler: (t) => followMoney(t, direction) });
   }
   contextMenu.addAction({
     id: 'path-to',

@@ -18,7 +18,7 @@ import { getErrorMessage } from '@/utils/errorMessage';
 import { openRoute } from '@/utils/openRoute';
 import { STATUS_LABELS, caseNumber, deadlineElapsed, deadlineOf, deadlineText } from '@/utils/investigationStatus';
 import { formatDate, plural } from '@/utils/format';
-import { fieldText } from '@/utils/caseFields';
+import { fieldInputType, fieldText } from '@/utils/caseFields';
 import type { CaseTaskRow, CaseTypeField, Investigation, InvestigationStatus, QueueParams } from '@/types/investigation';
 
 const PAGE = 50;
@@ -243,7 +243,8 @@ const showCreate = ref(false);
 const form = ref({ title: '', case_type: 'general', assignee_email: '', fields: {} as Record<string, string> });
 const creating = ref(false);
 const formType = computed(() => store.caseTypes.find((t) => t.slug === form.value.case_type) ?? null);
-const missingRequired = computed(() => (formType.value?.fields ?? []).some((f) => f.required && !String(form.value.fields[f.id] ?? '').trim()));
+// Only a field the type asks for at opening blocks the form; the others are needed to decide.
+const missingRequired = computed(() => (formType.value?.fields ?? []).some((f) => f.required && f.required_at === 'open' && !String(form.value.fields[f.id] ?? '').trim()));
 
 function openCreate() {
   form.value = { title: '', case_type: typeFilter.value || 'general', assignee_email: '', fields: {} };
@@ -339,7 +340,7 @@ function openRow(id: string, event: MouseEvent) {
       </div>
       <div v-if="queueFields.length" class="filter-row fields-row" data-testid="queue-field-filters">
         <div v-for="f in queueFields" :key="f.id" class="form-group">
-          <label :for="`qf-${f.id}`">{{ f.label }}<span v-if="f.type === 'money' || f.type === 'number'" class="muted"> ≥</span><span v-else-if="f.type === 'date'" class="muted"> from</span></label>
+          <label :for="`qf-${f.id}`">{{ f.label }}<span v-if="f.type === 'money' || f.type === 'number'" class="muted"> ≥</span><span v-else-if="f.type === 'date' || f.type === 'datetime'" class="muted"> from</span></label>
           <select v-if="f.type === 'enum'" :id="`qf-${f.id}`" v-model="fieldFilters[f.id]" class="form-control" :data-testid="`queue-field-${f.id}`">
             <option value="">Any</option>
             <option v-for="o in f.options" :key="o" :value="o">{{ o }}</option>
@@ -348,7 +349,7 @@ function openRow(id: string, event: MouseEvent) {
             v-else
             :id="`qf-${f.id}`"
             v-model="fieldFilters[f.id]"
-            :type="f.type === 'date' ? 'date' : f.type === 'text' ? 'text' : 'number'"
+            :type="fieldInputType(f)"
             class="form-control"
             :data-testid="`queue-field-${f.id}`"
           />
@@ -496,7 +497,7 @@ function openRow(id: string, event: MouseEvent) {
             <p v-if="formType?.description" class="muted">{{ formType.description }}</p>
           </div>
           <div v-for="f in formType?.fields ?? []" :key="f.id" class="form-group">
-            <label :for="`new-field-${f.id}`">{{ f.label }}<span v-if="f.required" class="required"> *</span></label>
+            <label :for="`new-field-${f.id}`">{{ f.label }}<span v-if="f.required && f.required_at === 'open'" class="required"> *</span><span v-else-if="f.required" class="muted"> · needed to decide</span></label>
             <select v-if="f.type === 'enum'" :id="`new-field-${f.id}`" v-model="form.fields[f.id]" class="form-control" :data-testid="`new-field-${f.id}`">
               <option value="">—</option>
               <option v-for="o in f.options" :key="o" :value="o">{{ o }}</option>
@@ -505,7 +506,7 @@ function openRow(id: string, event: MouseEvent) {
               v-else
               :id="`new-field-${f.id}`"
               v-model="form.fields[f.id]"
-              :type="f.type === 'date' ? 'date' : f.type === 'text' ? 'text' : 'number'"
+              :type="fieldInputType(f)"
               step="any"
               class="form-control"
               :data-testid="`new-field-${f.id}`"
