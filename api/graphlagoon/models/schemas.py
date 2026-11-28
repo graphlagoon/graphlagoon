@@ -2374,6 +2374,9 @@ class CaseTypeSpec(BaseModel):
     # Shown where the case is shared and decided (a confidentiality or tipping-off notice).
     notice: Optional[str] = Field(default=None, max_length=2000)
     agent_suggest_kinds: Optional[list[str]] = None
+    # An agent may record a decision on these cases (not only propose one): it is
+    # recorded as the agent's, for the person it acts for; four eyes still apply.
+    agents_decide: bool = False
     playbook: Optional[str] = Field(default=None, max_length=100)
     # Copied into every new case as query items; the analysis bar lists them as detectors.
     starter_queries: list[CaseTypeStarterQuery] = Field(default_factory=list, max_length=20)

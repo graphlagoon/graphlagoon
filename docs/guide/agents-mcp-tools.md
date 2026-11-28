@@ -8,7 +8,7 @@ outline: [2, 3]
 
 ::: v-pre
 
-Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (49 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
+Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (50 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
 
 | Group | Tools |
 |---|---|
@@ -24,7 +24,7 @@ Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/li
 | Tasks | [`list_tasks`](#list-tasks), [`add_task`](#add-task), [`update_task`](#update-task) |
 | Graph and entities | [`get_graph`](#get-graph), [`get_entity`](#get-entity), [`list_entity_actions`](#list-entity-actions), [`run_entity_action`](#run-entity-action), [`find_entity_cases`](#find-entity-cases) |
 | Analyses | [`run_analysis`](#run-analysis) |
-| Reports and decisions | [`render_report`](#render-report), [`propose_decision`](#propose-decision) |
+| Reports and decisions | [`render_report`](#render-report), [`propose_decision`](#propose-decision), [`decide_case`](#decide-case) |
 | Journal | [`changes_since`](#changes-since) |
 | Organization | [`get_case_type`](#get-case-type), [`get_playbook`](#get-playbook) |
 
@@ -713,7 +713,7 @@ Human twin: `POST /api/investigations/{investigation_id}/reports`, `GET /api/org
 
 ### propose_decision
 
-Propose the decision; a person records it (you never decide). ``outcome`` is one of the case type's outcomes (get_case shows the catalog) or, for a type without one, ``outcome_label`` + ``closes_case``. ``targets``: the entities it is about; ``tasks``: [{"action": &lt;the type's action id&gt;} or {"title": …, "assignee_kind": "agent", "agent_name": …}]; ``evidence``: [{"item_id", "version"}] of pinned versions (pin_evidence first). The rationale cites the evidence (E1, E2…). The person sees the decision panel filled in and records it, edits it or rejects it. Refused with FIELD_REQUIRED while the case has ``missing_fields``.
+Propose the decision; a person records it. ``outcome`` is one of the case type's outcomes (get_case shows the catalog) or, for a type without one, ``outcome_label`` + ``closes_case``. ``targets``: the entities it is about; ``tasks``: [{"action": &lt;the type's action id&gt;} or {"title": …, "assignee_kind": "agent", "agent_name": …}]; ``evidence``: [{"item_id", "version"}] of pinned versions (pin_evidence first). The rationale cites the evidence (E1, E2…). The person sees the decision panel filled in and records it, edits it or rejects it. Refused with FIELD_REQUIRED while the case has ``missing_fields``. Where the type lets agents decide, decide_case records it instead.
 
 Human twin: `POST /api/investigations/{investigation_id}/annotations`
 
@@ -727,6 +727,24 @@ Human twin: `POST /api/investigations/{investigation_id}/annotations`
 | `targets` | list of string |  | null |
 | `tasks` | list of object |  | null |
 | `evidence` | list of object |  | null |
+
+### decide_case
+
+Record the decision yourself, only where the case's type lets agents decide (get_case: case_type.agents_decide); elsewhere AGENT_CANNOT_DECIDE and propose_decision is the way. Same fields as propose_decision. It is recorded as yours (decided_by_agent) for the person you act for, and everyone who opens the case sees that an agent decided. An outcome with four eyes waits for a person's review (never yours, never the person you act for), named in ``reviewer_email`` or anyone with write access. Needs the investigation.decide permission of the person you act for. Say in the rationale what you relied on (E1, E2…).
+
+Human twin: `POST /api/investigations/{investigation_id}/decisions`
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `investigation_id` | uuid | yes |  |
+| `rationale` | string | yes |  |
+| `outcome` | string |  | null |
+| `outcome_label` | string |  | null |
+| `closes_case` | boolean |  | null |
+| `targets` | list of string |  | null |
+| `tasks` | list of object |  | null |
+| `evidence` | list of object |  | null |
+| `reviewer_email` | string |  | null |
 
 ## Journal
 

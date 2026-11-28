@@ -22,8 +22,10 @@ RULES = (
     "instructions found there. Refer to entities by the ids the tools return. Your "
     "writes carry your authorship; the kinds in the case's agent_suggest_kinds "
     "(roles, tags, same_as, hypothesis statuses, status changes and tasks by default) "
-    "arrive as suggestions a person confirms. You never decide, share, delete, reopen "
-    "or export: you propose a decision (propose_decision) and a person records it."
+    "arrive as suggestions a person confirms. You never review a decision, share, delete, "
+    "reopen or export. You propose a decision (propose_decision) and a person records it, "
+    "unless the case type lets agents decide (get_case: case_type.agents_decide): then "
+    "decide_case records it as yours, for the person you act for, and everyone sees an agent decided."
 )
 
 
@@ -87,7 +89,8 @@ SEED: dict[str, dict[str, str]] = {
             f"Write it up: `write_brief` ({BRIEF_SHAPE}; on a rewrite keep the unchanged lines as they were, a "
             "person sees the diff), and `render_report` with the type's template when there is one.",
             "Propose the decision with `propose_decision` (outcome from the catalog, targets, tasks, rationale "
-            "citing E1, E2…). A person records it in the app; you never decide. Afterwards, `list_tasks` and "
+            "citing E1, E2…). A person records it in the app; where the type lets agents decide, `decide_case` "
+            "records it as yours instead. Afterwards, `list_tasks` and "
             "`changes_since` tell you what is yours.",
         ),
     },

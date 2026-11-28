@@ -148,6 +148,18 @@ describe('CaseHeader', () => {
     expect((getByTestId('case-decide') as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('says in the header when an agent decided the case, naming the person it acted for', () => {
+    const { getByTestId, queryByTestId } = mount({ status: 'closed', decisions: [
+      { id: 'd1', outcome_label: 'False positive', closes_case: true, review: null, decided_by: 'ana@x.com', decided_by_agent: { name: 'Triage-bot', token_id: 't' } },
+    ] })
+    const badge = getByTestId('decided-by-agent')
+    expect(badge.textContent).toContain('Decided by agent Triage-bot')
+    expect(badge.getAttribute('title')).toContain('acting for ana@x.com')
+    const store = useInvestigationStore()
+    store.current = { ...store.current!, decisions: [{ id: 'd2', outcome_label: 'Done', closes_case: true, review: null, decided_by: 'ana@x.com' }] } as any
+    return flushPromises().then(() => expect(queryByTestId('decided-by-agent')).toBeNull())
+  })
+
   it('is read-only without write access', () => {
     const { getByTestId, queryByTestId } = mount({ has_write_access: false, can_manage: false })
     expect(getByTestId('investigation-title').classList).not.toContain('editable')

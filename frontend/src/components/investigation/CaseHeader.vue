@@ -26,6 +26,7 @@ import {
   deadlineText,
 } from '@/utils/investigationStatus';
 import { formatDate } from '@/utils/format';
+import { Bot } from 'lucide-vue-next';
 import { fieldInput as fieldValue, fieldInputType, fieldText } from '@/utils/caseFields';
 import type { CaseTypeField, InvestigationStatus, UpdateInvestigationRequest } from '@/types/investigation';
 import ShareDialog from '@/components/investigation/ShareDialog.vue';
@@ -65,6 +66,11 @@ const confirmDelete = ref(false);
 const busy = ref(false);
 const stages = computed(() => store.caseType?.stages ?? []);
 const pendingReview = computed(() => (inv.value.decisions ?? []).some((d) => d.review === 'pending'));
+/** The last decision, when an agent recorded it: said in the header, not only in the dossier. */
+const agentDecision = computed(() => {
+  const last = (inv.value.decisions ?? []).at(-1);
+  return last?.decided_by_agent ? last : null;
+});
 const canDecide = computed(() => canEdit.value && !pendingReview.value && can('investigation.decide'));
 const canShare = computed(() => inv.value.can_manage && can('investigation.share'));
 const canAssign = computed(() => canEdit.value && inv.value.can_manage);
@@ -314,6 +320,13 @@ onBeforeUnmount(() => {
         data-testid="review-pending"
         title="Four eyes: another person approves it in the dossier"
       >Decision waiting for review</RouterLink>
+      <RouterLink
+        v-if="agentDecision"
+        :to="`/investigations/${inv.id}?mode=dossier#decisions`"
+        class="badge by-agent"
+        data-testid="decided-by-agent"
+        :title="`${agentDecision.outcome_label}: recorded by the agent ${agentDecision.decided_by_agent!.name}, acting for ${agentDecision.decided_by}. The rationale and evidence are in the dossier.`"
+      ><Bot :size="11" /> Decided by agent {{ agentDecision.decided_by_agent!.name }}</RouterLink>
 
       <button
         v-if="suggested"
@@ -760,5 +773,13 @@ h1.editable:hover {
 .badge.suggested:focus-visible {
   box-shadow: var(--focus-ring);
   outline: none;
+}
+.badge.by-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid var(--color-primary, #0d7a6f);
+  color: var(--color-primary, #0d7a6f);
+  background: transparent;
 }
 </style>

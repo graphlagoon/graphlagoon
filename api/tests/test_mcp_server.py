@@ -135,7 +135,7 @@ async def test_agent_works_the_case_end_to_end(env):
             assert set(tools) == set(TOOL_ROUTES)
             assert {"list_cases", "get_brief", "read_item", "add_item", "upload_file",
                     "group", "run_analysis", "changes_since", "get_playbook", "get_case_type"} <= set(tools)
-            assert not {n for n in tools if any(w in n.replace("propose_decision", "") for w in ("delete", "share", "decision", "export", "confirm", "reject"))}
+            assert not {n for n in tools if any(w in n.replace("propose_decision", "").replace("decide_case", "") for w in ("delete", "share", "decision", "export", "confirm", "reject"))}
             assert "POST /api/investigations/{investigation_id}/items" in tools["add_item"].meta["human_equivalent"]
             assert not {"add_note", "add_document", "add_table", "save_query", "import_file", "search_entities", "list_events", "list_enrichments", "lookup_enrichment"} & set(tools)
             # What a client learns on connecting: which tools only read, and how a person reads the work.
@@ -260,7 +260,8 @@ async def test_people_are_kept_out_of_mcp_and_agents_out_of_human_only_routes(en
         cid = (await rest.post("/api/investigations", json={"title": "x"})).json()["id"]
         r = await rest.post(f"/api/investigations/{cid}/decisions", json={"outcome_label": "No action", "rationale": "x"},
                             headers={"Authorization": f"Bearer {token}"})
-        assert r.status_code == 403 and r.json()["detail"]["error"]["code"] == "AGENT_FORBIDDEN"
+        # A general case leaves decisions to people (the type does not let agents decide).
+        assert r.status_code == 403 and r.json()["detail"]["error"]["code"] == "AGENT_CANNOT_DECIDE"
         # Without an agent token there is no MCP: a person uses the UI.
         assert (await rest.post("/mcp", json={})).status_code == 401
 
@@ -797,7 +798,7 @@ async def test_an_agent_is_told_who_it_is_what_it_built_and_what_it_got_wrong(en
             me = await _tool(client, "whoami")
             assert me["acting_for"] == OWNER and me["agent"] == {"name": "claude", "scope": "user", "investigation_ids": []}
             assert me["permissions"]["investigation.create"] is True
-            assert any("decision" in line for line in me["people_only"]) and "contexts" in me["people_do"]
+            assert any("four eyes" in line for line in me["people_only"]) and "contexts" in me["people_do"]
             assert (await rest.get("/api/org/agent-profile")).json()["agent"] is None  # a person asks the same route
 
             case = await _tool(client, "create_case", title="Access log")
@@ -841,3 +842,37 @@ async def test_an_agent_is_told_who_it_is_what_it_built_and_what_it_got_wrong(en
 
             contexts = await _tool(client, "list_contexts", limit=1)
             assert (len(contexts["contexts"]), contexts["total"], contexts["limit"]) == (1, 1, 1)
+
+
+@pytest.mark.asyncio
+async def test_an_agent_decides_only_where_the_type_allows_and_the_decision_says_so(env):
+    """A3: an agent may record a decision when the case type lets agents decide; the
+    decision is the agent's for the person (decided_by_agent, in the hash), and four
+    eyes still wait for a person who is neither the agent nor the person it acts for."""
+    from graphlagoon.services import case_types
+
+    app, _ = env
+    await case_types.put_case_type("alert_triage", {
+        "label": "Alert triage", "agents_decide": True,
+        "outcomes": [{"id": "false_positive", "label": "False positive", "closes_case": True},
+                     {"id": "escalate", "label": "Escalate", "closes_case": True, "requires_review": True}],
+    })
+    async with mcp_lifespan(app), _rest(app) as rest:
+        token = (await rest.post("/api/agent-tokens", json={"name": "triage-bot"})).json()["token"]
+        plain = (await rest.post("/api/investigations", json={"title": "General"})).json()["id"]
+        typed = (await rest.post("/api/investigations", json={"title": "Alert 1", "case_type": "alert_triage"})).json()["id"]
+        escalated = (await rest.post("/api/investigations", json={"title": "Alert 2", "case_type": "alert_triage"})).json()["id"]
+        async with _mcp(app, token) as client:
+            refused = await client.call_tool("decide_case", {"investigation_id": plain, "rationale": "x", "outcome_label": "Done", "closes_case": True})
+            assert refused.is_error and "AGENT_CANNOT_DECIDE" in refused.content[0].text and "propose_decision" in refused.content[0].text
+            assert (await _tool(client, "get_case", investigation_id=typed))["case_type"]["agents_decide"] is True
+            out = await _tool(client, "decide_case", investigation_id=typed, outcome="false_positive", rationale="Known test card")
+            d = out["decision"]
+            assert out["status"] == "closed" and d["decided_by"] == OWNER and d["decided_by_agent"]["name"] == "triage-bot"
+            pending = await _tool(client, "decide_case", investigation_id=escalated, outcome="escalate", rationale="Mule pattern")
+            assert pending["status"] != "closed" and pending["decision"]["review"] == "pending"
+        # A person sees who decided, also over REST; the person the agent acts for cannot be the second pair of eyes.
+        seen = (await rest.get(f"/api/investigations/{typed}")).json()["decisions"][0]
+        assert seen["decided_by_agent"]["name"] == "triage-bot"
+        own = await rest.post(f"/api/investigations/{escalated}/decisions/{pending['decision']['id']}/review", json={"approve": True})
+        assert own.status_code in (403, 422), own.text
