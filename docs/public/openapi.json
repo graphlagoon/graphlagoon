@@ -8422,6 +8422,20 @@
             },
             "type": "array",
             "title": "Rules"
+          },
+          "default_mode": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "restricted"
+            ],
+            "title": "Default Mode",
+            "default": "everyone"
+          },
+          "superuser_holds": {
+            "type": "boolean",
+            "title": "Superuser Holds",
+            "default": true
           }
         },
         "type": "object",
