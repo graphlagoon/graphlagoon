@@ -237,7 +237,7 @@ cypher, parameters: [...] with :name placeholders, output: table | graph}; run i
 
 - a live exploration: kind="graph", subkind="exploration_ref", exploration_id.
 
-A file (CSV for the graph, PDF, image, an HTML page) is upload_file. Other graph subkinds take content_json: snapshot/derived {nodes: [{id, type, properties}], edges: [{id, source, target, type, properties}]}; selection (the same shape; "unified": true for the case's ids); view (how the canvas looks: {"filters": {"sources", "roles", "tags", "groups", "types", "window": [start_ms, end_ms] | null}, "layout", "groups_closed"}); sketch (one "Manual additions" item per case: {"unified": true, nodes, edges}). Graph content may carry a top-level "style" (style preset keys + focus_node_id). A wrong shape is INVALID_CONTENT. ``subkind`` is inferred when one fits (note free or anchored, document markdown or link, table result, query by language). ``item_id`` adds ``text`` or ``content_json`` as a new version of that item (with ``mapping`` / ``anchor``, those change too). ``provenance.tool/params`` stamps an analysis result.
+A file (CSV for the graph, PDF, image, an HTML page) is upload_file. Other graph subkinds take content_json: snapshot/derived {nodes: [{id, type, properties}], edges: [{id, source, target, type, properties}]}; selection (the same shape; "unified": true for the case's ids); view (how the canvas looks: {"filters": {"sources", "roles", "tags", "groups", "types", "window": [start_ms, end_ms] | null}, "layout", "groups_closed"}); sketch (one "Manual additions" item per case: {"unified": true, nodes, edges}). Graph content may carry a top-level "style" (style preset keys + focus_node_id; not a view, which is the look itself). A wrong shape is INVALID_CONTENT. ``subkind`` is inferred when one fits (note free or anchored, document markdown or link, table result, query by language). ``item_id`` adds ``text`` or ``content_json`` as a new version of that item (with ``mapping`` / ``anchor``, those change too). ``provenance.tool/params`` stamps an analysis result.
 
 Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/investigations/{investigation_id}/items/{item_id}/versions`
 
@@ -614,7 +614,7 @@ Human twin: `PATCH /api/investigations/{investigation_id}/annotations/{annotatio
 
 ### get_graph
 
-The unified case graph (identity keys and confirmed same_as applied), or one graph item's with ``item_id``. ``counts`` is the whole graph by node and edge type: read it first, a log or a statement makes thousands of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with the edges among them paged by ``edge_offset``/``edge_limit`` (at most 5000); ``total`` is every node and ``edge_total`` every edge among the nodes of this page. ``q`` keeps the entities whose id, type or properties contain it (case-insensitive): how to find one. For one entity and its edges use get_entity.
+The unified case graph (identity keys and confirmed same_as applied), or one graph item's with ``item_id``. ``counts`` is the whole graph by node and edge type: read it first, a log or a statement makes thousands of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with the edges among them paged by ``edge_offset``/``edge_limit`` (50 by default, at most 5000); ``total`` is every node and ``edge_total`` every edge among the nodes of this page. ``q`` keeps the entities whose id, type or properties contain it (case-insensitive): how to find one. For one entity and its edges use get_entity.
 
 Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/investigations/{investigation_id}/items/{item_id}/snapshot`
 
@@ -626,11 +626,11 @@ Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/invest
 | `offset` | integer |  | `0` |
 | `limit` | integer |  | `100` |
 | `edge_offset` | integer |  | `0` |
-| `edge_limit` | integer |  | `200` |
+| `edge_limit` | integer |  | `50` |
 
 ### get_entity
 
-One entity: properties, the items it came from, its confirmed role, the annotations and notes anchored on it, the other material anchored on it (``material``: id, kind, title), and its edges. ``enrich``: names of lookup enrichments of the contexts it came from (describe_context lists them, e.g. devices, KYC): their rows for this entity come back under ``enrichments``.
+One entity: properties, the items it came from, its confirmed role, the annotations and notes anchored on it, the other material anchored on it (``material``: id, kind, title), and its edges. ``enrich``: names of lookup enrichments of the contexts it came from (describe_context lists them, e.g. devices, KYC): their rows for this entity come back under ``enrichments``. Its edges come in pages (``edge_limit``, at most 1000) with ``edge_total`` and ``edge_counts`` by type: a busy account or user has thousands.
 
 Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/investigations/{investigation_id}/annotations`, `POST /api/graph-contexts/{context_id}/enrichment/{name}/lookup`
 
@@ -639,6 +639,8 @@ Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/invest
 | `investigation_id` | uuid | yes |  |
 | `uid` | string | yes |  |
 | `enrich` | list of string |  | null |
+| `edge_offset` | integer |  | `0` |
+| `edge_limit` | integer |  | `50` |
 
 ### list_entity_actions
 
