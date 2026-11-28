@@ -782,3 +782,53 @@ async def test_a_new_version_keeps_its_mapping_and_material_is_anchored_on_entit
             await _tool(client, "update_item", investigation_id=cid, item_id=table["id"], anchor={"entity_ids": [phone]})
             entity = await _tool(client, "get_entity", investigation_id=cid, uid=phone)
             assert {m["id"] for m in entity["material"]} == {up["id"], table["id"]}
+
+
+@pytest.mark.asyncio
+async def test_an_agent_is_told_who_it_is_what_it_built_and_what_it_got_wrong(env):
+    """03-plano phase 1: whoami; a mapping's result says what it built and whether
+    the edges are dated; results come in pages with the whole in counts; a wrong
+    argument name answers with the right ones."""
+    app, _ = env
+    async with mcp_lifespan(app), _rest(app) as rest:
+        token = (await rest.post("/api/agent-tokens", json={"name": "claude"})).json()["token"]
+        async with _mcp(app, token) as client:
+            me = await _tool(client, "whoami")
+            assert me["acting_for"] == OWNER and me["agent"] == {"name": "claude", "scope": "user", "investigation_ids": []}
+            assert me["permissions"]["investigation.create"] is True
+            assert any("decision" in line for line in me["people_only"]) and "contexts" in me["people_do"]
+            assert (await rest.get("/api/org/agent-profile")).json()["agent"] is None  # a person asks the same route
+
+            case = await _tool(client, "create_case", title="Access log")
+            cid = case["id"]
+            assert "can_manage" not in await _tool(client, "get_case", investigation_id=cid)
+            listed = await _tool(client, "list_cases")
+            assert listed["limit"] == 20 and "can_manage" not in listed["items"][0]
+
+            wrong = await client.call_tool("get_case", {"case_id": cid})
+            assert wrong.is_error and "UNKNOWN_ARGUMENT" in wrong.content[0].text and "investigation_id" in wrong.content[0].text
+            bad = await client.call_tool("get_case", {"investigation_id": "nope"})
+            assert bad.is_error and bad.content[0].text.count("\n") == 0 and "INVALID_ARGUMENT: get_case: investigation_id" in bad.content[0].text
+
+            spec = {
+                "version": 1, "name": "Access",
+                "inputs": {"t": {"match": "*.csv", "delimiter": ",", "header": True}},
+                "nodes": [{"key": "user", "type": "User", "from": "t", "id": "t.user"},
+                          {"key": "ip", "type": "IP", "from": "t", "id": "t.ip"}],
+                "edges": [{"from": "t", "type": "LOGGED_FROM", "endpoints": {"self": "user", "other": "ip"},
+                           "props": {"at": "t.at", "bytes": "t.bytes"}}],
+                "edge_semantics": {"time_prop": "at", "amount_prop": "bytes"},
+            }
+            rows = "user,ip,at,bytes\n" + "".join(f"u{i % 3},10.0.0.{i % 2},2026-11-25T02:{i:02d}:00Z,{i}\n" for i in range(6))
+            imported = await _tool(client, "import_file", investigation_id=cid, filename="access.csv", text=rows,
+                                   mapping={"as": "graph", "spec": spec})
+            assert imported["graph"] == {"nodes": {"User": 3, "IP": 2}, "edges": {"LOGGED_FROM": 6}, "edges_with_time": 6}
+
+            graph = await _tool(client, "get_graph", investigation_id=cid, edge_limit=2)
+            assert graph["counts"] == {"nodes": {"User": 3, "IP": 2}, "edges": {"LOGGED_FROM": 6}}
+            assert (len(graph["edges"]), graph["edge_total"], graph["total"]) == (2, 6, 5)
+            rest_of = await _tool(client, "get_graph", investigation_id=cid, edge_offset=2)
+            assert len(rest_of["edges"]) == 4
+
+            contexts = await _tool(client, "list_contexts", limit=1)
+            assert (len(contexts["contexts"]), contexts["total"], contexts["limit"]) == (1, 1, 1)

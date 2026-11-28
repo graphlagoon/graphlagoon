@@ -26,6 +26,7 @@ _CONTEXT_EXPLORATIONS = "/api/graph-contexts/{context_id}/explorations"
 
 # tool name (``mcp/server.py``) → the human actions it is the twin of.
 TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
+    "whoami": [("GET", "/api/org/agent-profile")],
     "list_cases": [("GET", "/api/investigations")],
     "create_case": [("POST", "/api/investigations")],
     "get_case": [("GET", _CASE)],

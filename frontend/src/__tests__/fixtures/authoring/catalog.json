@@ -1066,7 +1066,7 @@
   },
   {
    "name": "create_exploration",
-   "summary": "A new exploration in a readable context, saved with its graph: ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its answer is the graph; ``nodes`` [{id, type, properties}] and ``edges`` [{id?, source, target, type, properties}] are added on top (or are the whole graph without a query)."
+   "summary": "A new exploration in a readable context, saved with its graph: ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its answer is the graph (Cypher returns the relationship variable alone: MATCH (a)-[r]->(b) WHERE \u2026 RETURN r; the nodes at its ends come along); ``nodes`` [{id, type, properties}] and ``edges`` [{id?, source, target, type, properties}] are added on top (or are the whole graph without a query)."
   },
   {
    "name": "describe_context",
@@ -1134,11 +1134,11 @@
   },
   {
    "name": "list_cases",
-   "summary": "A page of the cases you can read: ``items`` (id, title, status, case_type, fields, deadline, item and suggestion counts), ``total`` and ``counts``."
+   "summary": "A page of the cases you can read: ``items`` (id, title, status, case_type, fields, deadline, item and suggestion counts; the description cut at 200 characters, get_case has it whole), ``total`` and ``counts``."
   },
   {
    "name": "list_contexts",
-   "summary": "The graph contexts you can read: each a graph over some tables, with its ``description`` (what the data is), node and relationship types and the names of its declared ``sources``."
+   "summary": "The graph contexts you can read: each a graph over some tables, with its ``description`` (what the data is; cut at 300 characters, describe_context has it whole), node and relationship types and the names of its declared ``sources``."
   },
   {
    "name": "list_enrichments",
@@ -1186,7 +1186,7 @@
   },
   {
    "name": "query_into_exploration",
-   "summary": "Run a graph query against the exploration's context (Cypher; SQL on a SQL context) and ``mode`` \"add\" its answer to the graph (what is there stays) or \"replace\" the graph with it (the query becomes the exploration's ``graph_query``)."
+   "summary": "Run a graph query against the exploration's context (Cypher, returning the relationship variable alone: \u2026 RETURN r; SQL on a SQL context) and ``mode`` \"add\" its answer to the graph (what is there stays) or \"replace\" the graph with it (the query becomes the exploration's ``graph_query``)."
   },
   {
    "name": "query_source",
@@ -1239,6 +1239,10 @@
   {
    "name": "upload_file",
    "summary": "Add any file to the case as material: the bytes in ``content_base64`` (standard base64, up to agent_upload_max_bytes decoded, 10 MB by default), with its ``filename`` and ``content_type`` (guessed from the name when omitted)."
+  },
+  {
+   "name": "whoami",
+   "summary": "Who you act for and what is left to people: the person's ``permissions`` (you never have more), your token's ``scope``, the acts no agent does (``people_only``), and where a person does what no tool does (``people_do``: contexts and their sources, case types and the library, access)."
   },
   {
    "name": "write_brief",

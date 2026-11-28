@@ -69,6 +69,15 @@ SEED: dict[str, dict[str, str]] = {
             "`save_query` + `run_query` against a context, `add_document` for text, or `upload_file` for a "
             "report page (HTML, self-contained), a PDF or an image. Bigger files: POST them to the items route "
             "with the same token. One item per finding, with a short title: a person reads them one at a time.",
+            "Rows that are events or transactions (a log, a statement): import them with the time and the "
+            "measure in the edge `props` and `edge_semantics` {time_prop, amount_prop} in the mapping spec, so "
+            "the case timeline shows them and `get_entity` lists the rows about an entity; for one edge per pair "
+            "with a count, `add_table` the aggregate and `promote_tables` it. Read `counts` in `get_graph` "
+            "before paging through edges.",
+            "Show what you found where the case can use it: a table first (searchable, and `update_item(chart=…)` "
+            "draws it); a page (`upload_file`, HTML) only for what a table cannot show, with `anchor` on the "
+            "entities it is about and the facts it draws also saved as a table or a note. A fact that lives "
+            "only inside a picture is lost to search and to the next agent.",
             "Analyse: `get_graph`, `search_entities`, `get_entity`, `run_analysis` (trace, paths, er, links, "
             "communities); `find_entity_cases` shows where an entity appeared before.",
             "Record what you found: `annotate` (roles and tags from the vocabulary, hypotheses, with the reason), "
