@@ -120,6 +120,8 @@ describe('describeAudit', () => {
     expect(describeAudit(entry('context.share', { with: 'x', permission: 'write', updated: true }))).toContain('updated');
     expect(describeAudit(entry('exploration.unshare', { with: 'x' }))).toBe('removed x');
     expect(describeAudit(entry('context.delete', { title: 'T', owner: 'o' }))).toBe('"T" (owner o)');
+    expect(describeAudit(entry('context.create', { title: 'T' }))).toBe('"T"');
+    expect(describeAudit(entry('context.update', { title: 'T', fields: ['description', 'context_menu_actions'] }))).toBe('"T": changed description, context_menu_actions');
     expect(describeAudit(entry('precomputed.publish', { name: 'n', provider: 'volume' }))).toBe('n via volume');
     expect(describeAudit(entry('admin.clear_all', { cleared: ['users', 'graph_contexts'] }))).toBe('cleared: users, graph_contexts');
     expect(describeAudit(entry('group.create', { name: 'builders', members: 3 }))).toBe('"builders" (3 members)');

@@ -118,6 +118,31 @@ async def _delete_snapshot_if_exists(state: dict, exploration_id: UUID) -> None:
             logger.warning("Could not delete the layer of exploration %s: %s", exploration_id, exc)
 
 
+# Code a person's browser runs on opening or querying the exploration (cluster
+# programs, and the program run after each query): a person writes it, never an
+# agent token, which may read untrusted case data.
+PERSON_ONLY_STATE = (("clusters", "programs"), ("behaviors", "afterQueryClusterProgram"))
+
+
+def keep_person_code(current: dict, new_state: dict) -> dict:
+    """``new_state`` with the person-only fields of ``current`` when an agent writes."""
+    from graphlagoon.middleware.auth import get_current_actor
+
+    if get_current_actor() is None:
+        return new_state
+    out = dict(new_state)
+    for section, key in PERSON_ONLY_STATE:
+        kept = dict(out.get(section) or {})
+        before = (current.get(section) or {})
+        if key in before:
+            kept[key] = before[key]
+        else:
+            kept.pop(key, None)
+        if kept or out.get(section) is not None:
+            out[section] = kept
+    return out
+
+
 def _stamp_write(current: dict, new_state: dict, user_email: str) -> dict:
     """Server-owned fields of a written state: ``revision`` + 1 and who wrote
     (the live refresh of an open page polls them; the client never sets them)."""
@@ -126,7 +151,7 @@ def _stamp_write(current: dict, new_state: dict, user_email: str) -> dict:
     from graphlagoon.middleware.auth import get_current_actor
 
     return {
-        **new_state,
+        **keep_person_code(current, new_state),
         "revision": int(current.get("revision") or 0) + 1,
         "last_change": {
             "by": user_email,
@@ -464,6 +489,7 @@ async def create_exploration(
         state_dict["has_snapshot"] = True
     # The user's layer is written by its own route, after the exploration exists.
     state_dict["has_overlay"] = False
+    state_dict = keep_person_code({}, state_dict)
 
     if is_database_available():
         from sqlalchemy import select

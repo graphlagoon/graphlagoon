@@ -141,7 +141,7 @@ Human twin: `GET /api/investigations/{investigation_id}/items/{item_id}`, `GET /
 
 ### update_item
 
-Edit an item's title, description or tags (content changes are new versions: add_item with item_id). ``chart`` shows a table as a chart: {"type": "line" | "bar", "x": column, "series": [columns]} (e.g. TPV and chargebacks by day); ``{}`` goes back to the table. ``look`` on a graph item: the style block (aesthetics, nodeTypeColors, edgeTypeColors, textFormat, layout_algorithm, layout_mode_config, … — the same keys as a style preset) plus ``focus_node_id``, a node id of that item; ``{}`` goes back to the exploration's / embedded look. The PATCH replaces the item's view state.
+Edit an item's title, description or tags (content changes are new versions: add_item with item_id). ``mapping`` replaces a table's mapping (the graph it builds follows); ``anchor`` {"entity_ids": [...]} ties any item to entities of the case graph. ``chart`` shows a table as a chart: {"type": "line" | "bar", "x": column, "series": [columns]} (e.g. TPV and chargebacks by day); ``{}`` goes back to the table. ``look`` on a graph item: the style block (aesthetics, nodeTypeColors, edgeTypeColors, textFormat, layout_algorithm, layout_mode_config, … — the same keys as a style preset) plus ``focus_node_id``, a node id of that item; ``{}`` goes back to the exploration's / embedded look. The PATCH replaces the item's view state.
 
 Human twin: `PATCH /api/investigations/{investigation_id}/items/{item_id}`
 
@@ -154,6 +154,8 @@ Human twin: `PATCH /api/investigations/{investigation_id}/items/{item_id}`
 | `tags` | list of string |  | null |
 | `chart` | object |  | null |
 | `look` | object |  | null |
+| `mapping` | object |  | null |
+| `anchor` | object |  | null |
 
 ### search_case
 
@@ -247,7 +249,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items`
 
 ### upload_file
 
-Add any file to the case as material: the bytes in ``content_base64`` (standard base64, up to agent_upload_max_bytes decoded, 10 MB by default), with its ``filename`` and ``content_type`` (guessed from the name when omitted). ``kind``/``subkind`` default to document/upload; a CSV meant for the graph is kind="table" (subkind csv) with a ``mapping`` like import_file's. ``item_id`` adds the bytes as a new version of that item instead. Text, CSV, JSON, PDF and DOCX get a text extraction read_item returns; PNG, JPEG, GIF and WebP come back from read_item as image content; other binaries stay material a person opens in the app. Bigger files: POST the raw bytes to /api/investigations/{id}/items?kind=&subkind=&filename= with the same token (behind Databricks Apps: the Databricks OAuth token in Authorization and the agent token in X-Graphlagoon-Agent-Token). Needs the investigation.upload permission of the person you act for.
+Add any file to the case as material: the bytes in ``content_base64`` (standard base64, up to agent_upload_max_bytes decoded, 10 MB by default), with its ``filename`` and ``content_type`` (guessed from the name when omitted). ``kind``/``subkind`` default to document/upload; a CSV meant for the graph is kind="table" (subkind csv) with a ``mapping`` like import_file's. ``item_id`` adds the bytes as a new version of that item instead (with ``mapping``, the item's mapping is replaced too). ``anchor`` {"entity_ids": [...]} ties the file to the entities it is about (get_entity lists it). Text, CSV, JSON, PDF and DOCX get a text extraction read_item returns; PNG, JPEG, GIF and WebP come back from read_item as image content; other binaries stay material a person opens in the app. Bigger files: POST the raw bytes to /api/investigations/{id}/items?kind=&subkind=&filename= with the same token (behind Databricks Apps: the Databricks OAuth token in Authorization and the agent token in X-Graphlagoon-Agent-Token). Needs the investigation.upload permission of the person you act for.
 
 Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/investigations/{investigation_id}/items/{item_id}/versions`
 
@@ -264,6 +266,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/inve
 | `tags` | list of string |  | null |
 | `mapping` | object |  | null |
 | `item_id` | uuid |  | null |
+| `anchor` | object |  | null |
 
 ### add_item
 
@@ -665,7 +668,7 @@ Human twin: `GET /api/investigations/{investigation_id}/graph`
 
 ### get_entity
 
-One entity: properties, the items it came from, its confirmed role, the annotations and notes anchored on it, and its edges.
+One entity: properties, the items it came from, its confirmed role, the annotations and notes anchored on it, the other material anchored on it (``material``: id, kind, title), and its edges.
 
 Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/investigations/{investigation_id}/annotations`
 

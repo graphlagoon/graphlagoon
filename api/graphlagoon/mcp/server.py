@@ -210,6 +210,17 @@ async def _edit(awaitable):
         raise _tool_error(exc.code, exc.message) from exc
 
 
+async def _version_with_changes(investigation_id: UUID, user: str, item_id: UUID, version: dict,
+                                mapping: Optional[dict], anchor: Optional[dict]) -> dict:
+    """A new version given with a mapping or an anchor applies them too, instead
+    of dropping them in silence (an agent resent a mapping and believed it)."""
+    changes = {k: v for k, v in {"mapping": mapping, "anchor": anchor}.items() if v is not None}
+    if not changes:
+        return version
+    item = await _call(case_items.update_item(investigation_id, user, item_id, changes))
+    return {**version, **{k: item.get(k) for k in changes}}
+
+
 def _edited(snapshot, overlay, ops: dict):
     try:
         return exploration_graph.apply_edit(snapshot, overlay, ops)
@@ -650,9 +661,12 @@ def build_server():
     @tool("update_item")
     async def update_item(ctx: Context, investigation_id: UUID, item_id: UUID, title: Optional[str] = None,
                           description: Optional[str] = None, tags: Optional[list[str]] = None,
-                          chart: Optional[dict[str, Any]] = None, look: Optional[dict[str, Any]] = None) -> dict:
+                          chart: Optional[dict[str, Any]] = None, look: Optional[dict[str, Any]] = None,
+                          mapping: Optional[dict[str, Any]] = None, anchor: Optional[dict[str, Any]] = None) -> dict:
         """Edit an item's title, description or tags (content changes are new
-        versions: add_item with item_id). ``chart`` shows a table as a chart:
+        versions: add_item with item_id). ``mapping`` replaces a table's mapping
+        (the graph it builds follows); ``anchor`` {"entity_ids": [...]} ties any
+        item to entities of the case graph. ``chart`` shows a table as a chart:
         {"type": "line" | "bar", "x": column, "series": [columns]} (e.g. TPV and
         chargebacks by day); ``{}`` goes back to the table. ``look`` on a graph
         item: the style block (aesthetics, nodeTypeColors, edgeTypeColors,
@@ -663,7 +677,8 @@ def build_server():
         from graphlagoon.models.schemas import ItemUpdate
 
         user = _agent(ctx)
-        given = {k: v for k, v in {"title": title, "description": description, "tags": tags}.items() if v is not None}
+        given = {k: v for k, v in {"title": title, "description": description, "tags": tags,
+                                    "mapping": mapping, "anchor": anchor}.items() if v is not None}
         state = {}
         if chart is not None:
             state["chart"] = chart or None
@@ -672,7 +687,7 @@ def build_server():
         if state:
             given["state"] = state
         if not given:
-            raise _tool_error("INVALID_BODY", "Give title, description, tags, chart or look")
+            raise _tool_error("INVALID_BODY", "Give title, description, tags, chart, look, mapping or anchor")
         changes = _validated(ItemUpdate, **given).model_dump(exclude_unset=True)
         return _out(await _call(case_items.update_item(investigation_id, user, item_id, changes)))
 
@@ -735,7 +750,8 @@ def build_server():
             content, content_type = case_items.encode_content(text, content_json)
             if content is None:
                 raise _tool_error("INVALID_BODY", "A new version needs text or content_json")
-            return _out(await _call(case_items.add_version(investigation_id, user, item_id, content, content_type)))
+            version = await _call(case_items.add_version(investigation_id, user, item_id, content, content_type))
+            return _out(await _version_with_changes(investigation_id, user, item_id, version, mapping, anchor))
         if kind == "table" and subkind == "csv":
             await _permission(user, "investigation.upload")
         if anchor and anchor.get("entity_ids"):  # ids must exist in the case graph
@@ -833,14 +849,16 @@ def build_server():
                           subkind: Optional[str] = None, title: Optional[str] = None,
                           description: Optional[str] = None, tags: Optional[list[str]] = None,
                           mapping: Optional[dict[str, Any]] = None,
-                          item_id: Optional[UUID] = None) -> dict:
+                          item_id: Optional[UUID] = None, anchor: Optional[dict[str, Any]] = None) -> dict:
         """Add any file to the case as material: the bytes in ``content_base64``
         (standard base64, up to agent_upload_max_bytes decoded, 10 MB by
         default), with its ``filename`` and ``content_type`` (guessed from the
         name when omitted). ``kind``/``subkind`` default to document/upload; a
         CSV meant for the graph is kind="table" (subkind csv) with a
         ``mapping`` like import_file's. ``item_id`` adds the bytes as a new
-        version of that item instead. Text, CSV, JSON, PDF and DOCX get a text
+        version of that item instead (with ``mapping``, the item's mapping is
+        replaced too). ``anchor`` {"entity_ids": [...]} ties the file to the
+        entities it is about (get_entity lists it). Text, CSV, JSON, PDF and DOCX get a text
         extraction read_item returns; PNG, JPEG, GIF and WebP come back from
         read_item as image content; other binaries stay material a person opens
         in the app. Bigger files: POST the raw bytes to
@@ -867,6 +885,7 @@ def build_server():
             or "application/octet-stream"
         if item_id is not None:
             version = await _call(case_items.add_version(investigation_id, user, item_id, data, media_type))
+            version = await _version_with_changes(investigation_id, user, item_id, version, mapping, anchor)
             return _out({**version, "shown_as": shown_as(media_type)})
         subkind = subkind or ("csv" if kind == "table" else "upload")
         try:
@@ -874,7 +893,7 @@ def build_server():
         except service.InvestigationError as exc:
             raise _tool_error(exc.code, exc.message) from exc
         fields = dict(kind=kind, subkind=subkind, title=title or name, description=description, tags=tags or [],
-                      mapping=mapping, provenance={"filename": name})
+                      mapping=mapping, anchor=anchor, provenance={"filename": name})
         from graphlagoon.models.schemas import ItemCreate
 
         body = _validated(ItemCreate, **fields).model_dump(exclude={"content", "content_json"})
@@ -1657,7 +1676,8 @@ def build_server():
     @tool("get_entity")
     async def get_entity(ctx: Context, investigation_id: UUID, uid: str) -> dict:
         """One entity: properties, the items it came from, its confirmed role,
-        the annotations and notes anchored on it, and its edges."""
+        the annotations and notes anchored on it, the other material anchored
+        on it (``material``: id, kind, title), and its edges."""
         user = _agent(ctx)
         graph = await _graph(investigation_id, user)
         real = resolve_uid(graph, uid)
@@ -1665,13 +1685,16 @@ def build_server():
         if node is None:
             raise _tool_error("ENTITY_NOT_FOUND", f"No entity '{uid}' in this case")
         annotations = await _call(case_annotations.list_annotations(investigation_id, user, target=real))
-        notes = [i for i in await _call(case_items.list_items(investigation_id, user, "note"))
-                 if real in ((i["anchor"] or {}).get("entity_ids") or [])]
+        anchored = [i for i in await _call(case_items.list_items(investigation_id, user))
+                    if real in ((i.get("anchor") or {}).get("entity_ids") or [])]
+        notes = [i for i in anchored if i["kind"] == "note"]
+        # Other material about this entity (an uploaded page, a table): a pointer, read_item has the rest.
+        material = [{k: i.get(k) for k in ("id", "kind", "subkind", "title")} for i in anchored if i["kind"] != "note"]
         await _audit_read(user, "get_entity", investigation_id)
         return _out(
             {**node,
              "role": next((a["value"]["role"] for a in annotations if a["kind"] == "role" and a["status"] == "confirmed"), None),
-             "annotations": annotations, "notes": notes,
+             "annotations": annotations, "notes": notes, "material": material,
              "edges": [e for e in graph["edges"] if real in (e["src"], e["dst"])]}
         )
 

@@ -605,7 +605,7 @@ async def test_an_agent_sets_the_look_of_a_graph_item(env):
             failed = await client.call_tool("update_item", {"investigation_id": cid, "item_id": table["id"], "look": look})
             assert failed.is_error and "Only a graph item has a look" in failed.content[0].text
             failed = await client.call_tool("update_item", {"investigation_id": cid, "item_id": table["id"]})
-            assert failed.is_error and "chart or look" in failed.content[0].text
+            assert failed.is_error and "chart, look, mapping or anchor" in failed.content[0].text
 
             style = {"edgeTypeColors": {"HOLDS": "#888"}, "focus_node_id": "p1"}
             sel = await _tool(client, "add_item", investigation_id=cid, kind="graph", subkind="selection", title="Sel",
@@ -749,3 +749,36 @@ async def test_an_agent_runs_a_canvas_neighborhood_table_but_not_a_program(env):
             assert item["provenance"]["tool"] == "canvas_table" and item["provenance"]["spec"]["hops"] == 2
             refused = await client.call_tool("run_entity_action", {"investigation_id": cid, "uid": account, "action_id": "js"})
             assert refused.is_error and "BROWSER_ONLY" in refused.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_a_new_version_keeps_its_mapping_and_material_is_anchored_on_entities(env):
+    """03-plano F0.2/F0.5: a mapping given with a new version is applied, not
+    dropped in silence; an uploaded page can be tied to entities and get_entity
+    lists it."""
+    app, _ = env
+    async with mcp_lifespan(app), _rest(app) as rest:
+        token = (await rest.post("/api/agent-tokens", json={"name": "claude"})).json()["token"]
+        cid = (await rest.post("/api/investigations", json={"title": "Caso"})).json()["id"]
+        async with _mcp(app, token) as client:
+            csv = "customer;phone\nC1;415 555 0100\n"
+            table = await _tool(client, "import_file", investigation_id=cid, filename="s.csv", text=csv,
+                                mapping={"as": "graph", "spec": SIGNUPS})
+            renamed = {**SIGNUPS, "edges": [{**SIGNUPS["edges"][0], "type": "CALLS_FROM"}]}
+            out = await _tool(client, "add_item", investigation_id=cid, kind="table", subkind="csv", item_id=table["id"],
+                              text=csv + "C2;415 555 0199\n", mapping={"as": "graph", "spec": renamed})
+            assert out["mapping"]["spec"]["edges"][0]["type"] == "CALLS_FROM"
+            graph = await _tool(client, "get_graph", investigation_id=cid)
+            assert {e["type"] for e in graph["edges"]} == {"CALLS_FROM"}
+
+            phone = "Phone:4155550100"
+            page = base64.b64encode(b"<html><body><h1>Timeline</h1></body></html>").decode()
+            up = await _tool(client, "upload_file", investigation_id=cid, filename="timeline.html", content_base64=page,
+                             anchor={"entity_ids": [phone]})
+            assert up["anchor"] == {"entity_ids": [phone]}
+            entity = await _tool(client, "get_entity", investigation_id=cid, uid=phone)
+            assert [m["id"] for m in entity["material"]] == [up["id"]]
+            # anchoring an existing item works through update_item too
+            await _tool(client, "update_item", investigation_id=cid, item_id=table["id"], anchor={"entity_ids": [phone]})
+            entity = await _tool(client, "get_entity", investigation_id=cid, uid=phone)
+            assert {m["id"] for m in entity["material"]} == {up["id"], table["id"]}

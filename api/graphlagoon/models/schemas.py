@@ -782,6 +782,46 @@ def _validate_default_look(default_behaviors: Optional[dict]) -> None:
     StylePresetSettings.model_validate(look)
 
 
+# What a context's opaque action and program lists must never hold, whoever
+# writes them (the frontend's checks: utils/safeUrl.ts, types/contextMenuActions.ts).
+BROWSER_URL_SCHEMES = frozenset({"javascript", "vbscript", "data", "blob", "file", "filesystem", "about", "view-source"})
+MAX_PROGRAM_CODE_LENGTH = 20_000
+
+
+def check_menu_actions(actions: Optional[list[dict]]) -> Optional[list[dict]]:
+    import re
+
+    for i, action in enumerate(actions or []):
+        if not isinstance(action.get("kind"), str):
+            raise ValueError(f"action {i}: 'kind' is required")
+        source = action.get("source")
+        code = source.get("code") if isinstance(source, dict) else None
+        if isinstance(code, str) and len(code) > MAX_PROGRAM_CODE_LENGTH:
+            raise ValueError(f"action {i}: program code is longer than {MAX_PROGRAM_CODE_LENGTH} characters")
+        if action["kind"] != "open-url":
+            continue
+        template = str(action.get("urlTemplate") or "").strip()
+        match = re.match(r"^([a-z][a-z0-9+.-]*):", template, re.I)
+        if match is None:
+            raise ValueError(f"action {i}: urlTemplate must start with a scheme (https:// or an app scheme)")
+        scheme = match.group(1).lower()
+        if scheme in BROWSER_URL_SCHEMES:
+            raise ValueError(f"action {i}: {scheme}: URLs are not allowed")
+        if scheme in ("http", "https") and not re.match(r"^https?://", template, re.I):
+            raise ValueError(f"action {i}: urlTemplate must start with {scheme}://")
+    return actions
+
+
+def check_cluster_programs(programs: Optional[list[dict]]) -> Optional[list[dict]]:
+    for i, program in enumerate(programs or []):
+        if not isinstance(program.get("program_id"), str) or not program["program_id"]:
+            raise ValueError(f"program {i}: 'program_id' is required")
+        code = program.get("code", "")
+        if not isinstance(code, str) or len(code) > MAX_PROGRAM_CODE_LENGTH:
+            raise ValueError(f"program {i}: 'code' must be text of at most {MAX_PROGRAM_CODE_LENGTH} characters")
+    return programs
+
+
 class GraphContextCreate(BaseModel):
     title: str
     description: Optional[str] = None
@@ -902,6 +942,8 @@ class GraphContextCreate(BaseModel):
             self.datasource_name = None
         return self
 
+    _menu_actions_safe = field_validator("context_menu_actions")(check_menu_actions)
+    _cluster_programs_safe = field_validator("cluster_programs")(check_cluster_programs)
 
 class GraphContextUpdate(BaseModel):
     # datasource_type is deliberately absent: changing a context's backend
@@ -935,7 +977,8 @@ class GraphContextUpdate(BaseModel):
             _validate_enrichment_tables(self.enrichment_tables)
         return self
 
-
+    _menu_actions_safe = field_validator("context_menu_actions")(check_menu_actions)
+    _cluster_programs_safe = field_validator("cluster_programs")(check_cluster_programs)
 
 class GraphContextResponse(BaseModel):
     id: UUID
