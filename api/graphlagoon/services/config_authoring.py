@@ -118,7 +118,7 @@ def _held_list(entries: Any, stored: Any, id_key: str, hold: dict, is_code=lambd
     ``hold``; one left as stored keeps the stored entry (a person's turn-on included)."""
     if not isinstance(entries, list):
         return entries, []
-    marks = set(hold)
+    marks = set(hold) | {"created_at", "updated_at"}  # bookkeeping, not what the code does
     before = {e.get(id_key): e for e in stored or [] if isinstance(e, dict)}
     out, held = [], []
     for entry in entries:
@@ -131,7 +131,10 @@ def _held_list(entries: Any, stored: Any, id_key: str, hold: dict, is_code=lambd
         if same:
             out.append(old)
         else:
-            out.append({**entry, **hold})
+            now = datetime.now().isoformat()
+            stamped = {"created_at": (old or {}).get("created_at") or entry.get("created_at") or now, "updated_at": now}
+            # Programs carry their dates (the library shows them); actions and metrics have none.
+            out.append({**entry, **hold, **(stamped if id_key == "program_id" else {})})
             held.append(entry.get(id_key))
     return out, held
 
