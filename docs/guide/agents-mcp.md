@@ -111,10 +111,14 @@ walks the agent through it:
    or an integration: `GET /api/org/agent-profile`.
 1. **Know the org.** `get_case_type` lists the case types; with a slug it
    returns the vocabulary, the decision catalog (outcomes and actions), the
-   fields and the stages. `get_playbook` lists the library: playbooks, report
+   fields and the stages. Its `contexts` say where that kind of case
+   finds its data (ids for `describe_context`, with a note each), so the
+   agent does not search every context. `get_playbook` lists the library: playbooks, report
    templates and saved file mappings.
 2. **Open the case.** `create_case(case_type, fields, external_ref)` opens one
-   for an alert; the same `external_ref` again returns the same case
+   for an alert, with the fields it knows: a required field it does not have
+   yet is returned in `missing_fields` and is needed before a decision or a
+   `propose_decision` (the type may ask for a field at opening instead); the same `external_ref` again returns the same case
    (`created: false`), so a retry never duplicates it. Or `get_case` an
    existing one, then `get_brief`, `list_items` and `read_item` (text of any
    version; PNG, JPEG, GIF and WebP also come back as **image content** the

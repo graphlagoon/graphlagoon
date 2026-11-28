@@ -125,8 +125,12 @@ queue can be shared as a link.
 **My tasks** (next to *Cases*) lists the open tasks assigned to you across
 every case you read, with their due time and a link to the case.
 
-**New investigation** asks for a title, a type and the type's required
-fields (the current-case chip in the top bar creates a General case in one
+**New investigation** asks for a title, a type and the type's fields. A
+**required** field is needed *to decide*, not to open: a case usually starts
+from an alert, before everything is known. The case opens without it, the
+header shows it as *needed to decide*, and no decision (or agent proposal) is
+recorded until it is filled. A type can ask for a field at opening instead; the
+form then marks it with * and waits for it (the current-case chip in the top bar creates a General case in one
 step, or opens this form). A case can also be opened by an alerting system or an agent through
 the API with an `external_ref` (the alert id): the same ref again returns the
 case already opened, so a retry never duplicates it.
@@ -414,6 +418,11 @@ of the case, with you as author and a version per change
   one to run it and its result is a table of the case.
 - **Metrics** from the explorer, saved as node properties.
 
+**Follow the money is offered only where there is money to follow**: when the
+case graph has edges with an amount and a time, or when the case type says
+*always*; a type can also say *never* (an incident over access logs, an org
+chart), and then neither the button nor the right-click entries appear.
+
 Follow the money and paths need the **amount and time** of each edge: the
 context form's *Amount and Time* section, a file mapping's `edge_semantics`, or
 the case's ⚙ by relationship type. Trace, paths, entity resolution, links and
@@ -627,7 +636,11 @@ Superusers get, in the admin area:
 
 - **Case types**: create and edit the org's types (vocabulary, outcomes and
   actions, fields, stages, SLA hours, retention, notice, agent settings,
-  starter queries, report templates, trace defaults); a type in use cannot be
+  starter queries, report templates, trace defaults, whether Follow the money
+  is offered, and **Data**: the graph contexts where this kind of case finds
+  its data, each with a line on what it holds, which agents read first); a
+  field is text, number, money, date, date and time, or enum, and a required
+  one is asked to decide or to open the case; a type in use cannot be
   deleted. Audited as `case_type.write|delete`.
 - **Library**: playbooks, report templates and saved file mappings (audited as
   `library.*`).

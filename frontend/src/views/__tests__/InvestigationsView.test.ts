@@ -127,7 +127,9 @@ describe('InvestigationsView', () => {
     await fireEvent.update(getByTestId('new-investigation-title'), 'Merchant 77')
     await fireEvent.update(getByTestId('new-investigation-type'), 'merchant_review')
     const submit = getByTestId('new-investigation-submit') as HTMLButtonElement
-    expect(submit.disabled).toBe(true) // the merchant is required
+    // A required field is needed to decide, not to open: the form says so and does not block.
+    expect(submit.disabled).toBe(false)
+    expect(getByTestId('new-field-merchant_id').closest('.form-group')!.textContent).toContain('needed to decide')
     await fireEvent.update(getByTestId('new-field-merchant_id'), 'M-77')
     await fireEvent.update(getByTestId('new-field-mcc'), '5999')
     expect(submit.disabled).toBe(false)

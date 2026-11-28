@@ -48,6 +48,35 @@
     "title": "CaseTypeAnalysisDefaults",
     "type": "object"
    },
+   "CaseTypeContext": {
+    "additionalProperties": false,
+    "description": "Where the data of this kind of case lives: a graph context and why.",
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Note"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "CaseTypeContext",
+    "type": "object"
+   },
    "CaseTypeField": {
     "additionalProperties": false,
     "description": "A structured field of the case, filterable in the queue.",
@@ -70,6 +99,7 @@
        "number",
        "money",
        "date",
+       "datetime",
        "enum"
       ],
       "title": "Type",
@@ -87,6 +117,15 @@
       "default": false,
       "title": "Required",
       "type": "boolean"
+     },
+     "required_at": {
+      "default": "decision",
+      "enum": [
+       "open",
+       "decision"
+      ],
+      "title": "Required At",
+      "type": "string"
      },
      "in_queue": {
       "default": false,
@@ -314,6 +353,18 @@
       ],
       "default": null,
       "title": "Stop Types"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Enabled"
      }
     },
     "title": "CaseTypeTraceDefaults",
@@ -569,6 +620,14 @@
     },
     "maxItems": 20,
     "title": "Report Templates",
+    "type": "array"
+   },
+   "contexts": {
+    "items": {
+     "$ref": "#/$defs/CaseTypeContext"
+    },
+    "maxItems": 20,
+    "title": "Contexts",
     "type": "array"
    },
    "analysis_defaults": {
@@ -1094,11 +1153,11 @@
   },
   {
    "name": "get_case",
-   "summary": "Case summary: status and stage, its case type (label, outcomes, actions, fields, stages, notice, playbook), its fields, tags, settings (vocabularies), agent_suggest_kinds (the kinds of your writes that arrive as suggestions here: item kinds such as note, document, table and annotation kinds such as role, tag), deadline, the decisions so far (outcome, targets, review, hash), the confirmed roles and the counts of items, suggestions and entities."
+   "summary": "Case summary: status and stage, its case type (label, outcomes, actions, fields, stages, notice, playbook, and ``contexts``: where the data for this kind of case lives, ids for describe_context), its fields and ``missing_fields`` (required ones still empty: no decision or proposal without them), tags, settings (vocabularies), agent_suggest_kinds (the kinds of your writes that arrive as suggestions here: item kinds such as note, document, table and annotation kinds such as role, tag), deadline, the decisions so far (outcome, targets, review, hash), the confirmed roles and the counts of items, suggestions and entities."
   },
   {
    "name": "get_case_type",
-   "summary": "The org's case types (slug, label, description) when ``slug`` is omitted; one type in full otherwise: vocabularies (roles, tags, link_attributes), outcomes and actions of its decisions, its fields (what create_case needs), stages, SLA hours, notice and playbook."
+   "summary": "The org's case types (slug, label, description) when ``slug`` is omitted; one type in full otherwise: vocabularies (roles, tags, link_attributes), outcomes and actions of its decisions, its fields (``required`` ones are needed to decide, or to open the case when ``required_at`` is \"open\"), stages, SLA hours, notice, playbook and ``contexts`` (the graph contexts holding this kind of case's data, with a note each: start there instead of searching list_contexts)."
   },
   {
    "name": "get_entity",

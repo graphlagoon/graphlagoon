@@ -126,6 +126,25 @@ describe('CaseHeader', () => {
     expect(queryByTestId('case-decide')).toBeNull()
   })
 
+  it('marks a required field still empty, and the type decides whether money is followed', async () => {
+    const store = useInvestigationStore()
+    const fields = [{ id: 'limit', label: 'Requested limit', type: 'money', options: [], required: true, in_queue: false }]
+    store.caseTypes = [{ slug: 'credit_review', label: 'Credit review', stages: [], outcomes: [], actions: [], fields, analysis_defaults: { trace: { enabled: false } } }] as any
+    const { getByTestId } = mount({ case_type: 'credit_review', fields: {}, missing_fields: [{ id: 'limit', label: 'Requested limit' }] })
+    const chip = getByTestId('case-field-value-limit')
+    expect(chip.textContent).toContain('needed to decide')
+    expect(chip.classList).toContain('needed')
+    expect(store.offersTrace).toBe(false)
+    // no choice in the type: offered only when the graph has amounts (none here)
+    store.caseTypes = [{ ...store.caseTypes[0], analysis_defaults: { trace: {} } }] as any
+    expect(store.offersTrace).toBe(false)
+    store.caseTypes = [{ ...store.caseTypes[0], analysis_defaults: { trace: { enabled: true } } }] as any
+    expect(store.offersTrace).toBe(true)
+    store.current = { ...store.current!, fields: { limit: 5000 }, missing_fields: [] } as any
+    await flushPromises()
+    expect(getByTestId('case-field-value-limit').textContent).not.toContain('needed')
+  })
+
   it('is read-only without write access', () => {
     const { getByTestId, queryByTestId } = mount({ has_write_access: false, can_manage: false })
     expect(getByTestId('investigation-title').classList).not.toContain('editable')

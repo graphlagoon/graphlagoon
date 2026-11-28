@@ -45,6 +45,8 @@ export interface Investigation {
   updated_at?: string | null;
   shared_with: { email: string; role: ShareRole }[];
   has_write_access: boolean;
+  /** Required fields of the type still empty: no decision without them. */
+  missing_fields?: { id: string; label: string }[];
   can_manage: boolean;
   /** Only on the list endpoint (the queue). */
   item_count?: number | null;
@@ -109,7 +111,7 @@ export interface CaseTypeAction {
   due_hours?: number | null;
 }
 
-export type CaseFieldType = 'text' | 'number' | 'money' | 'date' | 'enum';
+export type CaseFieldType = 'text' | 'number' | 'money' | 'date' | 'datetime' | 'enum';
 
 export interface CaseTypeField {
   id: string;
@@ -117,6 +119,8 @@ export interface CaseTypeField {
   type: CaseFieldType;
   options: string[];
   required: boolean;
+  /** When a required field is asked for: to open the case, or (default) to decide. */
+  required_at?: 'open' | 'decision';
   in_queue: boolean;
 }
 
@@ -156,6 +160,8 @@ export interface CaseTypeTraceDefaults {
   min_amount?: number | null;
   allocation?: 'fifo' | 'lifo' | 'proportional' | 'libr' | 'total' | null;
   stop_types?: string[] | null;
+  /** Whether cases of the type offer the analysis; null = when the graph has edges with an amount. */
+  enabled?: boolean | null;
 }
 
 export interface CaseTypeSpec {
@@ -174,6 +180,8 @@ export interface CaseTypeSpec {
   playbook?: string | null;
   starter_queries: CaseTypeStarterQuery[];
   report_templates: string[];
+  /** Where the data of this kind of case lives: graph context ids, with a note each. */
+  contexts?: { id: string; note?: string | null }[];
   /** What "Follow the money" starts with on this type's cases. */
   analysis_defaults?: { trace?: CaseTypeTraceDefaults };
 }

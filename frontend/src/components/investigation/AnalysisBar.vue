@@ -210,7 +210,7 @@ const btn = (p: Popover) => ({ 'btn btn-outline btn-sm': true, on: open.value ==
 <template>
   <div class="analysis-bar" data-testid="analysis-bar" @keydown.esc="open = null">
     <div ref="buttonsEl" class="buttons">
-      <button :class="btn('trace')" data-testid="analysis-trace" @click="toggle('trace')"><Banknote :size="14" /> Follow the money</button>
+      <button v-if="store.offersTrace" :class="btn('trace')" data-testid="analysis-trace" @click="toggle('trace')"><Banknote :size="14" /> Follow the money</button>
       <button :class="btn('paths')" data-testid="analysis-paths" @click="toggle('paths')"><Route :size="14" /> Paths</button>
       <button :class="btn('groups')" data-testid="analysis-groups" @click="toggle('groups')"><Users :size="14" /> Groups</button>
       <button :class="btn('links')" data-testid="analysis-links" @click="toggle('links')"><Link2 :size="14" /> Links</button>
