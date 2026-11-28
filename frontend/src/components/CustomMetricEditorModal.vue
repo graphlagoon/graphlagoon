@@ -45,6 +45,8 @@ const target = ref<MetricTarget>(props.definition?.target ?? 'node');
 const valueType = ref<MetricValueType>(props.definition?.value_type ?? 'number');
 const description = ref(props.definition?.description ?? '');
 const autoRun = ref(props.definition?.auto_run === true);
+/** An agent's metric not turned on yet: its code is read here, never run (not even as a test). */
+const held = computed(() => props.definition?.pending_review === true);
 const showInTable = ref(props.definition?.show_in_table === true);
 const autoRunAllowed = computed(() => store.autoRunAllowed);
 const code = ref(props.definition?.code ?? DEFAULT_CODE.node);
@@ -224,7 +226,7 @@ const typeMismatches = computed(() => {
 });
 
 async function runTest() {
-  if (codeError.value || testing.value) return;
+  if (codeError.value || testing.value || held.value) return;
   testing.value = true;
   testResult.value = null;
   try {
@@ -455,7 +457,8 @@ function save() {
             <div class="test-header">
               <button
                 class="btn-secondary"
-                :disabled="!!codeError || testing"
+                :disabled="!!codeError || testing || held"
+                :title="held ? 'An agent wrote this metric: turn it on in Metrics before it runs' : undefined"
                 data-testid="custom-metric-test"
                 @click="runTest"
               >
