@@ -227,3 +227,34 @@ def shared_attribute_links(
                 }
             )
     return {"edges": edges, "pairs": pairs}
+
+
+async def run_on_case(investigation_id, user_email: str, graph: dict, block_on: Optional[list[str]] = None,
+                      name_keys: Optional[list[str]] = None) -> list[dict]:
+    """``same_as`` suggestions on the case's unified graph, whoever runs it (the
+    route and the agent tool). With no ``block_on``, the case's link attributes
+    (its type's vocabulary: a device, a terminal, an e-mail…) are the blocking
+    keys, and the person-centric defaults only when the case names none."""
+    from graphlagoon.services import case_annotations
+    from graphlagoon.services import cases as service
+
+    if not block_on:
+        case = await service.get_investigation(investigation_id, user_email)
+        block_on = list(((case.get("settings") or {}).get("vocabularies") or {}).get("link_attributes") or []) or None
+    known = {tuple(a["targets"]) for a in await case_annotations.list_annotations(investigation_id, user_email, "same_as")}
+    created = []
+    for match in suggest(graph["nodes"], block_on, name_keys):
+        pair = (match["left"]["uid"], match["right"]["uid"])
+        if pair in known or pair[::-1] in known:
+            continue
+        row = await case_annotations.create_annotation(
+            investigation_id, user_email, "same_as", list(pair), {"score": match["score"], "reasons": match["reasons"]},
+        )
+        if row["status"] != "suggested":  # a match is a person's to accept (05 §4b)
+            async with service._session() as session:
+                a = await service.get_row(session, case_annotations.TABLE, row["id"])
+                await service.update_row(session, case_annotations.TABLE, a, status="suggested")
+                await service.commit(session)
+                row = case_annotations.serialize(a)
+        created.append(row)
+    return created

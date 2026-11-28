@@ -83,3 +83,34 @@ def test_search_and_agents_read_the_visible_text_of_a_page():
     assert extract(page, "t.html", None) == "Timeline\nLogin storm\n185.220.101.47 & diego"
     assert extract(page, "upload", "text/html; charset=utf-8") == "Timeline\nLogin storm\n185.220.101.47 & diego"
     assert extract(b"a,b\n<1>,2\n", "t.csv", "text/csv") == "a,b\n<1>,2\n"
+
+
+def test_saving_a_query_template_leaves_an_audit_line(monkeypatch):
+    """A saved query runs against the warehouse for whoever reads the context (F0.4)."""
+    import asyncio
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from graphlagoon.app import create_api_router
+    from graphlagoon.config import get_settings
+    from graphlagoon.db.memory_store import InMemoryStore, get_memory_store
+    from graphlagoon.middleware import auth
+    from graphlagoon.services import audit
+
+    monkeypatch.setenv("GRAPH_LAGOON_DEV_MODE", "true")
+    get_settings.cache_clear()
+    InMemoryStore.reset()
+    app = FastAPI()
+    app.add_middleware(auth.AuthMiddleware)
+    app.include_router(create_api_router())
+    client = TestClient(app)
+    who = {"X-Forwarded-Email": "a@example.com"}
+    ctx = get_memory_store().create_graph_context("Ctx", "e", "n", "a@example.com")
+    r = client.post(f"/api/graph-contexts/{ctx.id}/query-templates",
+                    json={"name": "Hubs", "query_type": "cypher", "query": "MATCH (a)-[r]->(b) RETURN r"}, headers=who)
+    assert r.status_code == 201, r.text
+    entry = asyncio.run(audit.list_entries(action="query_template.write"))["items"][0]
+    assert entry["metadata"]["name"] == "Hubs" and entry["metadata"]["created"] is True
+    InMemoryStore.reset()
+    get_settings.cache_clear()

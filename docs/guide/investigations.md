@@ -339,7 +339,10 @@ version, and any version can be pinned.
 ### Identity keys
 
 Merging across sources is driven by **identity keys**, set per context in the
-context form or per case in ⚙. A key says: nodes of type `Holder` are the
+context form, per **case type** (its *Entities*, copied into each new case:
+a security incident can say that `User` is one entity by its lowercased
+login and `IP` by its address, so two log files about the same user give one
+node) or per case in ⚙. Without a key, a file's ids are its own. A key says: nodes of type `Holder` are the
 entity `Person`, identified by the property `national_id`, normalized as
 `digits` (or `regex`, whose group 1 is the key: a pattern with nested
 repetition such as `(a+)+` is refused, since it can take exponential time,

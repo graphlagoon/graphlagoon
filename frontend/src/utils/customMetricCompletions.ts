@@ -64,7 +64,7 @@ const SNIPPETS_NODE: EditorCompletion[] = [
     label: 'Flag by regex',
     type: 'snippet',
     detail: 'Template',
-    apply: `return /\\.gov\\.br$/i.test(String(item.properties.website ?? ''));`,
+    apply: `return /\\.gov$/i.test(String(item.properties.website ?? ''));`,
   },
   {
     label: 'Bucket by another metric',

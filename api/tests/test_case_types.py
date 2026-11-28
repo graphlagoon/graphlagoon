@@ -277,3 +277,32 @@ def test_a_type_says_where_its_data_lives_which_analyses_it_offers_and_takes_a_d
     bad = client.post("/api/investigations", json={"title": "x", "case_type": "incident", "fields": {"detected_at": "tonight"}}, headers=h(USER))
     assert bad.json()["detail"]["error"]["code"] == "INVALID_FIELD"
     assert _put(client, "bad", {**spec, "contexts": [{"id": "not-a-uuid"}]}).status_code == 422
+
+
+def test_a_type_names_its_entities_so_two_files_about_one_user_give_one_node(client):
+    """Phase 4: a log imported twice (per event and aggregated) gave 70 nodes for 26
+    entities, because a file's ids are its own. The type says what an entity is."""
+    spec = {
+        "label": "Access incident",
+        "identity_keys": [{"node_type": "User", "entity": "User", "normalize": "lower"},
+                          {"node_type": "IP", "entity": "IP", "normalize": "ip"}],
+        "vocabularies": {"link_attributes": ["device"]},
+    }
+    assert _put(client, "access_incident", spec).status_code == 200
+    inv = _case(client, case_type="access_incident")
+    assert [k["node_type"] for k in inv["settings"]["identity_keys"]] == ["User", "IP"]
+    mapping = {"as": "graph", "spec": {
+        "version": 1, "name": "Access", "inputs": {"t": {"match": "*.csv", "delimiter": ",", "header": True}},
+        "nodes": [{"key": "u", "type": "User", "from": "t", "id": "t.user", "props": {"name": "t.user", "device": "t.device"}},
+                  {"key": "ip", "type": "IP", "from": "t", "id": "t.ip"}],
+        "edges": [{"from": "t", "type": "FROM", "endpoints": {"self": "u", "other": "ip"}}],
+    }}
+    url = f"/api/investigations/{inv['id']}"
+    for name, rows in (("a.csv", "user,ip,device\nDiego,10.0.0.1,d1\n"), ("b.csv", "user,ip,device\ndiego,010.0.0.1,d1\nAna,10.0.0.2,d2\n")):
+        r = client.post(f"{url}/items", json={"kind": "table", "subkind": "csv", "title": name, "content": rows,
+                                              "mapping": mapping}, headers=h(USER))
+        assert r.status_code == 201, r.text
+    graph = client.get(f"{url}/graph", headers=h(USER)).json()
+    assert sorted(n["uid"] for n in graph["nodes"]) == ["IP:10.0.0.1", "IP:10.0.0.2", "User:ana", "User:diego"]
+    diego = next(n for n in graph["nodes"] if n["uid"] == "User:diego")
+    assert len(diego["sources"]) == 2

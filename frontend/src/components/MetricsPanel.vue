@@ -432,7 +432,10 @@ function toggleSection(section: keyof typeof expandedSections.value) {
           class="metric-item"
           :data-testid="`custom-metric-item-${def.id}`"
         >
-          <div class="metric-name" :title="def.description || def.name">{{ def.name }}</div>
+          <div class="metric-name" :title="def.description || def.name">
+            {{ def.name }}
+            <span v-if="def.pending_review" class="held" title="An AI agent wrote or changed this metric. It does not run until you read the code (Edit) and turn it on." :data-testid="`custom-metric-held-${def.id}`">agent · off</span>
+          </div>
           <div class="metric-meta">
             {{ def.target }} · {{ def.value_type }}<template v-if="def.auto_run"> · <span :title="customMetricsStore.autoRunAllowed ? 'Runs automatically when the graph loads' : 'Auto-run is disabled on this server'">auto{{ customMetricsStore.autoRunAllowed ? '' : ' (off)' }}</span></template>
           </div>
@@ -458,9 +461,19 @@ function toggleSection(section: keyof typeof expandedSections.value) {
             <button
               class="mini-btn"
               :data-testid="`custom-metric-recompute-${def.id}`"
+              :disabled="def.pending_review"
               @click="customMetricsStore.recomputeNow([def.id])"
             >
               Recompute
+            </button>
+            <button
+              v-if="def.pending_review"
+              class="mini-btn"
+              :data-testid="`custom-metric-approve-${def.id}`"
+              title="You read the code: let it run"
+              @click="customMetricsStore.approveDefinition(def.id)"
+            >
+              Turn on
             </button>
             <button
               v-if="def.target === 'node' && metricsStore.getMetric(customMetricId(def.id))"
@@ -1449,5 +1462,14 @@ function toggleSection(section: keyof typeof expandedSections.value) {
 /* Tab Content */
 .tab-content {
   min-height: 200px;
+}
+.held {
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border: 1px dashed var(--warning-color, #f59e0b);
+  border-radius: 4px;
+  color: var(--warning-color, #b45309);
+  font-size: 0.7rem;
+  font-weight: 500;
 }
 </style>

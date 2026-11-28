@@ -18,6 +18,8 @@ import HelpTip from '@/components/admin/HelpTip.vue';
 import AuthoringSkillModal from '@/components/admin/AuthoringSkillModal.vue';
 import type { OrgAuthoring, OrgLibraryDoc } from '@/types/admin';
 import type { CaseFieldType, CaseType, CaseTypeSpec, CaseTypeTraceDefaults } from '@/types/investigation';
+import type { IdentityNormalize } from '@/types/graph';
+import { NORMALIZER_LABELS } from '@/utils/identityKeys';
 
 const props = defineProps<{
   caseType: CaseType | null;
@@ -71,6 +73,10 @@ function formFrom(t: (Partial<CaseTypeSpec> & { slug?: string }) | null) {
     starter_queries: (t?.starter_queries ?? []).map((q) => ({ ...q, parameters: q.parameters ?? [] })),
     report_templates: [...(t?.report_templates ?? [])],
     contexts: (t?.contexts ?? []).map((c) => ({ id: c.id ?? '', note: c.note ?? '' })),
+    entities: (t?.identity_keys ?? []).map((k) => ({
+      node_type: k.node_type ?? '', normalize: (k.normalize ?? 'none') as IdentityNormalize,
+      property: k.source && k.source !== 'node_id' ? k.source.name : '', entity: k.entity ?? '', pattern: k.pattern ?? '',
+    })),
     trace_enabled: (t?.analysis_defaults?.trace?.enabled == null ? 'auto' : t.analysis_defaults.trace.enabled ? 'on' : 'off') as 'auto' | 'on' | 'off',
     trace_hops: blank(t?.analysis_defaults?.trace?.max_hops),
     trace_dwell: blank(t?.analysis_defaults?.trace?.max_dwell_hours),
@@ -108,6 +114,15 @@ const contextOptions = computed(() => props.contexts ?? []);
 /** The spec as the server takes it (no validation here: see submit). */
 function buildSpec(): CaseTypeSpec {
   const { enabled: _enabled, ...restOfTrace } = baseTrace.value;
+  const entities = form.entities
+    .filter((e) => e.node_type.trim())
+    .map((e) => ({
+      node_type: e.node_type.trim(),
+      entity: e.entity.trim() || e.node_type.trim(),
+      source: e.property.trim() ? { kind: 'prop' as const, name: e.property.trim() } : ('node_id' as const),
+      normalize: e.normalize,
+      ...(e.normalize === 'regex' && e.pattern.trim() ? { pattern: e.pattern.trim() } : {}),
+    }));
   const contexts = form.contexts.filter((c) => c.id.trim()).map((c) => ({ id: c.id.trim(), note: c.note.trim() || null }));
   return {
     label: form.label.trim(),
@@ -143,6 +158,7 @@ function buildSpec(): CaseTypeSpec {
       .map((q) => ({ ...q, title: q.title.trim(), query: q.query.trim() })),
     report_templates: [...form.report_templates], // the server checks they are templates of the library
     ...(contexts.length ? { contexts } : {}),
+    ...(entities.length ? { identity_keys: entities } : {}),
     analysis_defaults: {
       trace: {
         ...restOfTrace, max_hops: num(form.trace_hops), max_dwell_hours: num(form.trace_dwell), min_amount: num(form.trace_min),
@@ -313,6 +329,32 @@ async function copyJson() {
         </tbody>
       </table>
       <button type="button" class="btn btn-outline btn-sm" data-testid="ct-add-action" @click="addAction">+ action</button>
+    </fieldset>
+
+    <fieldset data-testid="ct-entities">
+      <legend>Entities <span class="muted">what counts as the same thing across files and contexts</span>
+        <HelpTip title="Entities" testid="ct-entities">
+          <span>A node type whose id (or a property) identifies a real-world thing: a user, a host, a merchant, a card. Two files, a query and a context that name the same one give <b>one node</b> on the case canvas, with every source listed.</span>
+          <span>The <b>normalizer</b> makes spellings meet: <i>Lowercase</i> for user names, <i>IP address</i>, <i>Card</i> (BIN + last 4), <i>Phone</i>… <i>As is</i> compares exactly. Copied into each new case (its ⚙ can change it).</span>
+        </HelpTip>
+      </legend>
+      <table v-if="form.entities.length" class="rows">
+        <thead><tr><th>Node type</th><th>Same when</th><th>Property <span class="muted">(empty = the node id)</span></th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="(e, i) in form.entities" :key="i" :data-testid="`ct-entity-${i}`">
+            <td><input v-model="e.node_type" class="form-control" placeholder="User" aria-label="Node type" /></td>
+            <td>
+              <select v-model="e.normalize" class="form-control" aria-label="Normalizer">
+                <option v-for="(label, how) in NORMALIZER_LABELS" :key="how" :value="how">{{ label }}</option>
+              </select>
+              <input v-if="e.normalize === 'regex'" v-model="e.pattern" class="form-control mono" placeholder="^(\d+)" aria-label="Pattern" />
+            </td>
+            <td><input v-model="e.property" class="form-control" placeholder="node id" aria-label="Property" /></td>
+            <td><button type="button" class="btn btn-outline btn-sm" @click="form.entities.splice(i, 1)">×</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <button type="button" class="btn btn-outline btn-sm" data-testid="ct-add-entity" @click="form.entities.push({ node_type: '', normalize: 'lower', property: '', entity: '', pattern: '' })">+ entity</button>
     </fieldset>
 
     <fieldset data-testid="ct-fields">

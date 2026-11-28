@@ -150,6 +150,10 @@ ${currentSection}
   \`max_dwell_hours\` with 0 = no limit, \`min_amount\`, \`allocation\`,
   \`stop_types\`); \`enabled\`: \`false\` for cases with no money to follow
   (logs, org charts), \`null\` to offer it when the graph has amounts).
+- \`identity_keys\`: what counts as one entity across the case's files and
+  contexts: \`node_type\`, \`entity\` (usually the same), \`source\` (\`"node_id"\` or
+  \`{"kind": "prop", "name": …}\`) and \`normalize\` (lower for user names, ip,
+  phone, email, card, device_id, terminal_id, account, digits, address, none).
 - \`contexts\`: where this kind of case finds its data: \`id\` of a graph context
   and a \`note\` on what it holds. Leave it empty unless I give you the ids.
 

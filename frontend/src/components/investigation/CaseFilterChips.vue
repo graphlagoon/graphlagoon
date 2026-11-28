@@ -63,7 +63,7 @@ const chips = computed<Chip[]>(() => [
 const windowLabel = computed(() => {
   const w = filters.window;
   if (!w) return null;
-  const f = (t: number) => formatDate(t).slice(0, 5) + formatDate(t).slice(10); // dd/mm HH:mm
+  const f = (t: number) => formatDate(t).slice(5); // mm-dd HH:mm: the year is the case's
   return `${f(w[0])} – ${f(w[1])}`;
 });
 

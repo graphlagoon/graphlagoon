@@ -186,6 +186,7 @@ async def create_query_template(
             session.add(template)
             await session.commit()
             await session.refresh(template)
+            await _audit_write(user_email, template, created=True)
             return template_to_response(template)
     else:
         context = await check_context_access_memory(context_id, user_email)
@@ -210,6 +211,7 @@ async def create_query_template(
             options=data.options.model_dump(),
             visibility=data.visibility,
         )
+        await _audit_write(user_email, template, created=True)
         return template_to_response(template)
 
 
@@ -268,6 +270,7 @@ async def update_query_template(
 
             await session.commit()
             await session.refresh(template)
+            await _audit_write(user_email, template, created=False)
             return template_to_response(template)
     else:
         context = await check_context_access_memory(context_id, user_email)
@@ -297,7 +300,18 @@ async def update_query_template(
             updates["visibility"] = data.visibility
 
         template = store.update_query_template(template_id, **updates)
+        await _audit_write(user_email, template, created=False)
         return template_to_response(template)
+
+
+async def _audit_write(user_email: str, template, created: bool) -> None:
+    """Saved queries run against the warehouse for everyone who reads the context: who wrote one is kept."""
+    from graphlagoon.services import audit
+    from graphlagoon.services.audit import AuditAction
+
+    await audit.record(user_email, AuditAction.QUERY_TEMPLATE_WRITE, resource_type="query_template",
+                       resource_id=template.id, metadata={"name": template.name, "context_id": str(template.graph_context_id),
+                                                          "visibility": template.visibility, "created": created})
 
 
 @router.delete("/api/graph-contexts/{context_id}/query-templates/{template_id}")

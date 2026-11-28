@@ -59,7 +59,7 @@ export const useCustomMetricsStore = defineStore('customMetrics', () => {
   const autoRunAllowed = computed(() => customMetricsAutoRunEnabled.value);
   /** Definitions that run automatically on load / graph change. */
   const autoRunIds = computed(() =>
-    autoRunAllowed.value ? definitions.value.filter((d) => d.auto_run === true).map((d) => d.id) : [],
+    autoRunAllowed.value ? definitions.value.filter((d) => d.auto_run === true && !d.pending_review).map((d) => d.id) : [],
   );
   const isComputing = computed(() =>
     Array.from(runStates.value.values()).some((s) => s.status === 'running' || s.status === 'queued'),
@@ -176,6 +176,16 @@ export const useCustomMetricsStore = defineStore('customMetrics', () => {
     persistToContext();
   }
 
+  /** A person read an agent's metric and turns it on: it may run from now on. */
+  function approveDefinition(id: string): void {
+    const i = definitions.value.findIndex((d) => d.id === id);
+    if (i === -1 || !definitions.value[i].pending_review) return;
+    const next = { ...definitions.value[i] };
+    delete next.pending_review;
+    definitions.value[i] = next;
+    persistToContext();
+  }
+
   function removeDefinition(id: string): void {
     definitions.value = definitions.value.filter((d) => d.id !== id);
     runStates.value.delete(id);
@@ -278,9 +288,10 @@ export const useCustomMetricsStore = defineStore('customMetrics', () => {
       currentRun.cancel();
       currentRun = null;
     }
-    const defs = ids
-      ? definitions.value.filter((d) => ids.includes(d.id))
-      : definitions.value.slice();
+    // An agent's code waits for a person (pending_review): it never runs from here.
+    const defs = (ids ? definitions.value.filter((d) => ids.includes(d.id)) : definitions.value.slice()).filter(
+      (d) => !d.pending_review,
+    );
     if (defs.length === 0) return;
 
     const snapshot = serializeGraphForCustomMetrics();
@@ -341,6 +352,7 @@ export const useCustomMetricsStore = defineStore('customMetrics', () => {
     updateDefinition,
     upsertDefinitions,
     setShowInTable,
+    approveDefinition,
     removeDefinition,
     getDefinition,
     isNameAvailable,

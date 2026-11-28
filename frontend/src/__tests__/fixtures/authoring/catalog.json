@@ -401,6 +401,94 @@
     "title": "CaseTypeVocabularies",
     "type": "object"
    },
+   "IdentityKey": {
+    "properties": {
+     "node_type": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Node Type",
+      "type": "string"
+     },
+     "entity": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Entity",
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "const": "node_id",
+        "type": "string"
+       },
+       {
+        "$ref": "#/$defs/PropRef"
+       }
+      ],
+      "default": "node_id",
+      "title": "Source"
+     },
+     "normalize": {
+      "default": "none",
+      "enum": [
+       "digits",
+       "account",
+       "phone",
+       "email",
+       "device_id",
+       "ip",
+       "card",
+       "terminal_id",
+       "address",
+       "regex",
+       "lower",
+       "none"
+      ],
+      "title": "Normalize",
+      "type": "string"
+     },
+     "pattern": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Pattern"
+     }
+    },
+    "required": [
+     "node_type",
+     "entity"
+    ],
+    "title": "IdentityKey",
+    "type": "object"
+   },
+   "PropRef": {
+    "properties": {
+     "kind": {
+      "const": "prop",
+      "default": "prop",
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "PropRef",
+    "type": "object"
+   },
    "TemplateParameter": {
     "description": "A parameter for a query template.",
     "properties": {
@@ -628,6 +716,14 @@
     },
     "maxItems": 20,
     "title": "Contexts",
+    "type": "array"
+   },
+   "identity_keys": {
+    "items": {
+     "$ref": "#/$defs/IdentityKey"
+    },
+    "maxItems": 30,
+    "title": "Identity Keys",
     "type": "array"
    },
    "analysis_defaults": {
@@ -1165,7 +1261,7 @@
   },
   {
    "name": "get_case_type",
-   "summary": "The org's case types (slug, label, description) when ``slug`` is omitted; one type in full otherwise: vocabularies (roles, tags, link_attributes), outcomes and actions of its decisions, its fields (``required`` ones are needed to decide, or to open the case when ``required_at`` is \"open\"), stages, SLA hours, notice, playbook and ``contexts`` (the graph contexts holding this kind of case's data, with a note each: start there instead of searching list_contexts)."
+   "summary": "The org's case types (slug, label, description) when ``slug`` is omitted; one type in full otherwise: vocabularies (roles, tags, link_attributes), outcomes and actions of its decisions, its fields (``required`` ones are needed to decide, or to open the case when ``required_at`` is \"open\"), stages, SLA hours, notice, playbook and ``contexts`` (the graph contexts holding this kind of case's data, with a note each: start there instead of searching list_contexts) and ``identity_keys`` (the node types that are one entity across files)."
   },
   {
    "name": "get_entity",
