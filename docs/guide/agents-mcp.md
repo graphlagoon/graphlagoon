@@ -104,6 +104,11 @@ decision. The built-in playbook **`claude_code_quickstart`** (a slash command
 `/mcp__graphlagoon__claude_code_quickstart <case id>`, or `get_playbook`)
 walks the agent through it:
 
+0. **Know who it is.** `whoami` says who the agent acts for, that person's
+   permissions (the agent never has more), the token's scope, the acts no agent
+   does and where a person does what no tool does: contexts and their sources,
+   case types and the library, sharing and tokens. The same answer for a person
+   or an integration: `GET /api/org/agent-profile`.
 1. **Know the org.** `get_case_type` lists the case types; with a slug it
    returns the vocabulary, the decision catalog (outcomes and actions), the
    fields and the stages. `get_playbook` lists the library: playbooks, report
@@ -279,7 +284,7 @@ Four tools read it, and only read:
 
 | Step | Tool | What comes back |
 |---|---|---|
-| Find | `list_contexts(q?)` | The contexts you can read: title, description, node and relationship types, names of the declared sources. |
+| Find | `list_contexts(q?, limit?, offset?)` | The contexts you can read, 20 at a time with the `total`: title, description (cut at 300 characters), node and relationship types, names of the declared sources. |
 | Understand | `describe_context(context_id)` | The author's **description**; the node and edge tables and which columns hold the id, the type and an edge's two ends; node and relationship types; properties with their types and descriptions; every table a query may read; and the **sources** (lookups, enrichment queries, providers) with their description, parameters and how to ask each one. |
 | | `describe_context(context_id, tables=[…])` | The same, plus the warehouse's own metadata for up to 10 of those tables (the ones a query may read): column names, types and comments (the Unity Catalog column comments on Databricks). |
 | Query | `query_context(context_id, query, language)` | Rows of one read-only SQL `SELECT` or Cypher query over the context's tables, with the same rules as the Query Console: no table outside the context, nothing but reads. 200 rows by default, 5,000 at most, so aggregate in the query. |
@@ -417,6 +422,23 @@ or the person picks it as a prompt.
 - **Dossier:** hypotheses and pinned evidence the agent produced, with the
   method stamp of each analysis, and the agent's **decision proposal**,
   ready for the [decision](./investigations.md#decisions).
+
+## Results sized for an agent
+
+A result stays in the agent's context for the rest of its task, so lists come
+in pages and say how much there is:
+
+- `list_cases` returns 20 cases (up to 200 with `limit`), `list_contexts` 20
+  (up to 100); both give `total` and cut long descriptions.
+- `get_graph` returns `counts` (the whole graph by node and edge type) with
+  100 nodes and the first 200 edges among them; `edge_total`, `edge_offset` and
+  `edge_limit` page the rest. For one entity, `get_entity`.
+- `import_file` and `upload_file` with a graph mapping answer with what the
+  mapping built: nodes and edges by type and how many edges carry a time. A
+  log or a statement becomes dated edges when the mapping lists the time and
+  the measure in the edge `props` and names them in `edge_semantics`.
+- A wrong argument name answers `UNKNOWN_ARGUMENT` with the tool's argument
+  names; a wrong value answers `INVALID_ARGUMENT` with the problem in one line.
 
 ## Limits
 
