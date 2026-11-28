@@ -66,23 +66,23 @@ SEED: dict[str, dict[str, str]] = {
             "Open the case with `get_case`, or open one for an alert with `create_case` (case_type, fields, "
             "external_ref: the same ref twice returns the same case). Read the brief (`get_brief`), the material "
             "(`list_items`, `read_item`: text, and images you can look at) and your tasks (`list_tasks`).",
-            "Bring data in: `import_file` (CSV or fixed-width text, with a mapping to the canvas), `add_table`, "
-            "`save_query` + `run_query` against a context, `add_document` for text, or `upload_file` for a "
+            "Bring data in: `upload_file` (a CSV or fixed-width text inline as `text`, with a mapping to the canvas; any other file as base64), `add_item` (a note, a document, a table you computed, a query to `run_query` against a context, an exploration), "
+            "or `upload_file` for a "
             "report page (HTML, self-contained), a PDF or an image. Bigger files: POST them to the items route "
             "with the same token. One item per finding, with a short title: a person reads them one at a time.",
             "Rows that are events or transactions (a log, a statement): import them with the time and the "
             "measure in the edge `props` and `edge_semantics` {time_prop, amount_prop} in the mapping spec, so "
             "the case timeline shows them and `get_entity` lists the rows about an entity; for one edge per pair "
-            "with a count, `add_table` the aggregate and `promote_tables` it. Read `counts` in `get_graph` "
+            "with a count, `add_item` the aggregate as a table and `promote_tables` it. Read `counts` in `get_graph` "
             "before paging through edges.",
             "Show what you found where the case can use it: a table first (searchable, and `update_item(chart=…)` "
             "draws it); a page (`upload_file`, HTML) only for what a table cannot show, with `anchor` on the "
             "entities it is about and the facts it draws also saved as a table or a note. A fact that lives "
             "only inside a picture is lost to search and to the next agent.",
-            "Analyse: `get_graph`, `search_entities`, `get_entity`, `run_analysis` (trace, paths, er, links, "
+            "Analyse: `get_graph` (`q` to find one), `get_entity`, `run_analysis` (trace, paths, er, links, "
             "communities); `find_entity_cases` shows where an entity appeared before.",
             "Record what you found: `annotate` (roles and tags from the vocabulary, hypotheses, with the reason), "
-            "`group`, `add_note`, `add_task` for follow-ups (a person or an agent by name), and pin what you rely "
+            "`group`, `add_item` kind note, `add_task` for follow-ups (a person or an agent by name), and pin what you rely "
             "on (`pin_evidence`). Show tables as charts with `update_item(chart=…)`.",
             f"Write it up: `write_brief` ({BRIEF_SHAPE}; on a rewrite keep the unchanged lines as they were, a "
             "person sees the diff), and `render_report` with the type's template when there is one.",
@@ -97,9 +97,9 @@ SEED: dict[str, dict[str, str]] = {
             "triage: what is this case about, what is in it and what is missing",
             "Read the case (`get_case`: its type, fields and vocabulary), the brief (`get_brief`) and the "
             "material (`list_items`); read the items that matter (`read_item`).",
-            "Look at the unified graph (`get_graph`, `search_entities`, `get_entity`): who and what is "
+            "Look at the unified graph (`get_graph` with `q`, `get_entity`): who and what is "
             "involved, and how they connect (`run_analysis` kind links or communities when it helps).",
-            "Note what you found (`add_note`, anchored on entities when it is about them) and suggest "
+            "Note what you found (`add_item` kind note, anchored on entities when it is about them) and suggest "
             "roles and tags from the case vocabulary (`annotate`, with the reason).",
             f"Write the brief (`write_brief`): {BRIEF_SHAPE}. Do not invent facts.",
         ),

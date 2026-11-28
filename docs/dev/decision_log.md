@@ -14732,3 +14732,15 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 - **`cpf|cnpj` in the id-like column heuristic:** kept; it sits beside `ssn`, `iban`, `tax`: generalist means adding names, not removing them.
 **Tests:** `test_case_types` (a type's entities merge two files), `test_config_authoring` (held program and metric; a turn-on survives the round trip; a change holds again), `test_context_config_checks` (template audit), `test_context_metric_definitions` (shape); vitest `cluster.test.ts` (held program refused, readers cannot turn on), `customMetrics.test.ts` (held metric never in a run), `CaseTypeEditor`, `format`, `CaseTimeline`, `CaseDossier`, `AdminView.logic`. Backend suite green but for the known alembic and gsql2rsql cases; 225 frontend test files green; `vue-tsc` clean.
 **Public docs:** `investigations.md` (entities per case type), `agents-mcp.md` (code held, Turn on), `configuration.md`; policy doc `agent-capabilities.md`; `agents-mcp-tools.md`, `openapi.json` regenerated. **Admin-area impact:** audit actions `query_template.write`, `preset.write` (with `describeAudit` lines), three routes now audited; no table or setting.
+
+## [2026-11-29 00:30] - MCP: 58 tools become 49, one tool per intent
+
+**Context:** the user lifted the compatibility constraint ("não se preocupe em quebrar, pode fundir"). The earlier decision not to merge (2026-11-28) rested on breaking clients; with that gone, a shorter list with clearer intents wins.
+**Merged (breaking for MCP clients):**
+- `add_note`, `add_document`, `add_table`, `save_query` → `add_item`, with the conveniences they had: `entity_ids` (a note anchored), `url` (a link), `columns` + `rows` (a table), `query` with defaults; `subkind` inferred when one fits.
+- `import_file` → `upload_file`, which takes `text` (a text file inline) or `content_base64`; with a mapping the kind defaults to table.
+- `search_entities` → `get_graph(q=…)`; `lookup_enrichment` → `get_entity(enrich=[…])`; `list_enrichments` → `describe_context` (its `sources` carried the same entries); `list_events` → `changes_since`.
+**Kept apart on purpose:** `get_graph` / `get_entity` (a page versus one entity with its material), `query_context` / `query_source` / `enrich_exploration` (ad hoc SQL, a named source, a write), the exploration tools (each is one edit with its own revision check).
+**Measured:** `tools/list` 64.8k → 58.3k characters (−10 %), 58 → 49 tools. Playbooks, the brief prompt, the playbook example and the guides name the new tools.
+**Tests:** `test_mcp_server` (the removed names are gone; every flow through the merged tools; `get_graph(q)`), `test_mcp_explorations` / `test_mcp_contexts` (enrichments read through `describe_context`), `test_agent_registry`, `test_org_library`, `test_type_data`. Backend suite green but for the known alembic and gsql2rsql cases.
+**Public docs:** `agents-mcp.md`, `bring-your-own-data.md`, `configuration.md`, `permissions.md`, `python-api.md`; `agents-mcp-tools.md`, `openapi.json` regenerated. **Admin-area impact:** No admin-area impact.

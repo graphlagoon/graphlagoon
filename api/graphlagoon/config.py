@@ -248,7 +248,7 @@ class Settings(BaseSettings):
     agent_upload_max_bytes: int = Field(
         default=10 * 1024 * 1024,
         description="Largest file (decoded bytes) an agent may add through the "
-        "MCP upload_file tool, and the longest text import_file takes inline; "
+        "MCP upload_file tool, and the longest text it takes inline; "
         "bigger files go to the REST upload route. Capped by "
         "investigation_file_max_bytes.",
     )
