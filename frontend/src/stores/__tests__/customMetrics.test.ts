@@ -107,6 +107,15 @@ describe('customMetrics store — persistence', () => {
     mockedRun.mockClear();
     await store.recomputeNow(['held']);
     expect(mockedRun).not.toHaveBeenCalled();
+    // Editing it (even Save with no change) keeps it held; a reader cannot turn it on.
+    store.updateDefinition(makeDef('held', { name: 'Renamed' }));
+    expect(store.getDefinition('held')?.pending_review).toBe(true);
+    useGraphStore().currentContext = makeContext({ has_write_access: false });
+    store.approveDefinition('held');
+    expect(store.getDefinition('held')?.pending_review).toBe(true);
+    useGraphStore().currentContext = ctx;
+    await vi.runAllTimersAsync();
+    mockedUpdate.mockClear();
     store.approveDefinition('held');
     expect(store.getDefinition('held')?.pending_review).toBeUndefined();
     await vi.runAllTimersAsync();

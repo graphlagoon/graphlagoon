@@ -467,7 +467,7 @@ function toggleSection(section: keyof typeof expandedSections.value) {
               Recompute
             </button>
             <button
-              v-if="def.pending_review"
+              v-if="def.pending_review && customMetricsStore.canEdit"
               class="mini-btn"
               :data-testid="`custom-metric-approve-${def.id}`"
               title="You read the code: let it run"
