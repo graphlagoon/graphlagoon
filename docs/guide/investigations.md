@@ -571,7 +571,13 @@ Agents cannot export; they read the case through the MCP tools.
 An agent is an analyst with the identity of the person who created its token:
 it reads, adds items and versions, runs queries and analyses, groups,
 annotates, writes the brief, plans tasks, drafts reports and **proposes** the
-decision; it never decides, reviews, shares, deletes, reopens or exports. Its
+decision; it never reviews a decision, shares, deletes, reopens or exports.
+On a case type that lets agents decide (*Agents may record decisions*), it
+records the decision itself: the queue (*agent decided*), the case header
+(*Decided by agent …*), the dossier, the reports and the audit log name the
+agent and the person it acted for, who answers for it, and an outcome with
+four eyes still waits for a person's review (never the person the agent acted
+for). Its
 writes carry the **agent** chip, and the type's suggest kinds (by default
 roles, tags, `same_as`, hypothesis statuses, status changes and tasks) arrive
 **suggested** for a person to confirm. Tokens are created in the account menu

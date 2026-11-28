@@ -58,6 +58,12 @@ PLACEHOLDERS: dict[str, str] = {
 }
 
 
+
+def decided_by_text(decision: dict) -> str:
+    """Who recorded a decision, saying so when an agent did it for a person."""
+    agent = decision.get("decided_by_agent")
+    return f"agent {agent['name']} for {decision['decided_by']}" if agent else decision["decided_by"]
+
 def _fmt(value: Any, kind: str = "text") -> str:
     if value is None or value == "":
         return "—"
@@ -125,7 +131,7 @@ async def context(investigation_id: UUID, user_email: str) -> dict[str, str]:
         [
             f"D{i} · {d['outcome_label']}"
             + (f" on {', '.join(name(t) for t in d['targets'])}" if d["targets"] else "")
-            + f" — {d['decided_by']}, {d['decided_at'][:16]}"
+            + f" — {decided_by_text(d)}, {d['decided_at'][:16]}"
             + (f" ({d['review']})" if d.get("review") else "")
             for i, d in enumerate(decisions, 1)
         ],
@@ -135,7 +141,7 @@ async def context(investigation_id: UUID, user_email: str) -> dict[str, str]:
     ctx.update({
         "decision.outcome": _fmt(last.get("outcome_label")),
         "decision.rationale": _fmt(last.get("rationale")),
-        "decision.decided_by": _fmt(last.get("decided_by")),
+        "decision.decided_by": _fmt(decided_by_text(last) if last.get("decided_by") else None),
         "decision.decided_at": _fmt(last.get("decided_at"))[:16],
         "decision.targets": ", ".join(name(t) for t in last.get("targets") or []) or "the whole case",
         "decision.hash": _fmt(last.get("hash")),

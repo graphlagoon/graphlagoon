@@ -1112,6 +1112,12 @@ async def record_decision(investigation_id: UUID, user_email: str, data: dict) -
         inv = await load_case(session, investigation_id, user_email, "write")
         ensure_not_closed(inv)
         kind = await case_types.require_case_type(inv.case_type)
+        agent = get_current_actor()
+        if agent and not kind.get("agents_decide"):
+            raise InvestigationError(
+                403, "AGENT_CANNOT_DECIDE",
+                f"The {kind['label']} type leaves decisions to people: propose_decision drafts one for them",
+            )
         case_types.require_fields_to_decide(kind, inv.fields)
         outcome, label, closes, review = _outcome(kind, data)
         if any(d.get("review") == "pending" for d in inv.decisions or []):
@@ -1144,6 +1150,8 @@ async def record_decision(investigation_id: UUID, user_email: str, data: dict) -
             "decided_by": user_email,
             "decided_at": now.isoformat(),
         }
+        if agent:  # recorded for the person, and said to be the agent's, in the hashed entry
+            entry["decided_by_agent"] = {"name": agent["name"], "token_id": str(agent["token_id"])}
         if proposal is not None:
             entry["proposal_id"] = str(proposal.id)
             entry["proposed_by"] = {"author_kind": proposal.author_kind, "author_email": proposal.author_email}

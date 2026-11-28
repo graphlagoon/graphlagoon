@@ -149,8 +149,10 @@ const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime()
         </template>
         <p v-else class="muted">You don't have the permission to create agent tokens.</p>
         <div class="policy" data-testid="agents-policy">
-          The agent can do what you can in a case, except decide, share, delete, reopen, export and confirm
-          suggestions. The kinds in the case's ⚙ “Agent” section (by default roles, tags, matches, hypothesis
+          The agent can do what you can in a case, except review a decision, share, delete, reopen, export and
+          confirm suggestions. It proposes decisions for you to record, and records them itself only on case
+          types that allow it: then the queue, the case and the reports say “decided by agent …, for you”, and
+          you answer for it. The kinds in the case's ⚙ “Agent” section (by default roles, tags, matches, hypothesis
           statuses and status changes) arrive as suggestions you confirm in the case; everything else applies
           directly with the agent's chip. The agent reads what you read: limit a token to some cases when that is
           too much.

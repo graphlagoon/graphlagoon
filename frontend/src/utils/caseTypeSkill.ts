@@ -139,7 +139,10 @@ ${currentSection}
 - \`agent_suggest_kinds\`: what an AI agent writes as a **suggestion** a person
   confirms; \`null\` = the default (${authoring.suggest_kinds.default.map((k) => `\`${k}\``).join(', ')}).
   Possible values: ${authoring.suggest_kinds.all.map((k) => `\`${k}\``).join(', ')}.
-  Agents never decide, whatever this says.
+  This never lets an agent decide: that is \`agents_decide\`.
+- \`agents_decide\`: \`true\` lets an agent record decisions on these cases
+  (shown as the agent's, for the person it acts for; four eyes still apply).
+  Leave it \`false\` unless I ask: decisions usually stay with people.
 - \`playbook\`: the slug of an org library playbook the agent starts with, or
   \`null\`. \`report_templates\`: slugs of org library report templates offered
   first on this type's cases.

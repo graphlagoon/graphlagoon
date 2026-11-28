@@ -179,9 +179,19 @@ describe('CaseTypeEditor (06 §1)', () => {
     await fireEvent.update(row.querySelectorAll('input')[1], 'login')
     await fireEvent.click(getByTestId('ct-save'))
     const [, spec] = emitted('save')![0] as [string, any]
+    expect(spec.agents_decide).toBeUndefined() // off unless ticked
     expect(spec.identity_keys).toEqual([
       { node_type: 'IP', entity: 'IP', source: 'node_id', normalize: 'ip' },
       { node_type: 'User', entity: 'User', source: { kind: 'prop', name: 'login' }, normalize: 'lower' },
     ])
+  })
+
+  it('lets agents record decisions on a type, only when ticked', async () => {
+    const { getByTestId, emitted } = render(CaseTypeEditor, { props: { caseType: null, library: LIBRARY } })
+    await fireEvent.update(getByTestId('ct-label'), 'Alert triage')
+    await fireEvent.click(getByTestId('ct-agents-decide'))
+    await fireEvent.click(getByTestId('ct-save'))
+    const [, spec] = emitted('save')![0] as [string, any]
+    expect(spec.agents_decide).toBe(true)
   })
 })

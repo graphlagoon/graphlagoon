@@ -68,6 +68,7 @@ function formFrom(t: (Partial<CaseTypeSpec> & { slug?: string }) | null) {
     retention_years: blank(t?.retention_years),
     notice: t?.notice ?? '',
     suggest_default: !t?.agent_suggest_kinds,
+    agents_decide: t?.agents_decide === true,
     suggest: [...(t?.agent_suggest_kinds ?? [])],
     playbook: t?.playbook ?? '',
     starter_queries: (t?.starter_queries ?? []).map((q) => ({ ...q, parameters: q.parameters ?? [] })),
@@ -152,6 +153,7 @@ function buildSpec(): CaseTypeSpec {
     retention_years: num(form.retention_years),
     notice: form.notice.trim() || null,
     agent_suggest_kinds: form.suggest_default ? null : [...form.suggest],
+    ...(form.agents_decide ? { agents_decide: true } : {}),
     playbook: form.playbook || null,
     starter_queries: form.starter_queries
       .filter((q) => q.title.trim() && q.query.trim())
@@ -415,10 +417,11 @@ async function copyJson() {
       <legend>Agent
         <HelpTip title="Agent" testid="ct-agent">
           <span>What an AI agent writes as a <b>suggestion</b> that a person confirms; everything else it writes directly, with its author chip. Default: {{ defaultSuggest }}.</span>
-          <span>Agents never decide, share, delete, reopen or export, whatever this says; they propose decisions.</span>
+          <span><b>Agents may record decisions</b>: an agent decides cases of this type itself (otherwise it proposes and a person records). Its decision says so everywhere — the queue, the case header, the dossier, reports and the audit log name the agent and the person it acted for — and an outcome with four eyes still waits for a person's review. Agents never share, delete, reopen, export or review.</span>
           <span>The <b>playbook</b> is the library doc the agent starts with on this type's cases.</span>
         </HelpTip>
       </legend>
+      <label class="check"><input v-model="form.agents_decide" type="checkbox" data-testid="ct-agents-decide" /> Agents may record decisions <span class="muted">(shown as the agent's; four eyes still apply)</span></label>
       <label class="check"><input v-model="form.suggest_default" type="checkbox" /> Default suggest kinds</label>
       <div v-if="!form.suggest_default" class="checks">
         <label v-for="k in suggestKinds" :key="k" class="check"><input v-model="form.suggest" type="checkbox" :value="k" /> {{ k }}</label>

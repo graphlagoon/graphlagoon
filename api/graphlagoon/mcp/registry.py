@@ -68,6 +68,8 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "pin_evidence": [("POST", f"{_ITEM}/pin")],
     "list_annotations": [("GET", f"{_CASE}/annotations")],
     "propose_decision": [("POST", f"{_CASE}/annotations")],
+    # Only where the case type lets agents decide; recorded as the agent's.
+    "decide_case": [("POST", f"{_CASE}/decisions")],
     "find_entity_cases": [("GET", "/api/investigations/entities/cases")],
     "list_tasks": [("GET", "/api/investigations/tasks"), ("GET", f"{_CASE}/annotations")],
     "add_task": [("POST", f"{_CASE}/annotations")],
@@ -102,7 +104,6 @@ AGENT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
     ("DELETE", _CASE): f"{HUMAN_ONLY} deleting a case (05 §6)",
     ("POST", f"{_CASE}/share"): f"{HUMAN_ONLY} sharing a case with new people (05 §6)",
     ("DELETE", f"{_CASE}/share/{{email}}"): f"{HUMAN_ONLY} sharing a case (05 §6)",
-    ("POST", f"{_CASE}/decisions"): f"{HUMAN_ONLY} a decision is a person's (05 §6, 06 §1)",
     ("POST", f"{_CASE}/decisions/{{decision_id}}/review"): f"{HUMAN_ONLY} four eyes are a second person's (06 §1)",
     ("POST", f"{_CASE}/reopen"): f"{HUMAN_ONLY} reopening a decided case (05 §3)",
     ("GET", f"{_CASE}/export"): (

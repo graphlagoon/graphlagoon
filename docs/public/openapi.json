@@ -4943,7 +4943,7 @@
           "decisions"
         ],
         "summary": "Record Decision",
-        "description": "Human only (06 §1): appends a decision with its own hash. An outcome that\ncloses the case freezes it (every mutation answers 409 until reopened); with\nfour eyes it waits for another person's review first.\n\n**People only**: an agent token gets 403 `AGENT_FORBIDDEN` (a decision is a person's (05 §6, 06 §1)).",
+        "description": "Appends a decision with its own hash. An agent token may record one only\nwhen the case type says so (``agents_decide``); it is stored as the agent's\n(``decided_by_agent``) for the person it acts for. An outcome that\ncloses the case freezes it (every mutation answers 409 until reopened); with\nfour eyes it waits for another person's review first.",
         "operationId": "decisions_record_decision",
         "parameters": [
           {
@@ -9549,6 +9549,11 @@
             ],
             "title": "Agent Suggest Kinds"
           },
+          "agents_decide": {
+            "type": "boolean",
+            "title": "Agents Decide",
+            "default": false
+          },
           "playbook": {
             "anyOf": [
               {
@@ -9761,6 +9766,11 @@
               }
             ],
             "title": "Agent Suggest Kinds"
+          },
+          "agents_decide": {
+            "type": "boolean",
+            "title": "Agents Decide",
+            "default": false
           },
           "playbook": {
             "anyOf": [

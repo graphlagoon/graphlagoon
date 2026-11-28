@@ -40,7 +40,7 @@ GROUPS: list[tuple[str, list[str]]] = [
     ("Tasks", ["list_tasks", "add_task", "update_task"]),
     ("Graph and entities", ["get_graph", "get_entity", "list_entity_actions", "run_entity_action", "find_entity_cases"]),
     ("Analyses", ["run_analysis"]),
-    ("Reports and decisions", ["render_report", "propose_decision"]),
+    ("Reports and decisions", ["render_report", "propose_decision", "decide_case"]),
     ("Journal", ["changes_since"]),
     ("Organization", ["get_case_type", "get_playbook"]),
 ]
