@@ -444,11 +444,10 @@ function openRow(id: string, event: MouseEvent) {
             <td v-for="f in queueFields" :key="f.id" :data-testid="`row-field-${f.id}`">{{ fieldText(f, inv.fields?.[f.id]) }}</td>
             <td>{{ plural(inv.item_count ?? 0, 'item') }}</td>
             <td>
-              <span v-if="inv.decisions?.at(-1)?.decided_by_agent" class="pill by-agent" data-testid="row-decided-by-agent" :title="`Decided by the agent ${inv.decisions!.at(-1)!.decided_by_agent!.name} for ${inv.decisions!.at(-1)!.decided_by}`">agent decided</span>
               <span v-if="inv.suggested_count" class="pill suggested" data-testid="row-suggested">{{ plural(inv.suggested_count, 'suggestion') }}</span>
               <span v-else class="muted">—</span>
             </td>
-            <td><span class="status" :class="`status-${inv.status}`">{{ STATUS_LABELS[inv.status] ?? inv.status }}</span><span v-if="inv.stage" class="stage muted" data-testid="row-stage">{{ inv.stage }}</span></td>
+            <td><span class="status" :class="`status-${inv.status}`">{{ STATUS_LABELS[inv.status] ?? inv.status }}</span><span v-if="inv.decisions?.at(-1)?.decided_by_agent" class="pill by-agent" data-testid="row-decided-by-agent" :title="`Decided by the agent ${inv.decisions!.at(-1)!.decided_by_agent!.name} for ${inv.decisions!.at(-1)!.decided_by}${inv.decisions!.at(-1)!.review === 'pending' ? '; waiting for a person to review it' : ''}`">{{ inv.decisions!.at(-1)!.review === 'pending' ? 'agent · in review' : 'agent decided' }}</span><span v-if="inv.stage" class="stage muted" data-testid="row-stage">{{ inv.stage }}</span></td>
             <td class="who-cell" :title="responsible(inv) ?? undefined">{{ who(responsible(inv)) }}</td>
             <td>
               <template v-if="deadlineOf(inv)">
@@ -796,6 +795,8 @@ function openRow(id: string, event: MouseEvent) {
   color: var(--color-suggested-fg);
 }
 .pill.by-agent {
+  margin-left: 0.35rem;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
