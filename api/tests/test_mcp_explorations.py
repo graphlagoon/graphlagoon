@@ -35,6 +35,7 @@ from graphlagoon.services.datasource.base import PreparedGraphQuery  # noqa: E40
 from graphlagoon.routers import graph as graph_router  # noqa: E402
 from graphlagoon.services import investigation_storage, snapshot, warehouse  # noqa: E402
 from graphlagoon.services.blob_storage import LocalBlobStore  # noqa: E402
+from graphlagoon.services.datasource.base import DatasourceCapabilities  # noqa: E402
 from tests.test_enrichment import DEVICES, _Warehouse  # noqa: E402
 from tests.test_mcp_server import OWNER, _mcp, _rest, _tool  # noqa: E402
 
@@ -70,6 +71,7 @@ class _Files:
 
 
 class _Datasource:
+    capabilities = DatasourceCapabilities(supports_sql=True)  # describe_context asks what it runs
     def __init__(self):
         self.queries = []
 
@@ -381,13 +383,14 @@ async def test_an_agent_reads_what_each_enrichment_of_a_context_does(env, provid
     async with mcp_lifespan(app), _rest(app) as rest:
         token = (await rest.post("/api/agent-tokens", json={"name": "claude"})).json()["token"]
         async with _mcp(app, token) as client:
-            out = await _tool(client, "list_enrichments", context_id=str(context.id))
-            by_name = {e["name"]: e for e in out["enrichments"]}
+            # describe_context is where the enrichments are read (list_enrichments was merged into it)
+            out = await _tool(client, "describe_context", context_id=str(context.id))
+            by_name = {e["name"]: e for e in out["sources"]}
             assert list(by_name) == ["devices", "kyc", "plain", "gone"]
-            assert "main.graphs.e" in out["authorized_tables"] and DEVICES["table"] in out["authorized_tables"]
+            assert DEVICES["table"] in {t["table"] for t in out["tables"]}
             devices = by_name["devices"]
             assert devices["lookup"]["key_column"] == DEVICES["key_column"] and devices["run"] is None
-            assert devices["tools"] == ["enrich_exploration", "lookup_enrichment"]
+            assert devices["how"] == ["lookup"]
             kyc = by_name["kyc"]
             assert kyc["description"].startswith("KYC tier") and kyc["lookup"] is None and kyc["table"] is None
             assert kyc["run"] == {
@@ -403,7 +406,7 @@ async def test_an_agent_reads_what_each_enrichment_of_a_context_does(env, provid
             assert by_name["gone"]["run"]["provider"]["registered"] is False and by_name["gone"]["description"] is None
 
             import uuid
-            text = await _error(client, "list_enrichments", context_id=str(uuid.uuid4()))
+            text = await _error(client, "describe_context", context_id=str(uuid.uuid4()))
             assert "NOT_FOUND" in text
 
 
@@ -494,8 +497,8 @@ async def test_an_agent_sets_only_the_parameters_the_author_left_open(env, provi
     async with mcp_lifespan(app), _rest(app) as rest:
         token = (await rest.post("/api/agent-tokens", json={"name": "claude"})).json()["token"]
         async with _mcp(app, token) as client:
-            listed = await _tool(client, "list_enrichments", context_id=str(context.id))
-            param = next(e for e in listed["enrichments"] if e["name"] == "kyc_open")["run"]["params"][0]
+            listed = await _tool(client, "describe_context", context_id=str(context.id))
+            param = next(e for e in listed["sources"] if e["name"] == "kyc_open")["run"]["params"][0]
             assert (param["value"], param["overridable"]) == (90, True)
 
             out = await _tool(client, "enrich_exploration", exploration_id=eid, table="kyc_open")
@@ -541,6 +544,6 @@ async def test_a_run_stops_when_its_time_is_up(env, providers, monkeypatch):
     async with mcp_lifespan(app), _rest(app) as rest:
         token = (await rest.post("/api/agent-tokens", json={"name": "claude"})).json()["token"]
         async with _mcp(app, token) as client:
-            assert "INVALID" not in str(await _tool(client, "list_enrichments", context_id=str(context.id)))
+            assert "INVALID" not in str(await _tool(client, "describe_context", context_id=str(context.id)))
             out = await _tool(client, "enrich_exploration", exploration_id=str(exploration.id), table="kyc")
             assert (out["truncated"], out["matched"]) == (True, 0)

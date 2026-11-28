@@ -8,7 +8,7 @@ outline: [2, 3]
 
 ::: v-pre
 
-Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (58 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
+Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (49 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
 
 | Group | Tools |
 |---|---|
@@ -16,16 +16,16 @@ Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/li
 | Configuration | [`describe_config`](#describe-config), [`validate_config`](#validate-config), [`apply_config`](#apply-config) |
 | Cases | [`list_cases`](#list-cases), [`get_case`](#get-case), [`create_case`](#create-case), [`update_case`](#update-case) |
 | Brief and material | [`get_brief`](#get-brief), [`write_brief`](#write-brief), [`list_items`](#list-items), [`read_item`](#read-item), [`update_item`](#update-item), [`search_case`](#search-case) |
-| Adding material | [`add_note`](#add-note), [`add_document`](#add-document), [`add_table`](#add-table), [`save_query`](#save-query), [`import_file`](#import-file), [`upload_file`](#upload-file), [`add_item`](#add-item) |
-| Explorations | [`list_explorations`](#list-explorations), [`get_exploration`](#get-exploration), [`create_exploration`](#create-exploration), [`edit_exploration`](#edit-exploration), [`expand_exploration`](#expand-exploration), [`query_into_exploration`](#query-into-exploration), [`list_enrichments`](#list-enrichments), [`enrich_exploration`](#enrich-exploration) |
+| Adding material | [`add_item`](#add-item), [`upload_file`](#upload-file) |
+| Explorations | [`list_explorations`](#list-explorations), [`get_exploration`](#get-exploration), [`create_exploration`](#create-exploration), [`edit_exploration`](#edit-exploration), [`expand_exploration`](#expand-exploration), [`query_into_exploration`](#query-into-exploration), [`enrich_exploration`](#enrich-exploration) |
 | Contexts and sources | [`list_contexts`](#list-contexts), [`describe_context`](#describe-context), [`query_context`](#query-context), [`query_source`](#query-source) |
 | Queries and tables | [`run_query`](#run-query), [`join_tables`](#join-tables), [`compare_tables`](#compare-tables), [`promote_tables`](#promote-tables) |
 | Annotations and evidence | [`annotate`](#annotate), [`group`](#group), [`list_annotations`](#list-annotations), [`pin_evidence`](#pin-evidence) |
 | Tasks | [`list_tasks`](#list-tasks), [`add_task`](#add-task), [`update_task`](#update-task) |
-| Graph and entities | [`get_graph`](#get-graph), [`search_entities`](#search-entities), [`get_entity`](#get-entity), [`lookup_enrichment`](#lookup-enrichment), [`list_entity_actions`](#list-entity-actions), [`run_entity_action`](#run-entity-action), [`find_entity_cases`](#find-entity-cases) |
+| Graph and entities | [`get_graph`](#get-graph), [`get_entity`](#get-entity), [`list_entity_actions`](#list-entity-actions), [`run_entity_action`](#run-entity-action), [`find_entity_cases`](#find-entity-cases) |
 | Analyses | [`run_analysis`](#run-analysis) |
 | Reports and decisions | [`render_report`](#render-report), [`propose_decision`](#propose-decision) |
-| Journal | [`list_events`](#list-events), [`changes_since`](#changes-since) |
+| Journal | [`changes_since`](#changes-since) |
 | Organization | [`get_case_type`](#get-case-type), [`get_playbook`](#get-playbook) |
 
 ## Orientation
@@ -217,120 +217,27 @@ Human twin: `GET /api/investigations/{investigation_id}/search`
 
 ## Adding material
 
-### add_note
-
-A markdown note, free or anchored on entities (unified ids).
-
-Human twin: `POST /api/investigations/{investigation_id}/items`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `text` | string | yes |  |
-| `title` | string |  | null |
-| `entity_ids` | list of string |  | null |
-| `tags` | list of string |  | null |
-
-### add_document
-
-A document: markdown ``text`` (document/markdown) or a ``url`` (document/link). Give one of the two.
-
-Human twin: `POST /api/investigations/{investigation_id}/items`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `title` | string | yes |  |
-| `text` | string |  | null |
-| `url` | string |  | null |
-| `description` | string |  | null |
-| `tags` | list of string |  | null |
-
-### add_table
-
-A table (table/result) from columns and rows, e.g. a result you computed. Join, compare or promote it afterwards.
-
-Human twin: `POST /api/investigations/{investigation_id}/items`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `title` | string | yes |  |
-| `columns` | list of string | yes |  |
-| `rows` | list of list of any | yes |  |
-| `description` | string |  | null |
-| `provenance` | object |  | null |
-
-### save_query
-
-Save a query of the case (sql | cypher) against a context you can read, with ``:name`` parameters declared like a template's. Run it with run_query: each run is a version with its rows.
-
-Human twin: `POST /api/investigations/{investigation_id}/items`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `context_id` | uuid | yes |  |
-| `title` | string | yes |  |
-| `text` | string | yes |  |
-| `language` | string |  | `"sql"` |
-| `output` | string |  | `"table"` |
-| `parameters` | list of object |  | null |
-| `description` | string |  | null |
-
-### import_file
-
-Import a delimited or fixed-width text file as a table/csv item, with the text inline (up to agent_upload_max_bytes, 10 MB by default; for a PDF, DOCX, image, XLSX or any other file use upload_file). ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter": ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type", "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges": [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}. ``props`` is {property: "t.col" | {"col": "t.col", "convert": "cents" | "decimal_comma" | "trim" | "upper" | "digits"}}: a column reaches the graph only when a node or an edge lists it, always as alias.COLUMN; a number or a date needs no convert. For rows that are events or transactions, list the time and the measure in the edge ``props`` and name them in the spec: "edge_semantics": {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then dated (the case timeline and the trace read that) and carry an amount. Each row is one edge; to get one edge per pair with a count, add_table the aggregate and promote_tables it. Nodes of two files are one entity when the case names that node type in its identity keys (get_case: settings.identity_keys, from its case type); otherwise each file's ids are its own, so use the same node type names the case does. The result's ``graph`` says what was built (nodes and edges by type, edges_with_time). The org's saved mappings are library docs of kind "mapping" (get_playbook lists and reads them; the body is the mapping JSON). {as: "enrichment", spec: {name, input: {delimiter, header}, key_column, columns, normalize?, match_node_types? (default every type), target?: "nodes" | "edges"}} adds its columns as properties of the nodes (or edges) already on the canvas whose key matches; values already there win unless overwrite. Bigger files: POST the bytes to /api/investigations/{id}/items?kind=table &subkind=csv&filename=… with the same token, then update_item. Needs the investigation.upload permission of the person you act for.
-
-Human twin: `POST /api/investigations/{investigation_id}/items`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `filename` | string | yes |  |
-| `text` | string | yes |  |
-| `mapping` | object |  | null |
-| `title` | string |  | null |
-| `description` | string |  | null |
-
-### upload_file
-
-Add any file to the case as material: the bytes in ``content_base64`` (standard base64, up to agent_upload_max_bytes decoded, 10 MB by default), with its ``filename`` and ``content_type`` (guessed from the name when omitted). ``kind``/``subkind`` default to document/upload; a CSV meant for the graph is kind="table" (subkind csv) with a ``mapping`` like import_file's. ``item_id`` adds the bytes as a new version of that item instead (with ``mapping``, the item's mapping is replaced too). ``anchor`` {"entity_ids": [...]} ties the file to the entities it is about (get_entity lists it). Text, CSV, JSON, PDF and DOCX get a text extraction read_item returns; PNG, JPEG, GIF and WebP come back from read_item as image content; other binaries stay material a person opens in the app. Bigger files: POST the raw bytes to /api/investigations/{id}/items?kind=&subkind=&filename= with the same token (behind Databricks Apps: the Databricks OAuth token in Authorization and the agent token in X-Graphlagoon-Agent-Token). Needs the investigation.upload permission of the person you act for.
-
-Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/investigations/{investigation_id}/items/{item_id}/versions`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `filename` | string | yes |  |
-| `content_base64` | string | yes |  |
-| `content_type` | string |  | null |
-| `kind` | string |  | `"document"` |
-| `subkind` | string |  | null |
-| `title` | string |  | null |
-| `description` | string |  | null |
-| `tags` | list of string |  | null |
-| `mapping` | object |  | null |
-| `item_id` | uuid |  | null |
-| `anchor` | object |  | null |
-
 ### add_item
 
-Generic add: any kind/subkind, or a new version of ``item_id`` (text or content_json). Kinds:
+Add material to the case, one item per finding (a person reads them one at a time). The usual ones:
 
-- graph: exploration_ref (exploration_id); snapshot/derived (content_json
+- a note: kind="note", text (markdown), entity_ids to anchor it on
 
-{nodes: [{id, type, properties}], edges: [{id, source, target, type, properties}]}); selection (the same shape, every edge between listed nodes; "unified": true when the ids are the case's unified ids from get_graph); view (how the canvas looks, no data: {"filters": {"sources": [item ids], "roles": [], "tags": [], "groups": [group annotation ids], "types": [node types], "window": [start_ms, end_ms] | null}, "layout": "force" | "hierarchical" | …, "groups_closed": [group ids]}); sketch (nodes and edges drawn by hand, one "Manual additions" item per case: {"unified": true, nodes, edges}; nodes need a type, edges an id and a type, and both ends in the sketch; a node already on the canvas is a stub {id: its unified id, type, properties: {}}). snapshot/derived/selection/sketch content may carry a top-level "style" (the same keys as a style preset + focus_node_id) so the case shows the graph as it looked. A wrong shape is INVALID_CONTENT.
+entities (unified ids from get_graph / get_entity);
 
-- table: csv text with mapping {as: graph | enrichment, spec}; result or
+- a document: kind="document", text (markdown) or url (a link);
 
-metrics as content_json {columns, rows}.
+- a table you computed: kind="table", columns + rows (join, compare,
 
-- query: query {text, language, parameters, output} + context_id.
+promote or chart it afterwards);
 
-- document: markdown text | link | upload; note: free | anchored on
+- a query: kind="query", context_id, query {text, language: sql |
 
-anchor.entity_ids. ``provenance.tool/params`` stamps an analysis result. Prefer add_note, add_document, add_table, save_query, import_file when they fit.
+cypher, parameters: [...] with :name placeholders, output: table | graph}; run it with run_query, each run a version;
+
+- a live exploration: kind="graph", subkind="exploration_ref", exploration_id.
+
+A file (CSV for the graph, PDF, image, an HTML page) is upload_file. Other graph subkinds take content_json: snapshot/derived {nodes: [{id, type, properties}], edges: [{id, source, target, type, properties}]}; selection (the same shape; "unified": true for the case's ids); view (how the canvas looks: {"filters": {"sources", "roles", "tags", "groups", "types", "window": [start_ms, end_ms] | null}, "layout", "groups_closed"}); sketch (one "Manual additions" item per case: {"unified": true, nodes, edges}). Graph content may carry a top-level "style" (style preset keys + focus_node_id). A wrong shape is INVALID_CONTENT. ``subkind`` is inferred when one fits (note free or anchored, document markdown or link, table result, query by language). ``item_id`` adds ``text`` or ``content_json`` as a new version of that item (with ``mapping`` / ``anchor``, those change too). ``provenance.tool/params`` stamps an analysis result.
 
 Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/investigations/{investigation_id}/items/{item_id}/versions`
 
@@ -338,9 +245,13 @@ Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/inve
 |---|---|---|---|
 | `investigation_id` | uuid | yes |  |
 | `kind` | string | yes |  |
-| `subkind` | string | yes |  |
+| `subkind` | string |  | null |
 | `title` | string |  | null |
 | `text` | string |  | null |
+| `url` | string |  | null |
+| `columns` | list of string |  | null |
+| `rows` | list of list of any |  | null |
+| `entity_ids` | list of string |  | null |
 | `content_json` | any |  | null |
 | `description` | string |  | null |
 | `tags` | list of string |  | null |
@@ -351,6 +262,28 @@ Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/inve
 | `anchor` | object |  | null |
 | `provenance` | object |  | null |
 | `item_id` | uuid |  | null |
+
+### upload_file
+
+Add a file to the case: ``text`` for a text file (CSV, TSV, fixed-width, JSON, markdown, an HTML page) or ``content_base64`` for any bytes (PDF, DOCX, XLSX, an image), up to agent_upload_max_bytes (10 MB by default), with its ``filename`` (the type is guessed from it; or ``content_type``). A delimited file with a ``mapping`` is a table (kind="table", subkind csv, the default then) and goes on the canvas: ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter": ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type", "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges": [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}. ``props`` is {property: "t.col" | {"col": "t.col", "convert": "cents" | "decimal_comma" | "trim" | "upper" | "digits"}}: a column reaches the graph only when a node or an edge lists it, always as alias.COLUMN; a number or a date needs no convert. For rows that are events or transactions, list the time and the measure in the edge ``props`` and name them in the spec: "edge_semantics": {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then dated (the case timeline and the trace read that) and carry an amount. Each row is one edge; to get one edge per pair with a count, add_item kind table the aggregate and promote_tables it. Nodes of two files are one entity when the case names that node type in its identity keys (get_case: settings.identity_keys, from its case type); otherwise each file's ids are its own, so use the same node type names the case does. The result's ``graph`` says what was built (nodes and edges by type, edges_with_time). The org's saved mappings are library docs of kind "mapping" (get_playbook lists and reads them; the body is the mapping JSON). {as: "enrichment", spec: {name, input: {delimiter, header}, key_column, columns, normalize?, match_node_types? (default every type), target?: "nodes" | "edges"}} adds its columns as properties of the nodes (or edges) already on the canvas whose key matches; values already there win unless overwrite. ``item_id`` adds the file as a new version of that item (with ``mapping``, the item's mapping is replaced too). ``anchor`` {"entity_ids": [...]} ties it to the entities it is about (get_entity lists it). Text, CSV, JSON, PDF and DOCX get a text extraction read_item returns; PNG, JPEG, GIF and WebP come back as image content. A page is shown isolated (no network, maybe no scripts): inline its styles, data and images. Bigger files: POST the raw bytes to /api/investigations/{id}/items?kind=&subkind=&filename= with the same token (behind Databricks Apps: the Databricks OAuth token in Authorization and the agent token in X-Graphlagoon-Agent-Token), then update_item. Needs the investigation.upload permission of the person you act for.
+
+Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/investigations/{investigation_id}/items/{item_id}/versions`
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `investigation_id` | uuid | yes |  |
+| `filename` | string | yes |  |
+| `content_base64` | string |  | null |
+| `text` | string |  | null |
+| `content_type` | string |  | null |
+| `kind` | string |  | null |
+| `subkind` | string |  | null |
+| `title` | string |  | null |
+| `description` | string |  | null |
+| `tags` | list of string |  | null |
+| `mapping` | object |  | null |
+| `item_id` | uuid |  | null |
+| `anchor` | object |  | null |
 
 ## Explorations
 
@@ -445,19 +378,9 @@ Human twin: `POST /api/graph-contexts/{context_id}/cypher`, `PUT /api/exploratio
 | `mode` | string |  | `"add"` |
 | `expected_revision` | integer |  | null |
 
-### list_enrichments
-
-The enrichments of a context (``context_id`` of an exploration or a case's graph item): extra data its author attached, to add as properties of the nodes or edges on a graph. Each has ``name`` (what the other tools take), ``label``, ``description`` (what it adds and when to use it, when the author wrote one) and one or both of: ``lookup``: a table read by a node key (``match_node_types``, ``columns``); enrich_exploration saves its columns on an exploration, lookup_enrichment reads its rows for one entity of a case. ``run``: a SQL ``query`` (its ``sql`` is given) or a ``provider`` (code the deployment registered; ``registered`` false means it cannot run here) computed over the graph, writing ``target`` nodes or edges. A provider also gives ``columns`` (the properties it writes, when declared) and ``params``: each parameter's type, bounds, ``choices``, the ``value`` this context sets, and ``overridable`` (true: you may pass another value to enrich_exploration; false: fixed by the author). ``mode`` "auto" runs by itself when a person loads a query; "manual" only when asked. enrich_exploration with how="run" runs either. ``authorized_tables`` are the tables those queries may read. In a query's ``sql``, ``graph_edges`` and ``graph_nodes`` are the graph being enriched and exist only inside an enrichment: a query of your own (query_context, or save_query + run_query in a case) reads the authorized tables without them. describe_context gives the same entries with the rest of the context (its graph tables, types and properties); query_source asks one without writing anything.
-
-Human twin: `GET /api/graph-contexts/{context_id}`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `context_id` | uuid | yes |  |
-
 ### enrich_exploration
 
-Run enrichment ``table`` (a name from list_enrichments, which says what each one adds and when to use it) on the exploration and save the values as properties. ``how`` picks what the entry does: "lookup" (its default when it has one) or "run" (its query or provider). lookup: reads the table for the nodes it applies to (``node_ids``, or every node of its types) and saves the first row's columns: missing ones only, or every column with ``overwrite``. ``promote`` also turns the table's promote column into nodes linked from each node (the page's "promote to nodes"; ids ``&lt;node_type&gt;:&lt;value&gt;``). run: the entry's SQL query or registered provider over the saved graph, as the page's Run does it: every node (or edge, its ``target``), or those of ``node_ids`` (for edges: the ones touching them). A value already there stays unless the entry or ``overwrite`` says otherwise; values the same enrichment wrote before are refreshed. An entry with ``mode: "manual"`` runs only when someone asks, like this. ``params`` sets a provider's parameters that list_enrichments marks ``overridable`` (e.g. {"as_of_days": 90}); the others keep the context's values. The result's ``params`` are the values it ran with. ``partial: true`` with ``error`` means a later batch failed: what the earlier ones returned was saved; ``truncated`` means not every node or edge was reached.
+Run enrichment ``table`` (a name from describe_context's sources, which say what each one adds and when to use it) on the exploration and save the values as properties. ``how`` picks what the entry does: "lookup" (its default when it has one) or "run" (its query or provider). lookup: reads the table for the nodes it applies to (``node_ids``, or every node of its types) and saves the first row's columns: missing ones only, or every column with ``overwrite``. ``promote`` also turns the table's promote column into nodes linked from each node (the page's "promote to nodes"; ids ``&lt;node_type&gt;:&lt;value&gt;``). run: the entry's SQL query or registered provider over the saved graph, as the page's Run does it: every node (or edge, its ``target``), or those of ``node_ids`` (for edges: the ones touching them). A value already there stays unless the entry or ``overwrite`` says otherwise; values the same enrichment wrote before are refreshed. An entry with ``mode: "manual"`` runs only when someone asks, like this. ``params`` sets a provider's parameters that describe_context marks ``overridable`` (e.g. {"as_of_days": 90}); the others keep the context's values. The result's ``params`` are the values it ran with. ``partial: true`` with ``error`` means a later batch failed: what the earlier ones returned was saved; ``truncated`` means not every node or edge was reached.
 
 Human twin: `POST /api/graph-contexts/{context_id}/enrichment/{name}/lookup`, `POST /api/graph-contexts/{context_id}/enrichment/{name}/run`, `PUT /api/explorations/{exploration_id}`
 
@@ -499,7 +422,7 @@ Human twin: `GET /api/graph-contexts/{context_id}/catalog`
 
 ### query_context
 
-Run one read-only query over a context's tables and get its rows (columns, rows, row_count, truncated); nothing is saved. ``language`` "sql" (one SELECT; only the tables describe_context lists as sql_queryable) or "cypher" (any projection: ``MATCH (n:Person) RETURN n.name, count(*)``), as the context's ``query_languages`` allow. Aggregate and filter in the query: ``row_limit`` defaults to 200 and is capped at 5000. To keep a result in a case, use save_query and run_query instead.
+Run one read-only query over a context's tables and get its rows (columns, rows, row_count, truncated); nothing is saved. ``language`` "sql" (one SELECT; only the tables describe_context lists as sql_queryable) or "cypher" (any projection: ``MATCH (n:Person) RETURN n.name, count(*)``), as the context's ``query_languages`` allow. Aggregate and filter in the query: ``row_limit`` defaults to 200 and is capped at 5000. To keep a result in a case, use add_item kind query and run_query instead.
 
 Human twin: `POST /api/graph-contexts/{context_id}/query/table`
 
@@ -691,7 +614,7 @@ Human twin: `PATCH /api/investigations/{investigation_id}/annotations/{annotatio
 
 ### get_graph
 
-The unified case graph (identity keys and confirmed same_as applied), or one graph item's with ``item_id``. ``counts`` is the whole graph by node and edge type: read it first, a log or a statement makes thousands of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with the edges among them paged by ``edge_offset``/``edge_limit`` (at most 5000); ``total`` is every node and ``edge_total`` every edge among the nodes of this page. For one entity and its edges use get_entity.
+The unified case graph (identity keys and confirmed same_as applied), or one graph item's with ``item_id``. ``counts`` is the whole graph by node and edge type: read it first, a log or a statement makes thousands of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with the edges among them paged by ``edge_offset``/``edge_limit`` (at most 5000); ``total`` is every node and ``edge_total`` every edge among the nodes of this page. ``q`` keeps the entities whose id, type or properties contain it (case-insensitive): how to find one. For one entity and its edges use get_entity.
 
 Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/investigations/{investigation_id}/items/{item_id}/snapshot`
 
@@ -699,45 +622,23 @@ Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/invest
 |---|---|---|---|
 | `investigation_id` | uuid | yes |  |
 | `item_id` | string |  | null |
+| `q` | string |  | null |
 | `offset` | integer |  | `0` |
 | `limit` | integer |  | `100` |
 | `edge_offset` | integer |  | `0` |
 | `edge_limit` | integer |  | `200` |
 
-### search_entities
-
-Entities whose id, type or properties contain ``query`` (case-insensitive).
-
-Human twin: `GET /api/investigations/{investigation_id}/graph`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `query` | string | yes |  |
-| `limit` | integer |  | `50` |
-
 ### get_entity
 
-One entity: properties, the items it came from, its confirmed role, the annotations and notes anchored on it, the other material anchored on it (``material``: id, kind, title), and its edges.
+One entity: properties, the items it came from, its confirmed role, the annotations and notes anchored on it, the other material anchored on it (``material``: id, kind, title), and its edges. ``enrich``: names of lookup enrichments of the contexts it came from (describe_context lists them, e.g. devices, KYC): their rows for this entity come back under ``enrichments``.
 
-Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/investigations/{investigation_id}/annotations`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `uid` | string | yes |  |
-
-### lookup_enrichment
-
-Rows of enrichment table ``table`` (a name from the item's context ``enrichment_tables``, e.g. devices or KYC) for one entity of the case.
-
-Human twin: `POST /api/graph-contexts/{context_id}/enrichment/{name}/lookup`
+Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/investigations/{investigation_id}/annotations`, `POST /api/graph-contexts/{context_id}/enrichment/{name}/lookup`
 
 | Parameter | Type | Required | Default |
 |---|---|---|---|
 | `investigation_id` | uuid | yes |  |
 | `uid` | string | yes |  |
-| `table` | string | yes |  |
+| `enrich` | list of string |  | null |
 
 ### list_entity_actions
 
@@ -769,7 +670,7 @@ Human twin: `POST /api/graph-contexts/{context_id}/menu-actions/{action_id}/tabl
 
 ### find_entity_cases
 
-Where else this entity shows up: the cases you read where ``uid`` (an entity id from get_graph or search_entities, e.g. "Account:12345") is on the graph or was annotated or decided on, with its roles, tags, groups, tasks and the decisions about it. ``investigation_id`` leaves that case out.
+Where else this entity shows up: the cases you read where ``uid`` (an entity id from get_graph (q= to search), e.g. "Account:12345") is on the graph or was annotated or decided on, with its roles, tags, groups, tasks and the decisions about it. ``investigation_id`` leaves that case out.
 
 Human twin: `GET /api/investigations/entities/cases`
 
@@ -826,18 +727,6 @@ Human twin: `POST /api/investigations/{investigation_id}/annotations`
 | `evidence` | list of object |  | null |
 
 ## Journal
-
-### list_events
-
-The case journal, oldest first; ``after`` is the last event id you saw.
-
-Human twin: `GET /api/investigations/{investigation_id}/events`
-
-| Parameter | Type | Required | Default |
-|---|---|---|---|
-| `investigation_id` | uuid | yes |  |
-| `after` | uuid |  | null |
-| `limit` | integer |  | `100` |
 
 ### changes_since
 

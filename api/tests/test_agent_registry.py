@@ -166,7 +166,7 @@ def test_read_only_tools_are_real_tools_and_cover_every_get_only_tool():
     get_only = {t for t, routes in TOOL_ROUTES.items() if all(m == "GET" for m, _ in routes)}
     assert get_only <= READ_ONLY_TOOLS
     # Nothing that adds, versions, pins or proposes may be marked as a read.
-    writers = {"write_brief", "add_item", "add_note", "upload_file", "pin_evidence", "annotate", "propose_decision",
+    writers = {"write_brief", "add_item", "upload_file", "pin_evidence", "annotate", "propose_decision",
                "run_query", "run_analysis", "run_entity_action", "render_report", "edit_exploration"}
     assert not writers & READ_ONLY_TOOLS
 

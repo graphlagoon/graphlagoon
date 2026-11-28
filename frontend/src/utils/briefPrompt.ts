@@ -7,7 +7,7 @@ export function briefPrompt(inv: { id: string; title: string }): string {
   return [
     `Using the graphlagoon MCP server, write the brief of the case "${inv.title}" (investigation_id ${inv.id}).`,
     '',
-    '1. Read the case first: get_case, get_brief, list_items, then read_item for each item that matters, and get_graph or search_entities for who is involved.',
+    '1. Read the case first: get_case, get_brief, list_items, then read_item for each item that matters, and get_graph (q= to find someone) for who is involved.',
     '2. Write it with write_brief, in markdown, readable in two minutes, with these headings in this order:',
     '   - "## What this case is about" (two or three sentences)',
     '   - "## Who is involved" (each with its role)',

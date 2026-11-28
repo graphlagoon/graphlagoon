@@ -860,9 +860,13 @@ def build_server():
         ctx: Context,
         investigation_id: UUID,
         kind: str,
-        subkind: str,
+        subkind: Optional[str] = None,
         title: Optional[str] = None,
         text: Optional[str] = None,
+        url: Optional[str] = None,
+        columns: Optional[list[str]] = None,
+        rows: Optional[list[list[Any]]] = None,
+        entity_ids: Optional[list[str]] = None,
         content_json: Optional[Any] = None,
         description: Optional[str] = None,
         tags: Optional[list[str]] = None,
@@ -874,30 +878,31 @@ def build_server():
         provenance: Optional[dict[str, Any]] = None,
         item_id: Optional[UUID] = None,
     ) -> dict:
-        """Generic add: any kind/subkind, or a new version of ``item_id`` (text
-        or content_json). Kinds:
-        - graph: exploration_ref (exploration_id); snapshot/derived (content_json
-          {nodes: [{id, type, properties}], edges: [{id, source, target, type,
-          properties}]}); selection (the same shape, every edge between listed
-          nodes; "unified": true when the ids are the case's unified ids from
-          get_graph); view (how the canvas looks, no data: {"filters":
-          {"sources": [item ids], "roles": [], "tags": [], "groups": [group
-          annotation ids], "types": [node types], "window": [start_ms, end_ms] |
-          null}, "layout": "force" | "hierarchical" | …, "groups_closed": [group
-          ids]}); sketch (nodes and edges drawn by hand, one "Manual additions"
-          item per case: {"unified": true, nodes, edges}; nodes need a type,
-          edges an id and a type, and both ends in the sketch; a node already
-          on the canvas is a stub {id: its unified id, type, properties: {}}).
-          snapshot/derived/selection/sketch content may carry a top-level
-          "style" (the same keys as a style preset + focus_node_id) so the case
-          shows the graph as it looked. A wrong shape is INVALID_CONTENT.
-        - table: csv text with mapping {as: graph | enrichment, spec}; result or
-          metrics as content_json {columns, rows}.
-        - query: query {text, language, parameters, output} + context_id.
-        - document: markdown text | link | upload; note: free | anchored on
-          anchor.entity_ids.
-        ``provenance.tool/params`` stamps an analysis result. Prefer add_note,
-        add_document, add_table, save_query, import_file when they fit."""
+        """Add material to the case, one item per finding (a person reads them
+        one at a time). The usual ones:
+        - a note: kind="note", text (markdown), entity_ids to anchor it on
+          entities (unified ids from get_graph / get_entity);
+        - a document: kind="document", text (markdown) or url (a link);
+        - a table you computed: kind="table", columns + rows (join, compare,
+          promote or chart it afterwards);
+        - a query: kind="query", context_id, query {text, language: sql |
+          cypher, parameters: [...] with :name placeholders, output: table |
+          graph}; run it with run_query, each run a version;
+        - a live exploration: kind="graph", subkind="exploration_ref", exploration_id.
+        A file (CSV for the graph, PDF, image, an HTML page) is upload_file.
+        Other graph subkinds take content_json: snapshot/derived {nodes: [{id,
+        type, properties}], edges: [{id, source, target, type, properties}]};
+        selection (the same shape; "unified": true for the case's ids); view
+        (how the canvas looks: {"filters": {"sources", "roles", "tags",
+        "groups", "types", "window": [start_ms, end_ms] | null}, "layout",
+        "groups_closed"}); sketch (one "Manual additions" item per case:
+        {"unified": true, nodes, edges}). Graph content may carry a top-level
+        "style" (style preset keys + focus_node_id). A wrong shape is
+        INVALID_CONTENT. ``subkind`` is inferred when one fits (note free or
+        anchored, document markdown or link, table result, query by language).
+        ``item_id`` adds ``text`` or ``content_json`` as a new version of that
+        item (with ``mapping`` / ``anchor``, those change too).
+        ``provenance.tool/params`` stamps an analysis result."""
         user = _agent(ctx)
         if item_id is not None:
             content, content_type = case_items.encode_content(text, content_json)
@@ -905,76 +910,51 @@ def build_server():
                 raise _tool_error("INVALID_BODY", "A new version needs text or content_json")
             version = await _call(case_items.add_version(investigation_id, user, item_id, content, content_type))
             return _out(await _version_with_changes(investigation_id, user, item_id, version, mapping, anchor))
-        if kind == "table" and subkind == "csv":
-            await _permission(user, "investigation.upload")
+        if entity_ids:
+            anchor = {**(anchor or {}), "entity_ids": list(entity_ids)}
         if anchor and anchor.get("entity_ids"):  # ids must exist in the case graph
             graph = await _graph(investigation_id, user)
             anchor = {**anchor, "entity_ids": [resolve_uid(graph, i) for i in anchor["entity_ids"]]}
+        provenance = dict(provenance or {})
+        if kind == "note":
+            subkind = subkind or ("anchored" if anchor else "free")
+            title = title or ((text or "").strip().splitlines() or ["Note"])[0][:80]
+        elif kind == "document" and url:
+            if text:
+                raise _tool_error("INVALID_BODY", "A document is text or a url, not both")
+            subkind, text, provenance = "link", url, {**provenance, "url": url}
+        elif kind == "document":
+            subkind = subkind or "markdown"
+        elif kind == "table" and columns is not None:
+            subkind = subkind or "result"
+            content_json = {"columns": columns, "rows": rows or [], "row_count": len(rows or [])}
+            provenance = provenance or {"tool": "agent"}
+        elif kind == "query" and query:
+            subkind = subkind or query.get("language") or "sql"
+            query = {"parameters": [], "output": "table", "language": subkind, **query}
+        if not subkind:
+            raise _tool_error("INVALID_BODY", f"Give the subkind of this {kind} item")
+        if kind == "table" and subkind == "csv":
+            await _permission(user, "investigation.upload")
         data = dict(kind=kind, subkind=subkind, title=title, description=description, tags=tags or [],
-                    provenance=provenance or {}, exploration_id=exploration_id, context_id=context_id,
+                    provenance=provenance, exploration_id=exploration_id, context_id=context_id,
                     query=query, mapping=mapping, anchor=anchor)
-        return _out(await _create(investigation_id, user, data, text, content_json))
+        return _out(await _built(investigation_id, user, await _create(investigation_id, user, data, text, content_json)))
 
-    @tool("add_note")
-    async def add_note(ctx: Context, investigation_id: UUID, text: str, title: Optional[str] = None,
-                       entity_ids: Optional[list[str]] = None, tags: Optional[list[str]] = None) -> dict:
-        """A markdown note, free or anchored on entities (unified ids)."""
-        user = _agent(ctx)
-        anchor = None
-        if entity_ids:
-            graph = await _graph(investigation_id, user)
-            anchor = {"entity_ids": [resolve_uid(graph, i) for i in entity_ids]}
-        data = dict(kind="note", subkind="anchored" if anchor else "free", title=title or (text.strip().splitlines() or ["Note"])[0][:80],
-                    tags=tags or [], anchor=anchor)
-        return _out(await _create(investigation_id, user, data, text))
-
-    @tool("add_document")
-    async def add_document(ctx: Context, investigation_id: UUID, title: str, text: Optional[str] = None,
-                           url: Optional[str] = None, description: Optional[str] = None,
-                           tags: Optional[list[str]] = None) -> dict:
-        """A document: markdown ``text`` (document/markdown) or a ``url``
-        (document/link). Give one of the two."""
-        user = _agent(ctx)
-        if bool(text) == bool(url):
-            raise _tool_error("INVALID_BODY", "Give text or url (not both)")
-        if url:
-            data = dict(kind="document", subkind="link", title=title, description=description, tags=tags or [],
-                        provenance={"url": url})
-            return _out(await _create(investigation_id, user, data, url))
-        data = dict(kind="document", subkind="markdown", title=title, description=description, tags=tags or [])
-        return _out(await _create(investigation_id, user, data, text))
-
-    @tool("add_table")
-    async def add_table(ctx: Context, investigation_id: UUID, title: str, columns: list[str],
-                        rows: list[list[Any]], description: Optional[str] = None,
-                        provenance: Optional[dict[str, Any]] = None) -> dict:
-        """A table (table/result) from columns and rows, e.g. a result you
-        computed. Join, compare or promote it afterwards."""
-        user = _agent(ctx)
-        data = dict(kind="table", subkind="result", title=title, description=description,
-                    provenance=provenance or {"tool": "agent"})
-        return _out(await _create(investigation_id, user, data, None, {"columns": columns, "rows": rows, "row_count": len(rows)}))
-
-    @tool("save_query")
-    async def save_query(ctx: Context, investigation_id: UUID, context_id: UUID, title: str, text: str,
-                         language: str = "sql", output: str = "table",
-                         parameters: Optional[list[dict[str, Any]]] = None,
-                         description: Optional[str] = None) -> dict:
-        """Save a query of the case (sql | cypher) against a context you can
-        read, with ``:name`` parameters declared like a template's. Run it with
-        run_query: each run is a version with its rows."""
-        user = _agent(ctx)
-        data = dict(kind="query", subkind=language, title=title, description=description, context_id=context_id,
-                    query={"text": text, "language": language, "parameters": parameters or [], "output": output})
-        return _out(await _create(investigation_id, user, data))
-
-    @tool("import_file")
-    async def import_file(ctx: Context, investigation_id: UUID, filename: str, text: str,
-                          mapping: Optional[dict[str, Any]] = None, title: Optional[str] = None,
-                          description: Optional[str] = None) -> dict:
-        """Import a delimited or fixed-width text file as a table/csv item, with
-        the text inline (up to agent_upload_max_bytes, 10 MB by default; for a
-        PDF, DOCX, image, XLSX or any other file use upload_file).
+    @tool("upload_file")
+    async def upload_file(ctx: Context, investigation_id: UUID, filename: str, content_base64: Optional[str] = None,
+                          text: Optional[str] = None,
+                          content_type: Optional[str] = None, kind: Optional[str] = None,
+                          subkind: Optional[str] = None, title: Optional[str] = None,
+                          description: Optional[str] = None, tags: Optional[list[str]] = None,
+                          mapping: Optional[dict[str, Any]] = None,
+                          item_id: Optional[UUID] = None, anchor: Optional[dict[str, Any]] = None) -> dict:
+        """Add a file to the case: ``text`` for a text file (CSV, TSV,
+        fixed-width, JSON, markdown, an HTML page) or ``content_base64`` for any
+        bytes (PDF, DOCX, XLSX, an image), up to agent_upload_max_bytes (10 MB
+        by default), with its ``filename`` (the type is guessed from it; or
+        ``content_type``). A delimited file with a ``mapping`` is a table
+        (kind="table", subkind csv, the default then) and goes on the canvas:
         ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file
         mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter":
         ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type",
@@ -988,7 +968,7 @@ def build_server():
         the edge ``props`` and name them in the spec: "edge_semantics":
         {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then
         dated (the case timeline and the trace read that) and carry an amount.
-        Each row is one edge; to get one edge per pair with a count, add_table
+        Each row is one edge; to get one edge per pair with a count, add_item kind table
         the aggregate and promote_tables it. Nodes of two files are one entity
         when the case names that node type in its identity keys (get_case:
         settings.identity_keys, from its case type); otherwise each file's ids
@@ -1000,47 +980,28 @@ def build_server():
         match_node_types? (default every type), target?: "nodes" | "edges"}}
         adds its columns as properties of the nodes (or edges) already on the
         canvas whose key matches; values already there win unless overwrite.
-        Bigger files: POST the bytes to /api/investigations/{id}/items?kind=table
-        &subkind=csv&filename=… with the same token, then update_item.
-        Needs the investigation.upload permission of the person you act for."""
-        user = _agent(ctx)
-        await _permission(user, "investigation.upload")
-        _check_upload_size(len(text.encode("utf-8")))
-        data = dict(kind="table", subkind="csv", title=title or filename, description=description,
-                    mapping=mapping, provenance={"filename": filename})
-        return _out(await _built(investigation_id, user, await _create(investigation_id, user, data, text)))
-
-    @tool("upload_file")
-    async def upload_file(ctx: Context, investigation_id: UUID, filename: str, content_base64: str,
-                          content_type: Optional[str] = None, kind: str = "document",
-                          subkind: Optional[str] = None, title: Optional[str] = None,
-                          description: Optional[str] = None, tags: Optional[list[str]] = None,
-                          mapping: Optional[dict[str, Any]] = None,
-                          item_id: Optional[UUID] = None, anchor: Optional[dict[str, Any]] = None) -> dict:
-        """Add any file to the case as material: the bytes in ``content_base64``
-        (standard base64, up to agent_upload_max_bytes decoded, 10 MB by
-        default), with its ``filename`` and ``content_type`` (guessed from the
-        name when omitted). ``kind``/``subkind`` default to document/upload; a
-        CSV meant for the graph is kind="table" (subkind csv) with a
-        ``mapping`` like import_file's. ``item_id`` adds the bytes as a new
-        version of that item instead (with ``mapping``, the item's mapping is
-        replaced too). ``anchor`` {"entity_ids": [...]} ties the file to the
-        entities it is about (get_entity lists it). Text, CSV, JSON, PDF and DOCX get a text
-        extraction read_item returns; PNG, JPEG, GIF and WebP come back from
-        read_item as image content; other binaries stay material a person opens
-        in the app. Bigger files: POST the raw bytes to
+        ``item_id`` adds the file as a new version of that item (with
+        ``mapping``, the item's mapping is replaced too). ``anchor``
+        {"entity_ids": [...]} ties it to the entities it is about (get_entity
+        lists it). Text, CSV, JSON, PDF and DOCX get a text extraction
+        read_item returns; PNG, JPEG, GIF and WebP come back as image content.
+        A page is shown isolated (no network, maybe no scripts): inline its
+        styles, data and images. Bigger files: POST the raw bytes to
         /api/investigations/{id}/items?kind=&subkind=&filename= with the same
         token (behind Databricks Apps: the Databricks OAuth token in
-        Authorization and the agent token in X-Graphlagoon-Agent-Token).
-        Needs the investigation.upload permission of the person you act for."""
+        Authorization and the agent token in X-Graphlagoon-Agent-Token), then
+        update_item. Needs the investigation.upload permission of the person
+        you act for."""
         import base64
         import binascii
         import mimetypes
 
         user = _agent(ctx)
         await _permission(user, "investigation.upload")
+        if (text is None) == (content_base64 is None):
+            raise _tool_error("INVALID_BODY", "Give text (a text file) or content_base64 (any file), one of the two")
         try:
-            data = base64.b64decode(content_base64, validate=True)
+            data = text.encode("utf-8") if text is not None else base64.b64decode(content_base64, validate=True)
         except (binascii.Error, ValueError) as exc:
             raise _tool_error("INVALID_BODY", f"content_base64 is not valid base64: {exc}") from exc
         _check_upload_size(len(data))
@@ -1054,6 +1015,8 @@ def build_server():
             version = await _call(case_items.add_version(investigation_id, user, item_id, data, media_type))
             version = await _version_with_changes(investigation_id, user, item_id, version, mapping, anchor)
             return _out({**version, "shown_as": shown_as(media_type)})
+        # A mapping means a table (that is what goes on the canvas); anything else is material to read.
+        kind = kind or ("table" if mapping else "document")
         subkind = subkind or ("csv" if kind == "table" else "upload")
         try:
             case_items.check_kind(kind, subkind)
@@ -1422,7 +1385,7 @@ def build_server():
         sql_queryable) or "cypher" (any projection: ``MATCH (n:Person) RETURN
         n.name, count(*)``), as the context's ``query_languages`` allow.
         Aggregate and filter in the query: ``row_limit`` defaults to 200 and
-        is capped at 5000. To keep a result in a case, use save_query and
+        is capped at 5000. To keep a result in a case, use add_item kind query and
         run_query instead."""
         from graphlagoon.services import context_catalog
 
@@ -1490,52 +1453,13 @@ def build_server():
         )
         return _out(result)
 
-    @tool("list_enrichments")
-    async def list_enrichments(ctx: Context, context_id: UUID) -> dict:
-        """The enrichments of a context (``context_id`` of an exploration or a
-        case's graph item): extra data its author attached, to add as properties
-        of the nodes or edges on a graph. Each has ``name`` (what the other
-        tools take), ``label``, ``description`` (what it adds and when to use
-        it, when the author wrote one) and one or both of:
-        ``lookup``: a table read by a node key (``match_node_types``,
-        ``columns``); enrich_exploration saves its columns on an exploration,
-        lookup_enrichment reads its rows for one entity of a case.
-        ``run``: a SQL ``query`` (its ``sql`` is given) or a ``provider`` (code
-        the deployment registered; ``registered`` false means it cannot run
-        here) computed over the graph, writing ``target`` nodes or edges. A
-        provider also gives ``columns`` (the properties it writes, when
-        declared) and ``params``: each parameter's type, bounds, ``choices``,
-        the ``value`` this context sets, and ``overridable`` (true: you may
-        pass another value to enrich_exploration; false: fixed by the author).
-        ``mode`` "auto" runs by itself when a person loads a query; "manual"
-        only when asked. enrich_exploration with how="run" runs either.
-        ``authorized_tables`` are the tables those queries may read. In a
-        query's ``sql``, ``graph_edges`` and ``graph_nodes`` are the graph being
-        enriched and exist only inside an enrichment: a query of your own
-        (query_context, or save_query + run_query in a case) reads the
-        authorized tables without them. describe_context gives the same
-        entries with the rest of the context (its graph tables, types and
-        properties); query_source asks one without writing anything."""
-        from graphlagoon.services import enrichment
-
-        user = _agent(ctx)
-        context = await _readable_context(user, context_id)
-        entries = enrichment.describe_tables(context)
-        for entry in entries:
-            entry["tools"] = (["enrich_exploration", "lookup_enrichment"] if entry["lookup"] else ["enrich_exploration"])
-        tables = [context.edge_table_name, getattr(context, "node_table_name", None),
-                  *(e["table"] for e in entries)]
-        await _audit_read(user, "list_enrichments")
-        return _out({"context_id": context.id, "authorized_tables": list(dict.fromkeys(t for t in tables if t)),
-                     "enrichments": entries})
-
     @tool("enrich_exploration")
     async def enrich_exploration(ctx: Context, exploration_id: UUID, table: str,
                                  node_ids: Optional[list[str]] = None, overwrite: bool = False,
                                  promote: bool = False, expected_revision: Optional[int] = None,
                                  how: Optional[str] = None,
                                  params: Optional[dict[str, Any]] = None) -> dict:
-        """Run enrichment ``table`` (a name from list_enrichments, which says what
+        """Run enrichment ``table`` (a name from describe_context's sources, which say what
         each one adds and when to use it) on the exploration and save the values
         as properties. ``how`` picks what the entry does: "lookup" (its default
         when it has one) or "run" (its query or provider).
@@ -1550,7 +1474,7 @@ def build_server():
         already there stays unless the entry or ``overwrite`` says otherwise;
         values the same enrichment wrote before are refreshed. An entry with
         ``mode: "manual"`` runs only when someone asks, like this. ``params``
-        sets a provider's parameters that list_enrichments marks
+        sets a provider's parameters that describe_context marks
         ``overridable`` (e.g. {"as_of_days": 90}); the others keep the
         context's values. The result's ``params`` are the values it ran with.
         ``partial: true`` with ``error`` means a later batch failed: what the
@@ -1569,7 +1493,7 @@ def build_server():
         spec = next((t for t in context.enrichment_tables or [] if t["name"] == table), None)
         if spec is None:
             names = [t["name"] for t in context.enrichment_tables or []]
-            raise _tool_error("ENRICHMENT_TABLE_NOT_FOUND", f"No enrichment '{table}' in this context; it has {names} (list_enrichments describes them)")
+            raise _tool_error("ENRICHMENT_TABLE_NOT_FOUND", f"No enrichment '{table}' in this context; it has {names} (describe_context describes them)")
         mode = how or ("lookup" if spec.get("key_column") else "run")
         if mode not in ("lookup", "run"):
             raise _tool_error("INVALID_BODY", 'how is "lookup" or "run"')
@@ -1761,7 +1685,7 @@ def build_server():
     @tool("find_entity_cases")
     async def find_entity_cases(ctx: Context, uid: str, investigation_id: Optional[UUID] = None) -> dict:
         """Where else this entity shows up: the cases you read where ``uid`` (an
-        entity id from get_graph or search_entities, e.g. "Account:12345") is on
+        entity id from get_graph (q= to search), e.g. "Account:12345") is on
         the graph or was annotated or decided on, with its roles, tags, groups,
         tasks and the decisions about it. ``investigation_id`` leaves that case out."""
         from graphlagoon.services import case_entities
@@ -1816,7 +1740,7 @@ def build_server():
     # -- graph and entities -----------------------------------------------------------
 
     @tool("get_graph")
-    async def get_graph(ctx: Context, investigation_id: UUID, item_id: Optional[str] = None,
+    async def get_graph(ctx: Context, investigation_id: UUID, item_id: Optional[str] = None, q: Optional[str] = None,
                         offset: int = 0, limit: int = 100, edge_offset: int = 0, edge_limit: int = 200) -> dict:
         """The unified case graph (identity keys and confirmed same_as applied),
         or one graph item's with ``item_id``. ``counts`` is the whole graph by
@@ -1824,40 +1748,33 @@ def build_server():
         of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with
         the edges among them paged by ``edge_offset``/``edge_limit`` (at most
         5000); ``total`` is every node and ``edge_total`` every edge among the
-        nodes of this page. For one entity and its edges use get_entity."""
+        nodes of this page. ``q`` keeps the entities whose id, type or
+        properties contain it (case-insensitive): how to find one. For one
+        entity and its edges use get_entity."""
         user = _agent(ctx)
         graph = await _graph(investigation_id, user, item_id)
         offset, edge_offset = max(0, offset), max(0, edge_offset)
-        nodes = graph["nodes"][offset: offset + max(1, min(limit, 5000))]
+        found = graph["nodes"]
+        if q:
+            needle = q.lower()
+            found = [n for n in found if needle in json.dumps(_out(n)["untrusted_data"], ensure_ascii=False).lower()]
+        nodes = found[offset: offset + max(1, min(limit, 5000))]
         kept = {n["uid"] for n in nodes}
         among = [e for e in graph["edges"] if e["src"] in kept and e["dst"] in kept]
         await _audit_read(user, "get_graph", investigation_id)
         return _out({"nodes": nodes, "edges": among[edge_offset: edge_offset + max(1, min(edge_limit, 5000))],
-                     "offset": offset, "total": len(graph["nodes"]),
+                     "offset": offset, "total": len(found),
                      "edge_offset": edge_offset, "edge_total": len(among), "counts": _graph_counts(graph),
                      "restricted_sources": graph["restricted_sources"]})
 
-    @tool("search_entities")
-    async def search_entities(ctx: Context, investigation_id: UUID, query: str, limit: int = 50) -> dict:
-        """Entities whose id, type or properties contain ``query`` (case-insensitive)."""
-        user = _agent(ctx)
-        graph = await _graph(investigation_id, user)
-        needle = query.lower()
-        hits = []
-        for n in graph["nodes"]:
-            shown = _out(n)["untrusted_data"]
-            if needle in json.dumps(shown, ensure_ascii=False).lower():
-                hits.append(shown)
-                if len(hits) >= limit:
-                    break
-        await _audit_read(user, "search_entities", investigation_id)
-        return {"untrusted_data": hits}
-
     @tool("get_entity")
-    async def get_entity(ctx: Context, investigation_id: UUID, uid: str) -> dict:
+    async def get_entity(ctx: Context, investigation_id: UUID, uid: str, enrich: Optional[list[str]] = None) -> dict:
         """One entity: properties, the items it came from, its confirmed role,
         the annotations and notes anchored on it, the other material anchored
-        on it (``material``: id, kind, title), and its edges."""
+        on it (``material``: id, kind, title), and its edges. ``enrich``: names
+        of lookup enrichments of the contexts it came from (describe_context
+        lists them, e.g. devices, KYC): their rows for this entity come back
+        under ``enrichments``."""
         user = _agent(ctx)
         graph = await _graph(investigation_id, user)
         real = resolve_uid(graph, uid)
@@ -1870,30 +1787,23 @@ def build_server():
         notes = [i for i in anchored if i["kind"] == "note"]
         # Other material about this entity (an uploaded page, a table): a pointer, read_item has the rest.
         material = [{k: i.get(k) for k in ("id", "kind", "subkind", "title")} for i in anchored if i["kind"] != "note"]
+        looked_up = {table: await _entity_lookup(investigation_id, user, node, table) for table in enrich or []}
         await _audit_read(user, "get_entity", investigation_id)
         return _out(
             {**node,
              "role": next((a["value"]["role"] for a in annotations if a["kind"] == "role" and a["status"] == "confirmed"), None),
              "annotations": annotations, "notes": notes, "material": material,
-             "edges": [e for e in graph["edges"] if real in (e["src"], e["dst"])]}
+             "edges": [e for e in graph["edges"] if real in (e["src"], e["dst"])],
+             **({"enrichments": looked_up} if enrich else {})}
         )
 
-    @tool("lookup_enrichment")
-    async def lookup_enrichment(ctx: Context, investigation_id: UUID, uid: str, table: str) -> dict:
-        """Rows of enrichment table ``table`` (a name from the item's context
-        ``enrichment_tables``, e.g. devices or KYC) for one entity of the case."""
-        from fastapi import HTTPException
-
+    async def _entity_lookup(investigation_id: UUID, user: str, node: dict, table: str) -> dict:
+        """Rows of lookup enrichment ``table`` for one entity, from the first of its
+        source contexts that declares it for the entity's type."""
         from graphlagoon.routers.graph_contexts import run_enrichment_lookup
         from graphlagoon.services.warehouse import get_warehouse_client
         from graphlagoon.utils.context_access import get_context_with_access
 
-        user = _agent(ctx)
-        graph = await _graph(investigation_id, user)
-        real = resolve_uid(graph, uid)
-        node = next((n for n in graph["nodes"] if n["uid"] == real), None)
-        if node is None:
-            raise _tool_error("ENTITY_NOT_FOUND", f"No entity '{uid}' in this case")
         items = await _call(case_items.list_items(investigation_id, user, "graph"))
         context_of = {str(i["id"]): i["context_id"] for i in items if i["context_id"]}
         try:
@@ -1901,7 +1811,8 @@ def build_server():
                 if origin["source_id"] not in context_of:
                     continue
                 context = await get_context_with_access(context_of[origin["source_id"]], user)
-                spec = next((t for t in context.enrichment_tables or [] if t["name"] == table and node["type"] in (t.get("match_node_types") or [])), None)
+                spec = next((t for t in context.enrichment_tables or []
+                             if t["name"] == table and node["type"] in (t.get("match_node_types") or [])), None)
                 if spec is None:
                     continue
                 src = spec.get("match_source", "node_id")
@@ -1909,12 +1820,11 @@ def build_server():
                 if key is None:
                     continue
                 result = await run_enrichment_lookup(get_warehouse_client(), context, table, [str(key)], user)
-                await _audit_read(user, "lookup_enrichment", investigation_id)
-                return _out({**result, "rows": result["rows"].get(str(key), [])})
+                return {**result, "rows": result["rows"].get(str(key), [])}
         except HTTPException as exc:
             error = (exc.detail or {}).get("error", {}) if isinstance(exc.detail, dict) else {}
             raise _tool_error(error.get("code", "FORBIDDEN"), error.get("message", str(exc.detail))) from exc
-        raise _tool_error("ENRICHMENT_TABLE_NOT_FOUND", f"No enrichment table '{table}' applies to this entity")
+        raise _tool_error("ENRICHMENT_TABLE_NOT_FOUND", f"No enrichment table '{table}' applies to entity {node['uid']}")
 
     async def _entity_contexts(investigation_id: UUID, user: str, uid: str):
         """The entity and, per source context it came from, ``(context, target)``
@@ -2174,14 +2084,6 @@ def build_server():
         return _out(out)
 
     # -- journal ------------------------------------------------------------------------
-
-    @tool("list_events")
-    async def list_events(ctx: Context, investigation_id: UUID, after: Optional[UUID] = None, limit: int = 100) -> dict:
-        """The case journal, oldest first; ``after`` is the last event id you saw."""
-        user = _agent(ctx)
-        events = await _call(service.list_events(investigation_id, user, after, max(1, min(limit, 500))))
-        await _audit_read(user, "list_events", investigation_id)
-        return _out(events)
 
     @tool("changes_since")
     async def changes_since(ctx: Context, investigation_id: UUID, since: Optional[str] = None) -> dict:

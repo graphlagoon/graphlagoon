@@ -45,11 +45,6 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "update_item": [("PATCH", _ITEM)],
     "search_case": [("GET", f"{_CASE}/search")],
     "add_item": [("POST", f"{_CASE}/items"), ("POST", f"{_ITEM}/versions")],
-    "add_note": [("POST", f"{_CASE}/items")],
-    "add_document": [("POST", f"{_CASE}/items")],
-    "add_table": [("POST", f"{_CASE}/items")],
-    "save_query": [("POST", f"{_CASE}/items")],
-    "import_file": [("POST", f"{_CASE}/items")],
     "upload_file": [("POST", f"{_CASE}/items"), ("POST", f"{_ITEM}/versions")],
     "list_explorations": [("GET", "/api/explorations"), ("GET", _CONTEXT_EXPLORATIONS)],
     "get_exploration": [("GET", _EXPLORATION), ("GET", f"{_EXPLORATION}/snapshot"), ("GET", f"{_EXPLORATION}/overlay")],
@@ -58,7 +53,6 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "expand_exploration": [("POST", "/api/graph-contexts/{context_id}/expand"), ("PUT", _EXPLORATION)],
     "query_into_exploration": [("POST", "/api/graph-contexts/{context_id}/cypher"), ("PUT", _EXPLORATION)],
     "enrich_exploration": [("POST", _ENRICHMENT), ("POST", _ENRICHMENT_RUN), ("PUT", _EXPLORATION)],
-    "list_enrichments": [("GET", "/api/graph-contexts/{context_id}")],
     # A context read as a data catalog, with no case and no graph: all four only read.
     "list_contexts": [("GET", "/api/graph-contexts")],
     "describe_context": [("GET", _CONTEXT_CATALOG)],
@@ -81,9 +75,7 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "annotate": [("POST", f"{_CASE}/annotations")],
     "group": [("POST", f"{_CASE}/annotations"), ("PATCH", _ANNOTATION)],
     "get_graph": [("GET", f"{_CASE}/graph"), ("GET", f"{_ITEM}/snapshot")],
-    "search_entities": [("GET", f"{_CASE}/graph")],
-    "get_entity": [("GET", f"{_CASE}/graph"), ("GET", f"{_CASE}/annotations")],
-    "lookup_enrichment": [("POST", _ENRICHMENT)],
+    "get_entity": [("GET", f"{_CASE}/graph"), ("GET", f"{_CASE}/annotations"), ("POST", _ENRICHMENT)],
     # The right-click table actions people configured: listing reads the context's
     # actions (its GET), running is the menu's twin.
     "list_entity_actions": [("GET", "/api/graph-contexts/{context_id}")],
@@ -94,8 +86,7 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
         ("POST", f"{_CASE}/analysis/er"),
         ("POST", f"{_CASE}/events"),  # links and communities journal like the browser's analyses
     ],
-    "list_events": [("GET", f"{_CASE}/events")],
-    "changes_since": [("GET", f"{_CASE}/events"), ("GET", f"{_CASE}/items"), ("GET", f"{_CASE}/annotations")],
+    "changes_since": [("GET", f"{_CASE}/events"), ("GET", f"{_CASE}/items"), ("GET", f"{_CASE}/annotations")],  # the journal too
     "get_playbook": [("GET", "/api/org/library"), ("GET", "/api/org/library/{slug}")],
     "get_case_type": [("GET", "/api/org/case-types"), ("GET", "/api/org/case-types/{slug}")],
 }
@@ -153,7 +144,7 @@ AGENT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
 #: ``annotations.readOnlyHint`` so a client can let them run without asking each time.
 READ_ONLY_TOOLS: frozenset[str] = frozenset(
     {tool for tool, routes in TOOL_ROUTES.items() if all(method == "GET" for method, _ in routes)}
-    | {"query_context", "query_source", "compare_tables", "lookup_enrichment", "validate_config"}
+    | {"query_context", "query_source", "compare_tables", "get_entity", "validate_config"}
 )
 
 #: Writes that can remove what is there (the rest only add or version).

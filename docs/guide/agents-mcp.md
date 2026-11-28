@@ -124,15 +124,15 @@ walks the agent through it:
    version; PNG, JPEG, GIF and WebP also come back as **image content** the
    model can look at, up to `GRAPH_LAGOON_AGENT_IMAGE_MAX_BYTES`, 2 MB by
    default).
-3. **Bring data in.** `import_file` takes a delimited or fixed-width text file
-   inline with a file mapping onto the graph or as an enrichment table;
-   `upload_file` takes **any file** as base64 (a PDF, DOCX, image, XLSX, a
-   CSV for the graph with `kind="table"` and a mapping, or a new version of an
-   item with `item_id`), through the same path as an upload in the app:
+3. **Bring data in.** `upload_file` takes **any file**: a text file inline
+   as `text` (a CSV or fixed-width file, with a mapping onto the graph or as
+   an enrichment table; an HTML page; markdown) or any bytes as base64 (a PDF,
+   DOCX, image, XLSX), or a new version of an item with `item_id`, through
+   the same path as an upload in the app:
    sha256, text extraction for `read_item`, the journal, the agent chip. An
    `anchor` (`{"entity_ids": [...]}`) ties the file to the entities it is about,
-   so `get_entity` lists it under `material`; `update_item` sets it on any item. Both
-   stop at `GRAPH_LAGOON_AGENT_UPLOAD_MAX_BYTES` (10 MB by default). Bigger
+   so `get_entity` lists it under `material`; `update_item` sets it on any item. It
+   stops at `GRAPH_LAGOON_AGENT_UPLOAD_MAX_BYTES` (10 MB by default). Bigger
    files go to the REST route with the same token:
 
    ```bash
@@ -144,17 +144,19 @@ walks the agent through it:
    then `update_item` (or the person's import wizard) gives it the mapping.
    Through the Databricks Apps proxy the token goes in `X-Graphlagoon-Agent-Token`
    next to your Databricks OAuth token ([REST API](./rest-api.md#authentication)).
-   `save_query` + `run_query` run SQL or Cypher against a context the person
-   reads and keep the result in the case; `add_table` keeps a result the agent
-   computed. To look before saving anything, `describe_context` and
+   `add_item` adds everything else: a note (`entity_ids` anchors it), a
+   document (markdown or a link), a table the agent computed (`columns`,
+   `rows`), a query (`kind="query"`, then `run_query` runs SQL or Cypher
+   against a context the person reads and keeps each run), an exploration. To look before saving anything, `describe_context` and
    `query_context` read a context directly
    ([A context as a data catalog](#a-context-as-a-data-catalog)).
-4. **Analyse.** `get_graph`, `search_entities`, `get_entity`,
+4. **Analyse.** `get_graph` (`q` finds an entity), `get_entity` (`enrich`
+   reads a lookup enrichment's rows for it),
    `run_analysis(kind=trace | paths | er | links | communities)`, and
    `find_entity_cases(uid)` — where the entity appeared in the person's other
    cases, with the roles, tags and decisions it got there.
 5. **Record what it found.** `annotate` (roles and tags from the vocabulary,
-   hypotheses, with the reason), `group`, `add_note`, `pin_evidence` for what
+   hypotheses, with the reason), `group`, notes (`add_item`), `pin_evidence` for what
    each claim rests on, `add_task` for follow-ups (a person, or an agent by
    token name), `update_item(chart=…)` to show a table as a chart, and
    `add_item(kind="graph", subkind="view")` to save a view of the canvas (the
@@ -180,7 +182,7 @@ A case-scoped token does all of the above inside its cases only:
 `find_entity_cases` and `list_tasks` never show other cases,
 `create_case` answers `CASE_SCOPED_TOKEN`, and the context tools
 (`list_contexts`, `describe_context`, `query_context`, `query_source`,
-`list_enrichments`) reach only the contexts its cases use (`OUT_OF_SCOPE`
+`get_entity` enrichments) reach only the contexts its cases use (`OUT_OF_SCOPE`
 otherwise). Over REST it reaches its cases,
 `/api/org/…` and `/api/config`; explorations and context queries outside a
 case answer 403.
@@ -270,7 +272,7 @@ A context's [enrichments](./bring-your-own-data.md#enrich-from-databricks-tables
 attached: a table looked up by a node key, a SQL query over the graph, or a provider the deployment registered
 (for example a Lakebase read). An agent works with them in three steps:
 
-1. **Discover.** `list_enrichments(context_id)` returns each one with its `description` (what it adds and when
+1. **Discover.** `describe_context(context_id)` lists them under `sources`, each with its `description` (what it adds and when
    to use it, as the author wrote it; a provider's registered description when the author wrote none), whether
    it is a `lookup` or a `run`, what it targets (nodes or edges), whether it runs by itself for people
    (`mode: auto`) or only when asked (`manual`), a query's SQL, and the context's authorized tables. A
@@ -289,8 +291,8 @@ attached: a table looked up by a node key, a SQL query over the graph, or a prov
 
 A **manual** enrichment never runs for anyone until a person or an agent asks, which suits a slow or costly
 one: its description is where the author says so. An agent that only wants to write its own SQL reads the
-queries and `authorized_tables` from `list_enrichments` as a starting point; `graph_edges` and `graph_nodes`
-exist only inside an enrichment, so a query of its own (`query_context`, or `save_query` in a case) reads the
+queries and the `tables` from `describe_context` as a starting point; `graph_edges` and `graph_nodes`
+exist only inside an enrichment, so a query of its own (`query_context`, or a query item in a case) reads the
 tables directly. To read a source's values without saving them anywhere, see
 [A context as a data catalog](#a-context-as-a-data-catalog). An agent
 cannot add or change a context's enrichments: that stays with people who hold **Create graph contexts**.
@@ -352,7 +354,7 @@ add no reach: each is a call a reader of the context can already make from the p
 enrichment's **Run**, a lookup). A provider still owes any authorization narrower than the context
 ([Python API](./python-api.md#enrichment-providers)): "declared and readable" is not row-level security.
 
-To keep a result in a case, use `save_query` + `run_query` (a versioned item) or `enrich_exploration` (saved
+To keep a result in a case, use `add_item(kind="query")` + `run_query` (a versioned item) or `enrich_exploration` (saved
 on the exploration) instead.
 
 ## What the agent does directly, what arrives suggested, what it never does
@@ -371,7 +373,7 @@ The token acts with **your** access and never more: cases you cannot see,
 restricted items and permissions apply the same way (an item from a graph
 context you cannot read is listed with `accessible: false`; `read_item` returns
 its metadata only, and tables joined or promoted from it keep the restriction) (`create_case` needs your
-`investigation.create`, `import_file` your `investigation.upload`). A closed
+`investigation.create`, `upload_file` your `investigation.upload`). A closed
 case answers 409 to every change except tasks and drafted reports, for agent
 and person alike.
 
@@ -478,7 +480,7 @@ in pages and say how much there is:
 - `get_graph` returns `counts` (the whole graph by node and edge type) with
   100 nodes and the first 200 edges among them; `edge_total`, `edge_offset` and
   `edge_limit` page the rest. For one entity, `get_entity`.
-- `import_file` and `upload_file` with a graph mapping answer with what the
+- `upload_file` (and `add_item`) with a graph mapping answer with what the
   mapping built: nodes and edges by type and how many edges carry a time. A
   log or a statement becomes dated edges when the mapping lists the time and
   the measure in the edge `props` and names them in `edge_semantics`.

@@ -133,13 +133,14 @@ async def test_agent_works_the_case_end_to_end(env):
         async with _mcp(app, token) as client:
             tools = {t.name: t for t in (await client.list_tools()).tools}
             assert set(tools) == set(TOOL_ROUTES)
-            assert {"list_cases", "get_brief", "read_item", "add_note", "add_document", "save_query", "import_file",
+            assert {"list_cases", "get_brief", "read_item", "add_item", "upload_file",
                     "group", "run_analysis", "changes_since", "get_playbook", "get_case_type"} <= set(tools)
             assert not {n for n in tools if any(w in n.replace("propose_decision", "") for w in ("delete", "share", "decision", "export", "confirm", "reject"))}
-            assert tools["add_note"].meta["human_equivalent"] == ["POST /api/investigations/{investigation_id}/items"]
+            assert "POST /api/investigations/{investigation_id}/items" in tools["add_item"].meta["human_equivalent"]
+            assert not {"add_note", "add_document", "add_table", "save_query", "import_file", "search_entities", "list_events", "list_enrichments", "lookup_enrichment"} & set(tools)
             # What a client learns on connecting: which tools only read, and how a person reads the work.
             assert tools["read_item"].annotations.read_only_hint is True and tools["query_context"].annotations.read_only_hint is True
-            assert tools["add_note"].annotations.read_only_hint is False and tools["add_note"].annotations.destructive_hint is False
+            assert tools["add_item"].annotations.read_only_hint is False and tools["add_item"].annotations.destructive_hint is False
             assert tools["edit_exploration"].annotations.destructive_hint is True
             prompts = {p.name for p in (await client.list_prompts()).prompts}
             assert prompts == set(org_library.SEED) | {"playbook"}
@@ -169,17 +170,17 @@ async def test_agent_works_the_case_end_to_end(env):
             ref = await _tool(client, "add_item", investigation_id=cid, kind="graph", subkind="exploration_ref",
                               exploration_id=str(exploration.id))
             assert ref["author_kind"] == "agent" and ref["status"] == "confirmed"
-            doc = await _tool(client, "add_document", investigation_id=cid, title="summary.md",
+            doc = await _tool(client, "add_item", investigation_id=cid, kind="document", title="summary.md",
                               text=f"# Summary\nHolder {DOC} received from 5 victims")
-            link = await _tool(client, "add_document", investigation_id=cid, title="Policy", url="https://example.com/policy")
+            link = await _tool(client, "add_item", investigation_id=cid, kind="document", title="Policy", url="https://example.com/policy")
             assert (doc["subkind"], link["subkind"], link["provenance"]["url"]) == ("markdown", "link", "https://example.com/policy")
             hits = await _tool(client, "search_case", investigation_id=cid, q="holder")
             assert [h["title"] for h in hits] == ["summary.md"] and DOC in hits[0]["snippet"]
 
             # 3. a saved query of the case, run against the (mocked) warehouse
-            query = await _tool(client, "save_query", investigation_id=cid, context_id=str(exploration.graph_context_id),
-                                title="Top receivers", text="SELECT doc, total FROM t WHERE region = :region",
-                                parameters=[{"id": "region", "label": "Region", "default": "west"}])
+            query = await _tool(client, "add_item", investigation_id=cid, kind="query", context_id=str(exploration.graph_context_id),
+                                title="Top receivers", query={"text": "SELECT doc, total FROM t WHERE region = :region",
+                                "parameters": [{"id": "region", "label": "Region", "default": "west"}]})
             assert query["kind"] == "query" and query["query"]["parameters"][0]["id"] == "region"
             ran = await _tool(client, "run_query", investigation_id=cid, item_id=query["id"])
             assert ran["latest"]["run"]["row_count"] == 2 and ran["latest"]["run"]["author_kind"] == "agent"
@@ -187,7 +188,7 @@ async def test_agent_works_the_case_end_to_end(env):
             assert "12345678901" in rows["text"]  # what the person sees, the agent sees
 
             # 4. a table the agent computed, then a group of entities
-            table = await _tool(client, "add_table", investigation_id=cid, title="Mules", columns=["account", "n"], rows=[["1", 5]])
+            table = await _tool(client, "add_item", investigation_id=cid, kind="table", title="Mules", columns=["account", "n"], rows=[["1", 5]])
             assert table["subkind"] == "result" and table["provenance"] == {"tool": "agent"}
             graph = await _tool(client, "get_graph", investigation_id=cid, limit=2)
             assert graph["total"] == 3 and len(graph["nodes"]) == 2
@@ -208,9 +209,9 @@ async def test_agent_works_the_case_end_to_end(env):
             role = await _tool(client, "annotate", investigation_id=cid, kind="role", targets=[ana],
                                value={"role": "mule"}, reason="Forwards within minutes")
             assert role["status"] == "suggested" and role["targets"] == [ana]
-            note = await _tool(client, "add_note", investigation_id=cid, text="Received from 5 victims", entity_ids=[ana])
+            note = await _tool(client, "add_item", investigation_id=cid, kind="note", text="Received from 5 victims", entity_ids=[ana])
             assert note["subkind"] == "anchored" and note["anchor"]["entity_ids"] == [ana]
-            missing = await client.call_tool("add_note", {"investigation_id": cid, "text": "x", "entity_ids": ["Person:nobody"]})
+            missing = await client.call_tool("add_item", {"investigation_id": cid, "kind": "note", "text": "x", "entity_ids": ["Person:nobody"]})
             assert missing.is_error and "ENTITY_NOT_FOUND" in missing.content[0].text
             status = await _tool(client, "update_case", investigation_id=cid, status="analysis", tags=["fraud"])
             assert status["status"] == "open" and status["tags"] == ["fraud"]  # status change is a suggestion
@@ -428,7 +429,7 @@ async def test_claude_code_works_a_case_from_the_alert_to_the_proposed_decision(
             # 2. files onto the graph through a mapping
             csv = "customer;phone\nC1;+1 415 555 0100\nC2;415-555-0100\nC3;415 555 0199\n"
             for target, text in ((cid, csv), (older["id"], "customer;phone\nR7;(415) 555-0100\n")):
-                imported = await _tool(client, "import_file", investigation_id=target, filename="signups.csv", text=text,
+                imported = await _tool(client, "upload_file", investigation_id=target, filename="signups.csv", text=text,
                                        mapping={"as": "graph", "spec": SIGNUPS})
                 assert imported["mapping"]["as"] == "graph"
             graph = await _tool(client, "get_graph", investigation_id=cid)
@@ -547,7 +548,7 @@ async def test_upload_file_takes_any_bytes_and_import_file_has_a_real_limit(env,
             big = await client.call_tool("upload_file", {"investigation_id": cid, "filename": "big.bin",
                                                          "content_base64": base64.b64encode(b"123456789").decode()})
             assert big.is_error and "FILE_TOO_LARGE" in big.content[0].text
-            big = await client.call_tool("import_file", {"investigation_id": cid, "filename": "big.csv", "text": "a;b\n" * 5})
+            big = await client.call_tool("upload_file", {"investigation_id": cid, "filename": "big.csv", "text": "a;b\n" * 5})
             assert big.is_error and "FILE_TOO_LARGE" in big.content[0].text
             get_settings.cache_clear()
     assert case_items.check_kind  # the kind check is the service's, not a copy
@@ -601,7 +602,7 @@ async def test_an_agent_sets_the_look_of_a_graph_item(env):
             out = await _tool(client, "update_item", investigation_id=cid, item_id=ref["id"], look={})
             assert out["state"] == {"look": None}
 
-            table = await _tool(client, "add_table", investigation_id=cid, title="Mules", columns=["account", "n"], rows=[["1", 5]])
+            table = await _tool(client, "add_item", investigation_id=cid, kind="table", title="Mules", columns=["account", "n"], rows=[["1", 5]])
             failed = await client.call_tool("update_item", {"investigation_id": cid, "item_id": table["id"], "look": look})
             assert failed.is_error and "Only a graph item has a look" in failed.content[0].text
             failed = await client.call_tool("update_item", {"investigation_id": cid, "item_id": table["id"]})
@@ -762,7 +763,7 @@ async def test_a_new_version_keeps_its_mapping_and_material_is_anchored_on_entit
         cid = (await rest.post("/api/investigations", json={"title": "Caso"})).json()["id"]
         async with _mcp(app, token) as client:
             csv = "customer;phone\nC1;415 555 0100\n"
-            table = await _tool(client, "import_file", investigation_id=cid, filename="s.csv", text=csv,
+            table = await _tool(client, "upload_file", investigation_id=cid, filename="s.csv", text=csv,
                                 mapping={"as": "graph", "spec": SIGNUPS})
             renamed = {**SIGNUPS, "edges": [{**SIGNUPS["edges"][0], "type": "CALLS_FROM"}]}
             out = await _tool(client, "add_item", investigation_id=cid, kind="table", subkind="csv", item_id=table["id"],
@@ -820,7 +821,7 @@ async def test_an_agent_is_told_who_it_is_what_it_built_and_what_it_got_wrong(en
                 "edge_semantics": {"time_prop": "at", "amount_prop": "bytes"},
             }
             rows = "user,ip,at,bytes\n" + "".join(f"u{i % 3},10.0.0.{i % 2},2026-11-25T02:{i:02d}:00Z,{i}\n" for i in range(6))
-            imported = await _tool(client, "import_file", investigation_id=cid, filename="access.csv", text=rows,
+            imported = await _tool(client, "upload_file", investigation_id=cid, filename="access.csv", text=rows,
                                    mapping={"as": "graph", "spec": spec})
             assert imported["graph"] == {"nodes": {"User": 3, "IP": 2}, "edges": {"LOGGED_FROM": 6}, "edges_with_time": 6}
 
@@ -829,6 +830,8 @@ async def test_an_agent_is_told_who_it_is_what_it_built_and_what_it_got_wrong(en
             assert (len(graph["edges"]), graph["edge_total"], graph["total"]) == (2, 6, 5)
             rest_of = await _tool(client, "get_graph", investigation_id=cid, edge_offset=2)
             assert len(rest_of["edges"]) == 4
+            found = await _tool(client, "get_graph", investigation_id=cid, q="10.0.0.1")
+            assert [n["uid"] for n in found["nodes"]] == [n["uid"] for n in graph["nodes"] if "10.0.0.1" in n["uid"]] and found["total"] == 1
 
             contexts = await _tool(client, "list_contexts", limit=1)
             assert (len(contexts["contexts"]), contexts["total"], contexts["limit"]) == (1, 1, 1)

@@ -1184,20 +1184,8 @@
  },
  "agent_tools": [
   {
-   "name": "add_document",
-   "summary": "A document: markdown ``text`` (document/markdown) or a ``url`` (document/link)."
-  },
-  {
    "name": "add_item",
-   "summary": "Generic add: any kind/subkind, or a new version of ``item_id`` (text or content_json)."
-  },
-  {
-   "name": "add_note",
-   "summary": "A markdown note, free or anchored on entities (unified ids)."
-  },
-  {
-   "name": "add_table",
-   "summary": "A table (table/result) from columns and rows, e.g."
+   "summary": "Add material to the case, one item per finding (a person reads them one at a time)."
   },
   {
    "name": "add_task",
@@ -1241,7 +1229,7 @@
   },
   {
    "name": "enrich_exploration",
-   "summary": "Run enrichment ``table`` (a name from list_enrichments, which says what each one adds and when to use it) on the exploration and save the values as properties."
+   "summary": "Run enrichment ``table`` (a name from describe_context's sources, which say what each one adds and when to use it) on the exploration and save the values as properties."
   },
   {
    "name": "expand_exploration",
@@ -1249,7 +1237,7 @@
   },
   {
    "name": "find_entity_cases",
-   "summary": "Where else this entity shows up: the cases you read where ``uid`` (an entity id from get_graph or search_entities, e.g."
+   "summary": "Where else this entity shows up: the cases you read where ``uid`` (an entity id from get_graph (q= to search), e.g."
   },
   {
    "name": "get_brief",
@@ -1284,10 +1272,6 @@
    "summary": "Groups of entities (05 \u00a75)."
   },
   {
-   "name": "import_file",
-   "summary": "Import a delimited or fixed-width text file as a table/csv item, with the text inline (up to agent_upload_max_bytes, 10 MB by default; for a PDF, DOCX, image, XLSX or any other file use upload_file)."
-  },
-  {
    "name": "join_tables",
    "summary": "Join two or more tables of the case by a key column (the first shared column when omitted) into a new table item whose provenance names its parents."
   },
@@ -1304,16 +1288,8 @@
    "summary": "The graph contexts you can read: each a graph over some tables, with its ``description`` (what the data is; cut at 300 characters, describe_context has it whole), node and relationship types and the names of its declared ``sources``."
   },
   {
-   "name": "list_enrichments",
-   "summary": "The enrichments of a context (``context_id`` of an exploration or a case's graph item): extra data its author attached, to add as properties of the nodes or edges on a graph."
-  },
-  {
    "name": "list_entity_actions",
    "summary": "The table actions people configured on the right-click menu of the entity's contexts (e.g."
-  },
-  {
-   "name": "list_events",
-   "summary": "The case journal, oldest first; ``after`` is the last event id you saw."
   },
   {
    "name": "list_explorations",
@@ -1326,10 +1302,6 @@
   {
    "name": "list_tasks",
    "summary": "Your work: tasks assigned to agents under this token's name (or to any agent) across the cases you read, oldest due first, each with its case."
-  },
-  {
-   "name": "lookup_enrichment",
-   "summary": "Rows of enrichment table ``table`` (a name from the item's context ``enrichment_tables``, e.g."
   },
   {
    "name": "pin_evidence",
@@ -1376,16 +1348,8 @@
    "summary": "Run a saved query item against its context; the result becomes a new version with ``run`` (statement id, duration, rows, parameters)."
   },
   {
-   "name": "save_query",
-   "summary": "Save a query of the case (sql | cypher) against a context you can read, with ``:name`` parameters declared like a template's."
-  },
-  {
    "name": "search_case",
    "summary": "Items whose title, description, tags, query or text contain ``q`` (case-insensitive), with a snippet when the hit is in the text."
-  },
-  {
-   "name": "search_entities",
-   "summary": "Entities whose id, type or properties contain ``query`` (case-insensitive)."
   },
   {
    "name": "update_case",
@@ -1401,7 +1365,7 @@
   },
   {
    "name": "upload_file",
-   "summary": "Add any file to the case as material: the bytes in ``content_base64`` (standard base64, up to agent_upload_max_bytes decoded, 10 MB by default), with its ``filename`` and ``content_type`` (guessed from the name when omitted)."
+   "summary": "Add a file to the case: ``text`` for a text file (CSV, TSV, fixed-width, JSON, markdown, an HTML page) or ``content_base64`` for any bytes (PDF, DOCX, XLSX, an image), up to agent_upload_max_bytes (10 MB by default), with its ``filename`` (the type is guessed from it; or ``content_type``)."
   },
   {
    "name": "validate_config",
