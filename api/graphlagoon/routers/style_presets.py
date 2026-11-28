@@ -216,7 +216,7 @@ async def put_style_preset(
     validated = _validated_name(name)
 
     try:
-        return await _service().save(
+        saved = await _service().save(
             context_id,
             validated,
             settings=data.settings,
@@ -227,6 +227,9 @@ async def put_style_preset(
         raise
     except Exception as exc:
         raise _storage_error("save", validated, exc) from exc
+    await audit.record(user_email, AuditAction.PRESET_WRITE, resource_type="graph_context", resource_id=context_id,
+                       metadata={"name": validated})
+    return saved
 
 
 @router.delete("/{context_id}/style-presets/{name}", status_code=204)

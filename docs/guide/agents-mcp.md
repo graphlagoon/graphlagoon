@@ -230,12 +230,16 @@ What an author agent's write becomes:
   your contexts **that nobody else sees**; a shared context is a person's to
   edit (`CONTEXT_SHARED`). Creating one needs your `context.create`, and
   attaching a source checks what it checks for you.
-- **Code is held for you.** A right-click program table or an *open URL*
-  action the agent writes is saved **turned off**; you turn it on in the
-  context's Actions. When the agent changes it again it is off again. Cluster
-  programs and custom metrics are refused (`CODE_NEEDS_A_PERSON`): they run in
-  other people's browsers. `GRAPH_LAGOON_AGENT_CODE_NEEDS_REVIEW=false` saves
-  actions as written.
+- **Code is held for you.** Code runs in people's browsers, so whatever an
+  agent writes or changes waits for you: a right-click program table or an
+  *open URL* action is saved **turned off** (turn it on in the context's
+  Actions); a **cluster program** or a **custom metric** is saved marked
+  *agent · off* and never runs — not from Run, the right-click menu, the
+  communities picker, after a query or on load — until someone who can edit
+  the context reads its code and presses **Turn on** (cluster program
+  library; Metrics). When the agent changes it again it is held again; saving
+  it back unchanged keeps your choice. `GRAPH_LAGOON_AGENT_CODE_NEEDS_REVIEW=false`
+  saves agent code as written.
 - **A case type or a library doc** (`target`: its slug) becomes a **draft**.
   A superuser reviews it under admin → *Library* → *Drafts from agents* and
   publishes or discards it; until then nothing changes for any case. A draft

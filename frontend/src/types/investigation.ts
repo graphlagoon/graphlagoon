@@ -182,6 +182,8 @@ export interface CaseTypeSpec {
   report_templates: string[];
   /** Where the data of this kind of case lives: graph context ids, with a note each. */
   contexts?: { id: string; note?: string | null }[];
+  /** What counts as one entity across the case's material; copied into each new case. */
+  identity_keys?: IdentityKey[];
   /** What "Follow the money" starts with on this type's cases. */
   analysis_defaults?: { trace?: CaseTypeTraceDefaults };
 }

@@ -160,7 +160,7 @@ describe('CaseDossier (mode=dossier)', () => {
     })
     expect(queryByTestId('decision-form')).toBeNull()
     expect(getByTestId('decision-D1').textContent).toContain('D1 · Monitor')
-    expect(getByTestId('decision-D1').textContent).toContain('09/10/2026 15:00')
+    expect(getByTestId('decision-D1').textContent).toContain('2026-10-09 15:00')
     expect(getByTestId('decision-targets').textContent).toContain('About')
 
     await fireEvent.click(getByTestId('decision-new'))

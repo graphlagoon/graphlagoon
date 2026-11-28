@@ -164,4 +164,24 @@ describe('CaseTypeEditor (06 §1)', () => {
     expect(spec.fields[0]).toEqual({ id: 'severity', label: 'Severity', type: 'text', options: [], required: true, in_queue: false })
     expect(spec.analysis_defaults.trace.enabled).toBe(false)
   })
+
+  it('names the entities that are one thing across files: kept, added, written as identity keys', async () => {
+    const existing = {
+      slug: 'incident', label: 'Incident', builtin: false,
+      vocabularies: { roles: [], tags: [], link_attributes: [] }, roles_multi: false,
+      outcomes: [], actions: [], stages: [], fields: [], sla_hours: {}, starter_queries: [], report_templates: [],
+      identity_keys: [{ node_type: 'IP', entity: 'IP', source: 'node_id', normalize: 'ip' }],
+    } as unknown as CaseType
+    const { getByTestId, emitted } = render(CaseTypeEditor, { props: { caseType: existing, library: LIBRARY } })
+    await fireEvent.click(getByTestId('ct-add-entity'))
+    const row = getByTestId('ct-entity-1')
+    await fireEvent.update(row.querySelectorAll('input')[0], 'User')
+    await fireEvent.update(row.querySelectorAll('input')[1], 'login')
+    await fireEvent.click(getByTestId('ct-save'))
+    const [, spec] = emitted('save')![0] as [string, any]
+    expect(spec.identity_keys).toEqual([
+      { node_type: 'IP', entity: 'IP', source: 'node_id', normalize: 'ip' },
+      { node_type: 'User', entity: 'User', source: { kind: 'prop', name: 'login' }, normalize: 'lower' },
+    ])
+  })
 })

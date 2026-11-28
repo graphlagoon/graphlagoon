@@ -401,6 +401,8 @@ class MetricDefinition(BaseModel):
     # browser). Off by default: nothing runs without someone asking. Subject
     # to the server-wide custom_metrics_auto_run_enabled flag.
     auto_run: StrictBool = False
+    # Written or changed by an AI agent: never runs until a person turns it on.
+    pending_review: StrictBool = False
     # Show the metric as a Data Table column (context-level, like the
     # definition itself). Algorithm metrics keep their session-only toggle.
     show_in_table: StrictBool = False
@@ -2376,6 +2378,10 @@ class CaseTypeSpec(BaseModel):
     report_templates: list[str] = Field(default_factory=list, max_length=20)
     # The graph contexts an analyst or an agent starts from on a case of this type.
     contexts: list[CaseTypeContext] = Field(default_factory=list, max_length=20)
+    # What counts as the same entity across the case's material (a user, a host, a
+    # merchant, a card): copied into every new case's settings, so two files that
+    # name the same user give one node.
+    identity_keys: list[IdentityKey] = Field(default_factory=list, max_length=30)
     analysis_defaults: CaseTypeAnalysisDefaults = Field(default_factory=CaseTypeAnalysisDefaults)
 
     @model_validator(mode="after")

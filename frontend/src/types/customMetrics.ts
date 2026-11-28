@@ -34,6 +34,8 @@ export interface CustomMetricDefinition {
    * subject to the server flag `custom_metrics_auto_run_enabled`.
    */
   auto_run?: boolean;
+  /** Written or changed by an AI agent: never runs until a person reads it and turns it on. */
+  pending_review?: boolean;
   /** Show as a Data Table column. Persisted with the definition (context-level). */
   show_in_table?: boolean;
 }

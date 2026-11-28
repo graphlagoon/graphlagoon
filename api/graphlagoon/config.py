@@ -225,9 +225,9 @@ class Settings(BaseSettings):
     # AI agents acting for a user (03-arquitetura §8)
     agent_code_needs_review: bool = Field(
         default=True,
-        description="Code an agent writes into a context (a right-click program table, an open-url "
-        "action) is saved turned off until a person turns it on; false saves it as written. Cluster "
-        "programs and custom metrics are refused from agents either way.",
+        description="Code an agent writes into a context (a right-click program table or open-url "
+        "action, a cluster program, a custom metric) is saved held until a person turns it on; false "
+        "saves it as written.",
     )
     agents_enabled: bool = Field(
         default=False,

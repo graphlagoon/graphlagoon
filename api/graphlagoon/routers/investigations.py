@@ -880,39 +880,14 @@ async def analysis_er(investigation_id: UUID, request: Request, data: Optional[E
     """Entity resolution on the unified graph: entities sharing a blocking
     attribute with similar names become ``same_as`` annotations, suggested (a
     person confirms them in the inspector)."""
-    from graphlagoon.services.entity_resolution import suggest
+    from graphlagoon.services.entity_resolution import run_on_case
 
     user_email = get_current_user(request)
     try:
         graph = await case_graph(investigation_id, user_email)
-        known = {
-            tuple(a["targets"])
-            for a in await case_annotations.list_annotations(investigation_id, user_email, "same_as")
-        }
-        created = []
-        for match in suggest(graph["nodes"], *((data.block_on, data.name_keys) if data else (None, None))):
-            pair = (match["left"]["uid"], match["right"]["uid"])
-            if pair in known or pair[::-1] in known:
-                continue
-            row = await case_annotations.create_annotation(
-                investigation_id, user_email, "same_as", list(pair),
-                {"score": match["score"], "reasons": match["reasons"]},
-            )
-            if not get_current_actor():  # a person's run is still a suggestion to review
-                row = await _suggest(investigation_id, row)
-            created.append(row)
-        return created
+        return await run_on_case(investigation_id, user_email, graph, *((data.block_on, data.name_keys) if data else (None, None)))
     except service.InvestigationError as exc:
         raise _http(exc)
-
-
-async def _suggest(investigation_id: UUID, row: dict) -> dict:
-    """Entity-resolution hits are suggestions whoever ran them (05 §4b)."""
-    async with service._session() as session:
-        a = await service.get_row(session, case_annotations.TABLE, row["id"])
-        await service.update_row(session, case_annotations.TABLE, a, status="suggested")
-        await service.commit(session)
-        return case_annotations.serialize(a)
 
 
 @router.get("/{investigation_id}/events", tags=["cases"], response_model=list[InvestigationEventResponse])

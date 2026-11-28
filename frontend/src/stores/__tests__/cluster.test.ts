@@ -1047,6 +1047,26 @@ describe('cluster store', () => {
       expect(store.programs).toHaveLength(4)
     })
 
+    it('an agent\'s program does not run until someone who can edit the context turns it on', async () => {
+      useGraphStore().currentContext = makeContext()
+      const store = useClusterStore()
+      store.createProgram({ program_name: 'Agent hubs', code: 'return []', scope: 'context' })
+      const prog = store.programs.find(p => p.program_name === 'Agent hubs')!
+      store.updateProgram(prog.program_id, { pending_review: true })
+      await flushDebounce(store)
+      updateSpy.mockClear()
+      const refused = await store.executeProgram(prog.program_id)
+      expect(refused.success).toBe(false)
+      expect(refused.error).toContain('turn it on')
+      expect(store.approveProgram(prog.program_id)).toBe(true)
+      expect(store.getProgram(prog.program_id)?.pending_review).toBeUndefined()
+      await flushDebounce(store)
+      expect(updateSpy).toHaveBeenCalledTimes(1)
+      useGraphStore().currentContext = makeContext({ has_write_access: false })
+      store.updateProgram(prog.program_id, { pending_review: true })
+      expect(store.approveProgram(prog.program_id)).toBe(false) // a reader cannot turn it on
+    })
+
     it('loadState never writes the context, even with write access', async () => {
       useGraphStore().currentContext = makeContext()
       const store = useClusterStore()

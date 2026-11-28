@@ -152,6 +152,9 @@ AUDITED_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("PUT", "/api/graph-contexts/{context_id}/precomputed-graphs/{name}"),
         ("DELETE", "/api/graph-contexts/{context_id}/precomputed-graphs/{name}"),
         ("DELETE", "/api/graph-contexts/{context_id}/style-presets/{name}"),
+        ("PUT", "/api/graph-contexts/{context_id}/style-presets/{name}"),
+        ("POST", "/api/graph-contexts/{context_id}/query-templates"),
+        ("PUT", "/api/graph-contexts/{context_id}/query-templates/{template_id}"),
         ("POST", "/api/admin/contexts/{context_id}/transfer"),
         ("POST", "/api/admin/explorations/{exploration_id}/transfer"),
         ("POST", "/api/admin/investigations/{investigation_id}/transfer"),
@@ -198,13 +201,8 @@ AUDIT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
     ("PUT", "/api/explorations/{exploration_id}/overlay"): (
         "edit by owner/writer, like the exploration; replaces the user's layer only"
     ),
-    ("POST", "/api/graph-contexts/{context_id}/query-templates"): "owner-scoped create",
-    ("PUT", "/api/graph-contexts/{context_id}/query-templates/{template_id}"): "edit",
     ("DELETE", "/api/graph-contexts/{context_id}/query-templates/{template_id}"): (
         "per-context artefact of a few hundred bytes; recreate is trivial"
-    ),
-    ("PUT", "/api/graph-contexts/{context_id}/style-presets/{name}"): (
-        "personal preference anyone with write access may save"
     ),
     ("POST", "/api/graph-contexts/{context_id}/query"): (
         "read-only query execution (SELECT-only validator, BEGIN…END scripts "

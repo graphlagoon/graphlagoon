@@ -48,6 +48,9 @@ const PERSIST_DEBOUNCE_MS = 500
  * Manages cluster programs and clusters for programmatic node grouping.
  * Clusters are virtual aggregations that simplify graph visualization.
  */
+/** Why an agent's program does not run: a person reads it and turns it on first. */
+export const HELD_PROGRAM = 'An agent wrote this program: read its code and turn it on first'
+
 export const useClusterStore = defineStore('cluster', () => {
   // ============================================================================
   // State
@@ -204,6 +207,16 @@ export const useClusterStore = defineStore('cluster', () => {
   /**
    * Update an existing cluster program
    */
+  /** A person read an agent's program and turns it on (saved to the context). */
+  function approveProgram(programId: string): boolean {
+    const program = programs.value.find(p => p.program_id === programId)
+    if (!program?.pending_review || !contextWritable()) return false
+    const { pending_review: _held, ...rest } = program
+    programs.value = programs.value.map(p => (p.program_id === programId ? { ...rest, updated_at: new Date().toISOString() } : p))
+    if (rest.scope === 'context') persistProgramsToContext()
+    return true
+  }
+
   function updateProgram(programId: string, updates: UpdateClusterProgramInput): boolean {
     const index = programs.value.findIndex(p => p.program_id === programId)
     if (index === -1) {
@@ -299,6 +312,10 @@ export const useClusterStore = defineStore('cluster', () => {
     const program = programs.value.find(p => p.program_id === programId)
     if (!program) {
       return { success: false, error: 'Program not found' }
+    }
+    if (program.pending_review) {
+      // Every run path comes here (Run, the right-click menu, communities, after a query).
+      return { success: false, error: HELD_PROGRAM }
     }
 
     const startTime = performance.now()
@@ -451,8 +468,15 @@ export const useClusterStore = defineStore('cluster', () => {
     programId: string,
     paramValues?: ClusterProgramParamValues
   ): Promise<ClusterProgramResult> {
-    if (!programs.value.some(p => p.program_id === programId)) {
+    const found = programs.value.find(p => p.program_id === programId)
+    if (!found) {
       const errorMsg = 'Program not found'
+      error.value = errorMsg
+      return { success: false, error: errorMsg }
+    }
+    if (found.pending_review) {
+      // An agent wrote it: it runs only after a person has read it and turned it on.
+      const errorMsg = HELD_PROGRAM
       error.value = errorMsg
       return { success: false, error: errorMsg }
     }
@@ -1266,6 +1290,7 @@ return clusters;`,
     // Program Actions
     createProgram,
     updateProgram,
+    approveProgram,
     deleteProgram,
     restoreDefaultPrograms,
     getProgram,
