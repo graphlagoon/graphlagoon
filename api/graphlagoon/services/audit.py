@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 class AuditAction:
     """Canonical action names. ``<resource>.<verb>``; filterable in the admin UI."""
 
+    CONTEXT_CREATE = "context.create"
+    CONTEXT_UPDATE = "context.update"
     CONTEXT_DELETE = "context.delete"
     CONTEXT_SHARE = "context.share"
     CONTEXT_UNSHARE = "context.unshare"

@@ -1094,7 +1094,7 @@
   },
   {
    "name": "get_case",
-   "summary": "Case summary: status and stage, its case type (label, outcomes, actions, fields, stages, notice, playbook), its fields, tags, settings (vocabularies, agent_suggest_kinds), deadline, the decisions so far (outcome, targets, review, hash), the confirmed roles and the counts of items, suggestions and entities."
+   "summary": "Case summary: status and stage, its case type (label, outcomes, actions, fields, stages, notice, playbook), its fields, tags, settings (vocabularies), agent_suggest_kinds (the kinds of your writes that arrive as suggestions here: item kinds such as note, document, table and annotation kinds such as role, tag), deadline, the decisions so far (outcome, targets, review, hash), the confirmed roles and the counts of items, suggestions and entities."
   },
   {
    "name": "get_case_type",
@@ -1102,7 +1102,7 @@
   },
   {
    "name": "get_entity",
-   "summary": "One entity: properties, the items it came from, its confirmed role, the annotations and notes anchored on it, and its edges."
+   "summary": "One entity: properties, the items it came from, its confirmed role, the annotations and notes anchored on it, the other material anchored on it (``material``: id, kind, title), and its edges."
   },
   {
    "name": "get_exploration",
@@ -1242,7 +1242,7 @@
   },
   {
    "name": "write_brief",
-   "summary": "Write the case brief (markdown): a new version of the brief item, attributed to you."
+   "summary": "Write the case brief: a new version of the brief item, attributed to you."
   }
  ]
 }

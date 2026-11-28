@@ -823,15 +823,16 @@ export const useClusterStore = defineStore('cluster', () => {
    * Clusters/executions are replaced wholesale (they are per-exploration).
    * Programs are NOT replaced: context-scoped programs and built-in defaults
    * survive; the exploration only contributes its exploration-scoped programs.
-   * Legacy programs (saved before scopes existed) are imported into the context
-   * when the user has write access there, kept exploration-local otherwise.
+   * Every program read from an exploration stays exploration-local, whatever
+   * scope it claims: opening an exploration never writes the shared context
+   * (its state may have been written by someone else). Moving a program to the
+   * context is an explicit act (updateProgram with scope 'context').
    */
   function loadState(state: ClusterStoreState | null | undefined) {
     clusters.value = state?.clusters || []
     executions.value = state?.executions || []
 
     isHydrating = true
-    let importedToContext = false
     try {
       // Drop the previous exploration's programs
       programs.value = programs.value.filter(p => p.scope !== 'exploration')
@@ -839,31 +840,12 @@ export const useClusterStore = defineStore('cluster', () => {
       for (const saved of state?.programs || []) {
         if (isDefaultProgramId(saved.program_id)) continue
         if (programs.value.some(p => p.program_id === saved.program_id)) continue
-
-        if (saved.scope === 'exploration') {
-          programs.value.push(saved)
-        } else if (saved.scope === 'context') {
-          // Context-scoped but missing from the context (e.g. saved from a
-          // session whose persist failed) — restore it to the context set.
-          programs.value.push(saved)
-          importedToContext = true
-        } else {
-          // Legacy program without scope
-          if (contextWritable()) {
-            programs.value.push({ ...saved, scope: 'context' })
-            importedToContext = true
-          } else {
-            programs.value.push({ ...saved, scope: 'exploration' })
-          }
-        }
+        programs.value.push({ ...saved, scope: 'exploration' })
       }
     } finally {
       isHydrating = false
     }
 
-    if (importedToContext) {
-      persistProgramsToContext()
-    }
     error.value = null
   }
 

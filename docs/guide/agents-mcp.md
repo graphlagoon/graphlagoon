@@ -120,7 +120,9 @@ walks the agent through it:
    `upload_file` takes **any file** as base64 (a PDF, DOCX, image, XLSX, a
    CSV for the graph with `kind="table"` and a mapping, or a new version of an
    item with `item_id`), through the same path as an upload in the app:
-   sha256, text extraction for `read_item`, the journal, the agent chip. Both
+   sha256, text extraction for `read_item`, the journal, the agent chip. An
+   `anchor` (`{"entity_ids": [...]}`) ties the file to the entities it is about,
+   so `get_entity` lists it under `material`; `update_item` sets it on any item. Both
    stop at `GRAPH_LAGOON_AGENT_UPLOAD_MAX_BYTES` (10 MB by default). Bigger
    files go to the REST route with the same token:
 
@@ -207,6 +209,10 @@ it writes, or both; `edit_exploration` changes the graph in one atomic batch
 (add, **delete**, set properties, or `replace` to start a brand-new graph);
 `expand_exploration`, `query_into_exploration` and `enrich_exploration` bring
 neighbours, a query's answer or an enrichment's values in.
+
+Over REST an agent token may save an exploration too, except its cluster
+programs and the program that runs after each query: those are JavaScript your
+browser runs, so a save by an agent keeps the ones a person wrote and adds none.
 
 ### Enrichments
 
@@ -309,7 +315,7 @@ line.
 |---|---|---|
 | **Directly** | Read everything in the case it may read; open cases (idempotent by `external_ref`); edit title, description, tags, fields and stage; add notes, documents, tables, files with a mapping, saved queries, explorations, views and new versions; build and edit explorations' graphs, deleting nodes and edges included; run queries; join, compare and promote tables; run the analyses; groups; hypotheses; pin evidence; write the brief; chart a table; move its own tasks; edit what agents wrote (an edit of a suggested kind is a suggestion again) | Items and annotations with the **agent** chip; journal lines "agent X for Y"; filter Person / Agent / All |
 | **Suggested** (a person confirms or rejects) | The kinds in the case's ⚙ **Agent** section — by default `role`, `tag`, `hypothesis_status`, `same_as`, `status_change`, `task`; a case may add `group` and `note` or remove kinds. Reports drafted from a template. **Decision proposals** (always) | Dashed amber rows with **Confirm** / **Reject**; the queue's "suggested" counter; a proposal opens the decision panel filled in |
-| **Never** | Record or review a decision, export, share, delete a case or an exploration, reopen a closed case, confirm or reject suggestions, delete items or annotations, mint tokens; assign a case, change its type, its ⚙ settings (what arrives suggested included) or its SLA hours; edit a person's annotation, or the mapping or query of a person's item; move a hypothesis other than through `hypothesis_status` | No tool exists; the routes answer 403 to an agent token even when its owner is a superuser (`forbid_agents`, `AGENT_FORBIDDEN`, `ANNOTATION_NOT_YOURS`, `ITEM_NOT_YOURS`) |
+| **Never** | Record or review a decision, export, share, delete a case or an exploration, reopen a closed case, confirm or reject suggestions, delete items or annotations, mint tokens; write code a person's browser runs (cluster programs and the program run after a query, in an exploration: an agent's save keeps the person's); assign a case, change its type, its ⚙ settings (what arrives suggested included) or its SLA hours; edit a person's annotation, or the mapping or query of a person's item; move a hypothesis other than through `hypothesis_status` | No tool exists; the routes answer 403 to an agent token even when its owner is a superuser (`forbid_agents`, `AGENT_FORBIDDEN`, `ANNOTATION_NOT_YOURS`, `ITEM_NOT_YOURS`) |
 
 The token acts with **your** access and never more: cases you cannot see,
 restricted items and permissions apply the same way (an item from a graph
@@ -422,6 +428,7 @@ or the person picks it as a prompt.
 - `query_source` on a source that enriches edges needs each edge's `src` and `dst`, not just its id.
 - `search_case` is a case-insensitive substring search over titles and the
   latest text of each item; there is no full-text ranking.
+  An HTML page is searched (and read by `read_item`) as the text a person sees, without markup, scripts or styles.
 - `communities` is label propagation on the unified graph, not the browser's
   Louvain; use it to find clusters to group, not as a metric.
 - The rate limit is counted per token in a store every worker shares (the

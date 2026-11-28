@@ -122,8 +122,11 @@ function describeAuditBody(entry: AuditEntry): string {
       return `"${m.title ?? entry.resource_id}" (owner ${m.owner ?? '?'})${m.reason ? ` — reason: ${m.reason}` : ''}`;
     case 'exploration.agent_edit':
       return `"${m.title ?? entry.resource_id}" via ${m.tool ?? '?'} → revision ${m.revision ?? '?'}: +${m.added_nodes ?? 0}/−${m.removed_nodes ?? 0} nodes, +${m.added_edges ?? 0}/−${m.removed_edges ?? 0} edges, ${(Number(m.updated_nodes) || 0) + (Number(m.updated_edges) || 0)} changed`;
+    case 'context.create':
     case 'investigation.create':
       return `"${m.title ?? entry.resource_id}"`;
+    case 'context.update':
+      return `"${m.title ?? entry.resource_id}": changed ${Array.isArray(m.fields) ? m.fields.join(', ') : '?'}`;
     case 'investigation.update':
       return `changed ${Array.isArray(m.fields) ? m.fields.join(', ') : '?'}`;
     case 'investigation.item_add':

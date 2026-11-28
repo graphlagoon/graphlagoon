@@ -138,6 +138,8 @@ PRESERVED_TABLES: dict[str, str] = {
 # (METHOD, path) of every mutating route that writes an audit entry.
 AUDITED_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
+        ("POST", "/api/graph-contexts"),
+        ("PUT", "/api/graph-contexts/{context_id}"),
         ("DELETE", "/api/graph-contexts/{context_id}"),
         ("POST", "/api/graph-contexts/{context_id}/share"),
         ("DELETE", "/api/graph-contexts/{context_id}/share/{email}"),
@@ -184,11 +186,6 @@ AUDITED_ROUTES: frozenset[tuple[str, str]] = frozenset(
 
 # Mutating routes that deliberately write no audit entry, with the reason.
 AUDIT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
-    ("POST", "/api/graph-contexts"): "create is owner-scoped; low blast radius",
-    (
-        "PUT",
-        "/api/graph-contexts/{context_id}",
-    ): "edit by owner/writer; not destructive",
     ("POST", "/api/graph-contexts/{context_id}/explorations"): "owner-scoped create",
     ("PUT", "/api/explorations/{exploration_id}"): "edit by owner/writer",
     ("POST", "/api/explorations/{exploration_id}/remove"): (
