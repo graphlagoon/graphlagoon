@@ -88,6 +88,7 @@ CONFIG_FIELD_KINDS: dict[str, ConfigKind] = {
     "neptune_discovery_sample_limit": "public",
     "group_cache_ttl_seconds": "public",
     "agents_enabled": "public",
+    "agent_code_needs_review": "public",
     "agent_token_max_days": "public",
     "agent_rate_limit_per_minute": "public",
     "agent_image_max_bytes": "public",
@@ -141,6 +142,8 @@ AUDITED_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/graph-contexts"),
         ("PUT", "/api/graph-contexts/{context_id}"),
         ("DELETE", "/api/graph-contexts/{context_id}"),
+        ("POST", "/api/org/drafts"),
+        ("POST", "/api/admin/drafts/{slug}/publish"),
         ("POST", "/api/graph-contexts/{context_id}/share"),
         ("DELETE", "/api/graph-contexts/{context_id}/share/{email}"),
         ("DELETE", "/api/explorations/{exploration_id}"),
@@ -186,6 +189,7 @@ AUDITED_ROUTES: frozenset[tuple[str, str]] = frozenset(
 
 # Mutating routes that deliberately write no audit entry, with the reason.
 AUDIT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
+    ("POST", "/api/org/config/validate"): "dry run: nothing is written",
     ("POST", "/api/graph-contexts/{context_id}/explorations"): "owner-scoped create",
     ("PUT", "/api/explorations/{exploration_id}"): "edit by owner/writer",
     ("POST", "/api/explorations/{exploration_id}/remove"): (

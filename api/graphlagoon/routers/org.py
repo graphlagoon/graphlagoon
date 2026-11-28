@@ -4,13 +4,17 @@ agents read the same data as ``org://`` MCP resources."""
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
 from graphlagoon.models.schemas import CaseTypeResponse, OrgLibraryDoc
 from graphlagoon.middleware.auth import get_current_actor, get_current_user
-from graphlagoon.services import agent_profile, authoring, case_types, org_library
+from graphlagoon.services import agent_profile, audit, authoring, case_types, config_authoring, org_library
+from graphlagoon.services.audit import AuditAction
+from graphlagoon.services.cases import InvestigationError
+from graphlagoon.services.permissions import check_permission
 
 router = APIRouter(prefix="/api/org", tags=["org"])
 
@@ -33,6 +37,69 @@ async def get_agent_profile(request: Request):
     agent never has more), the token's scope when an agent asks, the acts no agent does
     (`people_only`) and where a person does what no tool does (`people_do`)."""
     return await agent_profile.profile(get_current_user(request), get_current_actor())
+
+
+class ConfigDocument(BaseModel):
+    kind: str
+    document: dict[str, Any]
+    # The context id to edit, or the slug of the case type / library doc.
+    target: Optional[str] = None
+
+
+def _authoring_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, config_authoring.AuthoringError):
+        return HTTPException(exc.status, {"error": {"code": exc.code, "message": exc.message, "details": {}}})
+    if isinstance(exc, InvestigationError):
+        return HTTPException(exc.status_code, {"error": {"code": exc.code, "message": exc.message, "details": {}}})
+    raise exc
+
+
+@router.get("/config-schema/{kind}")
+async def get_config_schema(kind: str):
+    """The JSON Schema of a configuration kind an agent may write (`context`, `case_type`,
+    `library_doc`) and what applying one does."""
+    try:
+        return config_authoring.describe(kind)
+    except config_authoring.AuthoringError as exc:
+        raise _authoring_error(exc)
+
+
+@router.post("/config/validate")
+async def validate_config(data: ConfigDocument, request: Request):
+    """Dry run: the checks saving the document would run, and what it would do (create, update
+    or draft; the fields that change; the code held for review). Writes nothing."""
+    try:
+        return await config_authoring.validate(data.kind, data.document, get_current_user(request), data.target)
+    except config_authoring.AuthoringError as exc:
+        raise _authoring_error(exc)
+
+
+async def require_author(request: Request) -> str:
+    """An author-scoped agent token, or a person an admin let configure through agents."""
+    user = get_current_user(request)
+    actor = get_current_actor()
+    allowed = actor.get("scope") == "author" if actor else (await check_permission(user, "agent.author")).allowed
+    if not allowed:
+        raise HTTPException(403, {"error": {"code": "AUTHOR_SCOPE_REQUIRED", "message": (
+            "Writing configuration needs an agent token with the author scope, minted by someone an "
+            "admin allowed to (agent.author)."), "details": {}}})
+    return user
+
+
+@router.post("/drafts", status_code=201)
+async def create_draft(data: ConfigDocument, request: Request):
+    """Proposes a case type or a library doc (`target`: its slug) as a draft a superuser publishes."""
+    user = await require_author(request)
+    if data.kind not in config_authoring.DRAFT_TARGETS:
+        raise HTTPException(422, {"error": {"code": "NOT_A_DRAFT_KIND", "message": (
+            "Drafts are case_type or library_doc; a context is created directly"), "details": {}}})
+    try:
+        result = await config_authoring.apply(data.kind, data.document, user, get_current_actor(), data.target)
+    except (config_authoring.AuthoringError, InvestigationError) as exc:
+        raise _authoring_error(exc)
+    await audit.record(user, AuditAction.DRAFT_WRITE, resource_type="org_library", resource_id=None,
+                       metadata={"draft": result["draft"], "target": data.kind, "slug": data.target})
+    return result
 
 
 @router.get("/library", response_model=list[OrgLibraryDoc])

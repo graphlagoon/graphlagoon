@@ -194,6 +194,7 @@ read/analyze/write scopes.
 |---|---|
 | Scope **user** | every case you can read, and creating cases |
 | Scope **case** | only the cases it names; 403 anywhere else, and it cannot create cases |
+| Scope **author** | as user, and it may configure the platform (see [Configuring the platform](#configuring-the-platform)); offered only to someone an admin allowed (`agent.author`) |
 | Validity | up to `GRAPH_LAGOON_AGENT_TOKEN_MAX_DAYS`; expired and revoked tokens answer 401; a token whose owner lost `investigation.agent` answers 403 `AGENT_PERMISSION_REVOKED` |
 | Last activity | bumped on use (at most once a minute); shown on the Agents page and in the admin area |
 | Bound to your login | with `GRAPH_LAGOON_AUTH_MODE=databricks`, a token only works together with its owner's Databricks identity (the proxy's forwarded headers, a Bearer user token or the sign-in session); anyone else's answers 403 `AGENT_TOKEN_IDENTITY_MISMATCH`. Alone, with no person on the request (local dev), it keeps working |
@@ -207,6 +208,42 @@ limited to `GRAPH_LAGOON_AGENT_RATE_LIMIT_PER_MINUTE` requests per minute
 case the footer shows how many of your agents reach it, linking
 to the Agents page; administrators list and revoke anyone's tokens in the
 admin area.
+
+## Configuring the platform
+
+An agent can prepare the platform for a team, not only work a case, with a
+token of the **author** scope. Minting one takes the `agent.author`
+permission, which **nobody holds until an admin allows a group** (admin area →
+*Groups & permissions*); being a superuser does not grant it. When the owner
+loses it, the token answers 403 `AGENT_PERMISSION_REVOKED`.
+
+| Tool | Any token | What it does |
+|---|---|---|
+| `describe_config(kind)` | yes | the JSON Schema of a `context`, `case_type` or `library_doc`, examples of the parts the schema leaves open (right-click actions, enrichments), and what applying one does |
+| `validate_config(kind, document, target?)` | yes | a dry run: the same checks a save runs (the warehouse tables included) and what would happen — create, update or draft, the fields that change, the code held for review. Nothing is written. REST: `POST /api/org/config/validate` |
+| `apply_config(kind, document, target?)` | author only | writes it, as below |
+
+What an author agent's write becomes:
+
+- **A context** is created owned by you and **private to you**: nobody else
+  sees it until you share it. With `target` (its id) the agent edits one of
+  your contexts **that nobody else sees**; a shared context is a person's to
+  edit (`CONTEXT_SHARED`). Creating one needs your `context.create`, and
+  attaching a source checks what it checks for you.
+- **Code is held for you.** A right-click program table or an *open URL*
+  action the agent writes is saved **turned off**; you turn it on in the
+  context's Actions. When the agent changes it again it is off again. Cluster
+  programs and custom metrics are refused (`CODE_NEEDS_A_PERSON`): they run in
+  other people's browsers. `GRAPH_LAGOON_AGENT_CODE_NEEDS_REVIEW=false` saves
+  actions as written.
+- **A case type or a library doc** (`target`: its slug) becomes a **draft**.
+  A superuser reviews it under admin → *Library* → *Drafts from agents* and
+  publishes or discards it; until then nothing changes for any case. A draft
+  case type may name a playbook the agent drafted alongside; publish the
+  playbook first.
+
+Every write is in the audit log: `context.create` / `context.update` with
+the agent's token, `draft.write`, and `draft.publish` by the superuser.
 
 ## Explorations
 

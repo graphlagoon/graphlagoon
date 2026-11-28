@@ -113,12 +113,24 @@ async def user_member_group_ids(
     return member_ids
 
 
+def default_mode(perm_id: str) -> str:
+    from graphlagoon.services.permission_catalog import PERMISSIONS
+
+    return next((p.default_mode for p in PERMISSIONS if p.id == perm_id), "everyone")
+
+
+def _superuser_holds(perm_id: str) -> bool:
+    from graphlagoon.services.permission_catalog import PERMISSIONS
+
+    return next((p.superuser_holds for p in PERMISSIONS if p.id == perm_id), True)
+
+
 async def check_permission(user_email: str, perm_id: str) -> Decision:
-    if is_superuser(user_email):
+    if is_superuser(user_email) and _superuser_holds(perm_id):
         return Decision(allowed=True, reason="superuser")
     state = await load_permission_state()
     rules = state.rules.get(perm_id, [])
-    mode = state.modes.get(perm_id, "everyone")
+    mode = state.modes.get(perm_id, default_mode(perm_id))
     if not rules and mode == "everyone":
         # Default posture: no group loading, no SCIM.
         return Decision(allowed=True, reason="mode_everyone")
@@ -133,7 +145,8 @@ async def check_permission(user_email: str, perm_id: str) -> Decision:
 async def effective_permissions(user_email: str) -> list[str]:
     """Sorted permission ids the user currently holds (for the SPA config)."""
     all_ids = sorted(p.id for p in PERMISSIONS)
-    if is_superuser(user_email):
+    superuser = is_superuser(user_email)
+    if superuser and all(p.superuser_holds for p in PERMISSIONS):
         return all_ids
     state = await load_permission_state()
     rule_groups: set[UUID] = {
@@ -145,8 +158,8 @@ async def effective_permissions(user_email: str) -> list[str]:
     granted = []
     for perm_id in all_ids:
         decision = evaluate(
-            superuser=False,
-            mode=state.modes.get(perm_id, "everyone"),
+            superuser=superuser and _superuser_holds(perm_id),
+            mode=state.modes.get(perm_id, default_mode(perm_id)),
             rules=state.rules.get(perm_id, []),
             member_group_ids=member_ids,
         )
@@ -188,8 +201,8 @@ async def inspect_user(email: str) -> dict:
     permissions = []
     for perm in sorted(PERMISSIONS, key=lambda p: p.id):
         decision = evaluate(
-            superuser=superuser,
-            mode=state.modes.get(perm.id, "everyone"),
+            superuser=superuser and perm.superuser_holds,
+            mode=state.modes.get(perm.id, perm.default_mode),
             rules=state.rules.get(perm.id, []),
             member_group_ids=member_ids,
         )
@@ -204,7 +217,7 @@ async def inspect_user(email: str) -> dict:
             {
                 "id": perm.id,
                 "label": perm.label,
-                "mode": state.modes.get(perm.id, "everyone"),
+                "mode": state.modes.get(perm.id, perm.default_mode),
                 "allowed": decision.allowed,
                 "reason": decision.reason,
                 "matched": matched,

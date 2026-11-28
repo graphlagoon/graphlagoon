@@ -515,6 +515,7 @@ commands, scopes and the Claude Code flow: [AI Agents (MCP)](./agents-mcp.md).
 |---|---|---|
 | `GRAPH_LAGOON_AGENTS_ENABLED` | `false` | Off: the token routes return 404 and agent tokens are rejected. |
 | `GRAPH_LAGOON_AGENT_TOKEN_MAX_DAYS` | `90` | Maximum validity of a token. |
+| `GRAPH_LAGOON_AGENT_CODE_NEEDS_REVIEW` | `true` | A right-click program table or open-URL action an author agent writes into a context is saved turned off until a person turns it on; `false` saves it as written. Cluster programs and custom metrics are refused from agents either way. |
 | `GRAPH_LAGOON_AGENT_RATE_LIMIT_PER_MINUTE` | `120` | Requests per minute per token, counted in a store every worker shares: the `usage_logs` table (one `agent.request` line per request) with a database, the in-memory store otherwise. |
 | `GRAPH_LAGOON_API_DOCS_ENABLED` | *(dev mode)* | Serve the OpenAPI spec and Swagger UI at `{prefix}/docs`, `{prefix}/redoc` and `{prefix}/openapi.json`, behind the same login as the API. Unset: on in dev mode, off otherwise. The spec is also published with these docs ([REST API](./rest-api.md)). |
 | `GRAPH_LAGOON_AGENT_IMAGE_MAX_BYTES` | `2000000` | PNG, JPEG, GIF and WebP items up to this size reach an agent as MCP image content in `read_item` (multimodal models look at them); `0` = never. Other binaries never reach agents. |

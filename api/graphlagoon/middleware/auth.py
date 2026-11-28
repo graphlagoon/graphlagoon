@@ -530,6 +530,12 @@ async def authenticate_agent(raw_token: str):
             "AGENT_PERMISSION_REVOKED",
             "The token's owner no longer has the permission to use agents.",
         )
+    if token["scope"] == "author" and not (await check_permission(token["owner_email"], "agent.author")).allowed:
+        return None, _error(
+            403,
+            "AGENT_PERMISSION_REVOKED",
+            "The token's owner may no longer let an agent configure the platform (agent.author).",
+        )
     if await _agent_rate_limited(token["id"], token["owner_email"], settings.agent_rate_limit_per_minute):
         return None, _error(
             429,

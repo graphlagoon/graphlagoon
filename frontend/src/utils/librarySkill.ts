@@ -20,7 +20,8 @@ import templateExample from '@/assets/authoring/report-template-example.md?raw'
 import type { OrgAuthoring, OrgLibraryDoc } from '@/types/admin'
 import type { CaseTypeField } from '@/types/investigation'
 
-export type LibraryKind = OrgLibraryDoc['kind']
+// What a person writes in the library editor (a draft is an agent's, published as a whole).
+export type LibraryKind = Exclude<OrgLibraryDoc['kind'], 'draft'>
 
 export interface LibrarySkillInput {
   kind: LibraryKind

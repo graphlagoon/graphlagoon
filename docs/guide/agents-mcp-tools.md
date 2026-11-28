@@ -8,11 +8,12 @@ outline: [2, 3]
 
 ::: v-pre
 
-Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (55 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
+Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (58 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
 
 | Group | Tools |
 |---|---|
 | Orientation | [`whoami`](#whoami) |
+| Configuration | [`describe_config`](#describe-config), [`validate_config`](#validate-config), [`apply_config`](#apply-config) |
 | Cases | [`list_cases`](#list-cases), [`get_case`](#get-case), [`create_case`](#create-case), [`update_case`](#update-case) |
 | Brief and material | [`get_brief`](#get-brief), [`write_brief`](#write-brief), [`list_items`](#list-items), [`read_item`](#read-item), [`update_item`](#update-item), [`search_case`](#search-case) |
 | Adding material | [`add_note`](#add-note), [`add_document`](#add-document), [`add_table`](#add-table), [`save_query`](#save-query), [`import_file`](#import-file), [`upload_file`](#upload-file), [`add_item`](#add-item) |
@@ -34,6 +35,42 @@ Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/li
 Who you act for and what is left to people: the person's ``permissions`` (you never have more), your token's ``scope``, the acts no agent does (``people_only``), and where a person does what no tool does (``people_do``: contexts and their sources, case types and the library, access). Call it once before promising someone a setup task.
 
 Human twin: `GET /api/org/agent-profile`
+
+## Configuration
+
+### describe_config
+
+The JSON Schema of a configuration ``kind`` you may write with an author token: "context" (a graph context: tables, types, description, enrichments and sources, right-click actions, default look), "case_type" or "library_doc" (playbook, template, mapping), and what apply_config does with one. Read an existing one first: list_contexts / describe_context, get_case_type, get_playbook.
+
+Human twin: `GET /api/org/config-schema/{kind}`
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `kind` | string | yes |  |
+
+### validate_config
+
+Dry run of apply_config: ``valid`` with the ``problems`` (the same checks saving runs, the warehouse tables included), and what would happen: ``action`` create / update / draft, the fields that change and the code ``held_for_review``. ``target``: the context id to edit, or the slug of the case type / library doc. Writes nothing; any token.
+
+Human twin: `POST /api/org/config/validate`
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `kind` | string | yes |  |
+| `document` | object | yes |  |
+| `target` | string |  | null |
+
+### apply_config
+
+Write configuration (author-scoped tokens only; validate_config first). A "context" is created owned by the person you act for and private to them (they share it), or with ``target`` (its id) edits one of theirs nobody else sees; a program table or open-url action you write is saved turned off until a person turns it on, and cluster programs and custom metrics are refused. A "case_type" or "library_doc" (``target``: its slug) becomes a draft a superuser publishes. Tell the person what is theirs to do next.
+
+Human twin: `POST /api/graph-contexts`, `PUT /api/graph-contexts/{context_id}`, `POST /api/org/drafts`
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `kind` | string | yes |  |
+| `document` | object | yes |  |
+| `target` | string |  | null |
 
 ## Cases
 

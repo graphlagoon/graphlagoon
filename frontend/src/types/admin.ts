@@ -219,7 +219,7 @@ export interface AgentToken {
   owner_email: string;
   name: string;
   /** "user" (every case the owner reads) or "case" (only investigation_ids). */
-  scope?: 'user' | 'case';
+  scope?: 'user' | 'case' | 'author';
   investigation_ids?: string[];
   created_at: string;
   expires_at: string;
@@ -254,8 +254,9 @@ export interface OrgAuthoring {
 export interface OrgLibraryDoc {
   slug: string;
   title: string;
-  /** template: a report with {{placeholders}}; mapping: a file mapping as JSON ({as, spec}). */
-  kind: 'playbook' | 'template' | 'mapping';
+  /** template: a report with {{placeholders}}; mapping: a file mapping as JSON ({as, spec});
+   * draft: an agent's proposed case type or library doc (JSON), published by a superuser. */
+  kind: 'playbook' | 'template' | 'mapping' | 'draft';
   body: string;
   updated_at?: string | null;
   /** The built-in playbook, not edited yet (deleting a stored one restores it). */

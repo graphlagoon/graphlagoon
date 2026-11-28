@@ -1100,7 +1100,7 @@ class ApiService {
   async createAgentToken(data: {
     name: string;
     expires_in_days: number;
-    scope?: 'user' | 'case';
+    scope?: 'user' | 'case' | 'author';
     investigation_ids?: string[];
   }): Promise<AgentToken & { token: string }> {
     const response = await this.client.post('/api/agent-tokens', data);
@@ -1130,6 +1130,12 @@ class ApiService {
 
   async createAdminLibraryDoc(data: { slug: string; title: string; kind: OrgLibraryDoc['kind']; body: string }): Promise<OrgLibraryDoc> {
     const response = await this.client.post('/api/admin/library', data);
+    return response.data;
+  }
+
+  /** An agent's draft becomes the case type or library doc it proposes; the draft goes. */
+  async publishAdminDraft(slug: string): Promise<{ target: 'case_type' | 'library_doc'; slug: string }> {
+    const response = await this.client.post(`/api/admin/drafts/${encodeURIComponent(slug)}/publish`);
     return response.data;
   }
 

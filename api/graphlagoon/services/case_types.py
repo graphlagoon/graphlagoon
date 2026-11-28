@@ -91,20 +91,29 @@ async def cases_of_type(slug: str) -> int:
         return (await session.execute(select(func.count()).where(Investigation.case_type == slug))).scalar_one()
 
 
-async def put_case_type(slug: str, spec: dict) -> dict:
-    """Creates or replaces a type (the router validated ``spec``); the
-    playbook and the report templates must be docs of the org library."""
+async def check_references(spec: dict, pending: Optional[set] = None) -> None:
+    """The playbook and the report templates a type names are docs of the org
+    library (or, in ``pending``, library docs proposed as drafts)."""
     from graphlagoon.services import org_library
 
-    if slug == GENERAL:
-        raise _error(409, "CASE_TYPE_BUILTIN", "The general type is built in and cannot be edited")
-    clean = normalize(spec)
-    if clean.get("playbook") and await org_library.get_doc(clean["playbook"]) is None:
-        raise _error(422, "UNKNOWN_PLAYBOOK", f"No org library doc '{clean['playbook']}'")
-    for template in clean.get("report_templates") or []:
+    drafted = pending or set()
+    if spec.get("playbook") and spec["playbook"] not in drafted and await org_library.get_doc(spec["playbook"]) is None:
+        raise _error(422, "UNKNOWN_PLAYBOOK", f"No org library doc '{spec['playbook']}'")
+    for template in spec.get("report_templates") or []:
+        if template in drafted:
+            continue
         doc = await org_library.get_doc(template)
         if doc is None or doc["kind"] != "template":
             raise _error(422, "UNKNOWN_TEMPLATE", f"No report template '{template}' in the org library")
+
+
+async def put_case_type(slug: str, spec: dict) -> dict:
+    """Creates or replaces a type (the router validated ``spec``); the
+    playbook and the report templates must be docs of the org library."""
+    if slug == GENERAL:
+        raise _error(409, "CASE_TYPE_BUILTIN", "The general type is built in and cannot be edited")
+    clean = normalize(spec)
+    await check_references(clean)
     now = datetime.now()
     if not is_database_available():
         from graphlagoon.db.memory_store import MemoryCaseType

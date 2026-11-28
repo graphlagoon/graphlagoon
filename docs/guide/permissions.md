@@ -31,6 +31,7 @@ the default: **until an admin writes a rule, nothing changes for anyone.**
 
 | Permission | Gates |
 |---|---|
+| `agent.author` | Minting an agent token of the **author** scope, which may create graph contexts and propose case types and library docs as drafts ([Configuring the platform](./agents-mcp.md#configuring-the-platform)). **The one exception to the default:** it starts *restricted* with no rules, so nobody holds it until an admin allows a group, and being a superuser does not grant it. |
 | `context.create` | Creating graph contexts; browsing the warehouse catalog (listing catalogs/schemas/tables, table schema and preview, type discovery); and the **wide** query tier — see [Query scope](#query-scope) below. |
 | `exploration.save` | Saving or updating explorations. Exploring and querying stay open — this only gates persisting the result. |
 | `exploration.edit_graph` | Adding your own data to an exploration you can write: enriching nodes or edges from a file, adding nodes and edges from a file or JSON, drawing them by hand ([Bring your own data](./bring-your-own-data.md#in-an-exploration-your-layer)). Without it the **Your data** button and the drawing actions are hidden; a layer someone saved still shows. |

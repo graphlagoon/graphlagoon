@@ -543,7 +543,7 @@ async def list_library(kind: Optional[str] = None):
 
 @router.post("/library", response_model=OrgLibraryDoc, status_code=201)
 async def create_library_doc(data: OrgLibraryDocCreate, admin_email: str = Depends(require_superuser)):
-    existing = await org_library.get_doc(data.slug)
+    existing = await org_library.get_any_doc(data.slug)
     if existing is not None and not existing["seeded"]:
         raise _error(409, "LIBRARY_SLUG_EXISTS", f"'{data.slug}' already exists; PUT it to change it")
     try:
@@ -574,6 +574,26 @@ async def delete_library_doc(slug: str, admin_email: str = Depends(require_super
     await audit.record(admin_email, AuditAction.LIBRARY_DELETE, resource_type="org_library",
                        resource_id=None, metadata={"slug": slug})
     return {"status": "deleted", "seeded": slug in org_library.SEED}
+
+
+@router.post("/drafts/{slug}/publish")
+async def publish_draft(slug: str, admin_email: str = Depends(require_superuser)):
+    """Publishes an agent's draft: it becomes the case type or library doc it proposes (replacing
+    one with that slug), and the draft goes. Discard one with DELETE /library/{slug}."""
+    from graphlagoon.services import config_authoring
+
+    try:
+        result = await config_authoring.publish(slug)
+    except config_authoring.AuthoringError as exc:
+        raise _error(exc.status, exc.code, exc.message)
+    except InvestigationError as exc:
+        raise _error(exc.status_code, exc.code, exc.message)
+    except ValueError as exc:
+        raise _error(422, "INVALID_DRAFT", str(exc))
+    await audit.record(admin_email, AuditAction.DRAFT_PUBLISH, resource_type="org_library", resource_id=None,
+                       metadata={"draft": slug, "target": result["target"], "slug": result["slug"],
+                                 "proposed_by": result.get("proposed_by")})
+    return result
 
 
 @router.put("/case-types/{slug}", response_model=CaseTypeResponse)

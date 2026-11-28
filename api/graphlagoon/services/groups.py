@@ -297,7 +297,9 @@ async def list_groups_membership() -> list[dict]:
 async def get_permissions_config() -> dict[str, dict]:
     """Stored modes/rules keyed by permission id (group names included).
     Permissions with no rows are simply absent — the caller merges with the
-    catalog and treats absence as ``mode="everyone"``."""
+    catalog and treats absence as the permission's default mode."""
+    from graphlagoon.services.permissions import default_mode
+
     if is_database_available():
         from sqlalchemy import select
 
@@ -323,7 +325,7 @@ async def get_permissions_config() -> dict[str, dict]:
                 )
             for rule, group_name in rules:
                 entry = config.setdefault(
-                    rule.permission_id, {"mode": "everyone", "rules": []}
+                    rule.permission_id, {"mode": default_mode(rule.permission_id), "rules": []}
                 )
                 entry["rules"].append(
                     {
@@ -341,7 +343,7 @@ async def get_permissions_config() -> dict[str, dict]:
     for rule in store.list_permission_rules():
         group = store.get_group(rule.group_id)
         entry = config.setdefault(
-            rule.permission_id, {"mode": "everyone", "rules": []}
+            rule.permission_id, {"mode": default_mode(rule.permission_id), "rules": []}
         )
         entry["rules"].append(
             {
