@@ -199,6 +199,14 @@ def _case_line(row: dict) -> dict:
     return {**line, "description": _cut(line.get("description"), 200)}
 
 
+def _edge_page(edges: list, offset: int, limit: int) -> dict:
+    from collections import Counter
+
+    offset = max(0, offset)
+    return {"edges": edges[offset: offset + max(1, min(limit, 1000))], "edge_offset": offset,
+            "edge_total": len(edges), "edge_counts": dict(Counter(e.get("type") or "" for e in edges))}
+
+
 def _graph_counts(graph: dict) -> dict:
     from collections import Counter
 
@@ -897,7 +905,8 @@ def build_server():
         "groups", "types", "window": [start_ms, end_ms] | null}, "layout",
         "groups_closed"}); sketch (one "Manual additions" item per case:
         {"unified": true, nodes, edges}). Graph content may carry a top-level
-        "style" (style preset keys + focus_node_id). A wrong shape is
+        "style" (style preset keys + focus_node_id; not a view, which is the
+        look itself). A wrong shape is
         INVALID_CONTENT. ``subkind`` is inferred when one fits (note free or
         anchored, document markdown or link, table result, query by language).
         ``item_id`` adds ``text`` or ``content_json`` as a new version of that
@@ -1005,6 +1014,16 @@ def build_server():
         except (binascii.Error, ValueError) as exc:
             raise _tool_error("INVALID_BODY", f"content_base64 is not valid base64: {exc}") from exc
         _check_upload_size(len(data))
+        if item_id is None:
+            # A retry (or a script run twice) gives back the item already holding these bytes.
+            import hashlib
+
+            digest = hashlib.sha256(data).hexdigest()
+            twin = next((i for i in await _call(case_items.list_items(investigation_id, user))
+                         if (i.get("latest") or {}).get("sha256") == digest), None)
+            if twin is not None:
+                return _out({**twin, "already_in_case": True,
+                             "note": "These bytes are already this item; nothing was added"})
         try:
             name = case_items.check_filename(filename)
         except service.InvestigationError as exc:
@@ -1741,12 +1760,12 @@ def build_server():
 
     @tool("get_graph")
     async def get_graph(ctx: Context, investigation_id: UUID, item_id: Optional[str] = None, q: Optional[str] = None,
-                        offset: int = 0, limit: int = 100, edge_offset: int = 0, edge_limit: int = 200) -> dict:
+                        offset: int = 0, limit: int = 100, edge_offset: int = 0, edge_limit: int = 50) -> dict:
         """The unified case graph (identity keys and confirmed same_as applied),
         or one graph item's with ``item_id``. ``counts`` is the whole graph by
         node and edge type: read it first, a log or a statement makes thousands
         of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with
-        the edges among them paged by ``edge_offset``/``edge_limit`` (at most
+        the edges among them paged by ``edge_offset``/``edge_limit`` (50 by default, at most
         5000); ``total`` is every node and ``edge_total`` every edge among the
         nodes of this page. ``q`` keeps the entities whose id, type or
         properties contain it (case-insensitive): how to find one. For one
@@ -1768,13 +1787,16 @@ def build_server():
                      "restricted_sources": graph["restricted_sources"]})
 
     @tool("get_entity")
-    async def get_entity(ctx: Context, investigation_id: UUID, uid: str, enrich: Optional[list[str]] = None) -> dict:
+    async def get_entity(ctx: Context, investigation_id: UUID, uid: str, enrich: Optional[list[str]] = None,
+                         edge_offset: int = 0, edge_limit: int = 50) -> dict:
         """One entity: properties, the items it came from, its confirmed role,
         the annotations and notes anchored on it, the other material anchored
         on it (``material``: id, kind, title), and its edges. ``enrich``: names
         of lookup enrichments of the contexts it came from (describe_context
         lists them, e.g. devices, KYC): their rows for this entity come back
-        under ``enrichments``."""
+        under ``enrichments``. Its edges come in pages (``edge_limit``, at most
+        1000) with ``edge_total`` and ``edge_counts`` by type: a busy account or
+        user has thousands."""
         user = _agent(ctx)
         graph = await _graph(investigation_id, user)
         real = resolve_uid(graph, uid)
@@ -1793,7 +1815,7 @@ def build_server():
             {**node,
              "role": next((a["value"]["role"] for a in annotations if a["kind"] == "role" and a["status"] == "confirmed"), None),
              "annotations": annotations, "notes": notes, "material": material,
-             "edges": [e for e in graph["edges"] if real in (e["src"], e["dst"])],
+             **_edge_page([e for e in graph["edges"] if real in (e["src"], e["dst"])], edge_offset, edge_limit),
              **({"enrichments": looked_up} if enrich else {})}
         )
 

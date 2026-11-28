@@ -478,8 +478,11 @@ in pages and say how much there is:
 - `list_cases` returns 20 cases (up to 200 with `limit`), `list_contexts` 20
   (up to 100); both give `total` and cut long descriptions.
 - `get_graph` returns `counts` (the whole graph by node and edge type) with
-  100 nodes and the first 200 edges among them; `edge_total`, `edge_offset` and
-  `edge_limit` page the rest. For one entity, `get_entity`.
+  100 nodes and the first 50 edges among them; `edge_total`, `edge_offset` and
+  `edge_limit` page the rest, and `q` finds entities. `get_entity` pages an
+  entity's edges the same way, with `edge_counts` by type.
+- `upload_file` with bytes the case already holds returns that item
+  (`already_in_case`) instead of adding a copy, so a retried call is safe.
 - `upload_file` (and `add_item`) with a graph mapping answer with what the
   mapping built: nodes and edges by type and how many edges carry a time. A
   log or a statement becomes dated edges when the mapping lists the time and

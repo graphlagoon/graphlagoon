@@ -825,6 +825,12 @@ async def test_an_agent_is_told_who_it_is_what_it_built_and_what_it_got_wrong(en
                                    mapping={"as": "graph", "spec": spec})
             assert imported["graph"] == {"nodes": {"User": 3, "IP": 2}, "edges": {"LOGGED_FROM": 6}, "edges_with_time": 6}
 
+            again = await _tool(client, "upload_file", investigation_id=cid, filename="access.csv", text=rows,
+                                mapping={"as": "graph", "spec": spec})
+            assert again["already_in_case"] and again["id"] == imported["id"]  # a retry adds nothing
+            u0 = next(n["uid"] for n in (await _tool(client, "get_graph", investigation_id=cid, q="u0"))["nodes"])
+            user = await _tool(client, "get_entity", investigation_id=cid, uid=u0, edge_limit=1)
+            assert len(user["edges"]) == 1 and user["edge_total"] == 2 and user["edge_counts"] == {"LOGGED_FROM": 2}
             graph = await _tool(client, "get_graph", investigation_id=cid, edge_limit=2)
             assert graph["counts"] == {"nodes": {"User": 3, "IP": 2}, "edges": {"LOGGED_FROM": 6}}
             assert (len(graph["edges"]), graph["edge_total"], graph["total"]) == (2, 6, 5)
