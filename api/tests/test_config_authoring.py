@@ -156,6 +156,12 @@ async def test_an_author_agent_creates_a_private_context_with_its_code_held(env)
             await rest.put(f"/api/graph-contexts/{held['id']}", json={"cluster_programs": on})
             kept, _ = await _call(client, "apply_config", kind="context", target=held["id"], document={"cluster_programs": on})
             assert "pending_review" not in kept["context"]["cluster_programs"][0] and kept["held_for_review"] == []
+            # A metric a person turned on, echoed back by the agent in its minimal form, stays on.
+            m_on = {**metric, "auto_run": False}
+            await rest.put(f"/api/graph-contexts/{held['id']}", json={"metric_definitions": [m_on]})
+            echo, _ = await _call(client, "apply_config", kind="context", target=held["id"],
+                                  document={"metric_definitions": [{k: metric[k] for k in ("id", "name", "target", "code")}]})
+            assert echo["context"]["metric_definitions"][0]["pending_review"] is False, echo["held_for_review"]
             changed = [{**on[0], "code": "return [{cluster_id: 'x'}]"}]
             again, _ = await _call(client, "apply_config", kind="context", target=held["id"], document={"cluster_programs": changed})
             assert again["context"]["cluster_programs"][0]["pending_review"] is True

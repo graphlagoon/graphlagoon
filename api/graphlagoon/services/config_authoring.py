@@ -113,7 +113,18 @@ def _is_code_action(action: dict) -> bool:
     )
 
 
-def _held_list(entries: Any, stored: Any, id_key: str, hold: dict, is_code=lambda _: True) -> tuple[Any, list]:
+def _metric_shape(entry: dict) -> dict:
+    """A metric with its defaults filled, so a minimal echo compares equal to the stored one."""
+    from graphlagoon.models.schemas import MetricDefinition
+
+    try:
+        return MetricDefinition.model_validate(entry).model_dump()
+    except ValidationError:
+        return entry
+
+
+def _held_list(entries: Any, stored: Any, id_key: str, hold: dict, is_code=lambda _: True,
+               shape=lambda e: e) -> tuple[Any, list]:
     """``entries`` with each code entry the agent added or changed marked with
     ``hold``; one left as stored keeps the stored entry (a person's turn-on included)."""
     if not isinstance(entries, list):
@@ -126,8 +137,8 @@ def _held_list(entries: Any, stored: Any, id_key: str, hold: dict, is_code=lambd
             out.append(entry)
             continue
         old = before.get(entry.get(id_key))
-        same = old is not None and {k: v for k, v in entry.items() if k not in marks} == {
-            k: v for k, v in old.items() if k not in marks}
+        same = old is not None and {k: v for k, v in shape(entry).items() if k not in marks} == {
+            k: v for k, v in shape(old).items() if k not in marks}
         if same:
             out.append(old)
         else:
@@ -160,7 +171,8 @@ def hold_code(document: dict, stored: Optional[dict] = None) -> tuple[dict, list
         notes += [f"cluster_programs[{i}]: held; a person reads it and turns it on in the cluster program library" for i in ids]
     if "metric_definitions" in document:
         out["metric_definitions"], ids = _held_list(
-            document["metric_definitions"], stored.get("metric_definitions"), "id", {"pending_review": True, "auto_run": False})
+            document["metric_definitions"], stored.get("metric_definitions"), "id", {"pending_review": True, "auto_run": False},
+            shape=_metric_shape)
         notes += [f"metric_definitions[{i}]: held, never auto-run; a person reads it and turns it on in Metrics" for i in ids]
     for key in ("context_menu_actions", "cluster_programs", "metric_definitions"):
         if key in out and out[key] is None:

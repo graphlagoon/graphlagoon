@@ -131,7 +131,8 @@ export const useCustomMetricsStore = defineStore('customMetrics', () => {
   function updateDefinition(def: CustomMetricDefinition): void {
     const i = definitions.value.findIndex((d) => d.id === def.id);
     if (i === -1) return;
-    definitions.value[i] = { ...def };
+    // Editing an agent's held metric keeps it held: only approveDefinition turns it on.
+    definitions.value[i] = definitions.value[i].pending_review ? { ...def, pending_review: true } : { ...def };
     const mid = customMetricId(def.id);
     if (def.show_in_table === true) metricsStore.tableMetricIds.add(mid);
     else metricsStore.tableMetricIds.delete(mid);
@@ -179,7 +180,7 @@ export const useCustomMetricsStore = defineStore('customMetrics', () => {
   /** A person read an agent's metric and turns it on: it may run from now on. */
   function approveDefinition(id: string): void {
     const i = definitions.value.findIndex((d) => d.id === id);
-    if (i === -1 || !definitions.value[i].pending_review) return;
+    if (i === -1 || !definitions.value[i].pending_review || !canEdit.value) return;
     const next = { ...definitions.value[i] };
     delete next.pending_review;
     definitions.value[i] = next;

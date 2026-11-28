@@ -77,6 +77,14 @@ afterEach(() => {
 });
 
 describe('CustomMetricEditorModal', () => {
+  it('reads an agent\'s held metric but never runs it, not even as a test', async () => {
+    renderModal({ id: 'h1', name: 'Held', target: 'node', value_type: 'number', code: 'return 1', pending_review: true });
+    const test = q<HTMLButtonElement>('[data-testid="custom-metric-test"]');
+    expect(test.disabled).toBe(true);
+    await fireEvent.click(test);
+    expect(mockedTest).not.toHaveBeenCalled();
+  });
+
   it('creates a definition with a generated id and closes', async () => {
     const store = useCustomMetricsStore();
     const { emitted } = renderModal(null);
