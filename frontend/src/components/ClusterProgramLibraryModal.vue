@@ -106,8 +106,9 @@ function toggleExpand(programId: string) {
   expandedProgramId.value = expandedProgramId.value === programId ? null : programId
 }
 
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleString()
+function formatDate(dateStr?: string | null) {
+  const d = dateStr ? new Date(dateStr) : null
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : ''
 }
 
 function getExecutionHistory(programId: string) {
@@ -288,7 +289,7 @@ function exportAll() {
                   </h4>
                   <p v-if="program.description" class="program-description">{{ program.description }}</p>
                   <small class="program-meta">
-                    Updated: {{ formatDate(program.updated_at) }}
+                    <template v-if="formatDate(program.updated_at)">Updated: {{ formatDate(program.updated_at) }}</template>
                     <template v-if="(program.parameters?.length ?? 0) > 0"> · Params: {{ program.parameters!.length }}</template>
                     <template v-if="program.show_in_context_menu"> · right-click menu</template>
                   </small>
