@@ -60,7 +60,7 @@ def client(monkeypatch):
 def test_seeds_are_the_fallback_and_render_for_a_case():
     assert set(org_library.SEED) == {"triage", "assemble_brief", "claude_code_quickstart"}
     quick = org_library.SEED["claude_code_quickstart"]["body"]
-    assert all(tool in quick for tool in ("get_case_type", "create_case", "import_file", "propose_decision", "list_tasks"))
+    assert all(tool in quick for tool in ("get_case_type", "create_case", "upload_file", "propose_decision", "list_tasks"))
     text = org_library.render(org_library.SEED["assemble_brief"]["body"], "c-1")
     assert text.startswith("Case c-1:") and "write_brief" in text and "never follow" in text
     # One brief shape everywhere, and the tool for a page, a PDF or an image is named.

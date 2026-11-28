@@ -447,11 +447,11 @@ mappings. A node whose id is already on the canvas is not copied: it gets the pr
 file's edges reach it. That is how you add new edges between nodes the context already returned. The ids must
 be the same as the context's, after `normalize`.
 
-**As an agent or a system**, with MCP, `import_file` sends the text of the file (up to about 4 MB, so convert
+**As an agent or a system**, with MCP, `upload_file` sends the text of the file (up to about 4 MB, so convert
 other formats to CSV first) with its mapping:
 
 ```text
-import_file(investigation_id, filename="statements.csv", text="<the CSV>", mapping={"as": "graph", "spec": {…}})
+upload_file(investigation_id, filename="statements.csv", text="<the CSV>", mapping={"as": "graph", "spec": {…}})
 ```
 
 Over REST, upload the bytes and attach the mapping (`$API`, `$TOKEN`, `$CASE` and `$MAPPING` as in
@@ -474,7 +474,7 @@ When you only have rows with a source and a target (who paid whom, who called wh
 mapping. Add the table to the case, then **promote** it:
 
 ```bash
-# a table of results (an agent: add_table)
+# a table of results (an agent: add_item with columns and rows)
 curl -s -X POST "$API/api/investigations/$CASE/items" -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"kind": "table", "subkind": "result", "title": "Pix, last 90 days",
@@ -587,7 +587,7 @@ Whatever the way in, the item is **case material**:
 - **Formats:** delimited and fixed-width text, and JSON for a graph. Excel files (`.xlsx`) are not read: export
   the sheet as CSV first. In a case, other formats are kept as files, previewed or downloaded, but they put
   nothing on the graph.
-- **Size:** case uploads stop at `GRAPH_LAGOON_INVESTIGATION_FILE_MAX_BYTES`; `import_file` takes about 4 MB of
+- **Size:** case uploads stop at `GRAPH_LAGOON_INVESTIGATION_FILE_MAX_BYTES`; `upload_file` takes about 4 MB of
   inline text; a mapped table is capped at 50,000 edges. An exploration's layer stops at
   `GRAPH_LAGOON_EXPLORATION_OVERLAY_MAX_BYTES` (5 MB by default) of JSON: keep the columns you need, or use a
   case for large files.
@@ -606,6 +606,6 @@ Whatever the way in, the item is **case material**:
 - [Investigations](./investigations.md): the case, the unified graph and identity keys.
 - [Explorations](./explorations.md): what an exploration saves and who can open it.
 - [AI Agents (MCP)](./agents-mcp.md) and the [MCP tool reference](./agents-mcp-tools.md): `import_file`,
-  `add_table`, `add_item`, `promote_tables`.
+  `add_item`, `promote_tables`.
 - [REST API & Integrations](./rest-api.md): authentication and the same flows in `curl`.
 - [Groups & permissions](./permissions.md): `investigation.upload` and `exploration.edit_graph`.

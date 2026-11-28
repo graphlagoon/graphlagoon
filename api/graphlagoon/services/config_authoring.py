@@ -83,7 +83,7 @@ EXAMPLES = {
         ],
         "enrichment_tables": [
             {"name": "risk_profile", "label": "Risk profile", "description": "What it adds and where from",
-             "provider": {"name": "<a registered provider: list_enrichments on any context shows them>",
+             "provider": {"name": "<a registered provider: describe_context on any context shows them>",
                           "target": "nodes", "run": "manual"}},
         ],
         "description": "Say what each node and relationship type means and which way edges point: agents read it.",

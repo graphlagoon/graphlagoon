@@ -324,7 +324,7 @@ when it runs (`ENRICHMENT_PARAM_INVALID`), before your code is called. A coerced
 bind it, never interpolate it; give `choices` to anything that picks a table or a column and `min` / `max` to
 anything that becomes a limit or a window.
 
-**Declared columns.** With `columns`, the form, **Your data** and `list_enrichments` say what the provider
+**Declared columns.** With `columns`, the form, **Your data** and `describe_context` say what the provider
 adds before anyone runs it, and any other key it returns is dropped (and logged). Leave it out and whatever is
 returned becomes a property.
 

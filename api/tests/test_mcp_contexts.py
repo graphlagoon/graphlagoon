@@ -369,7 +369,7 @@ async def test_no_access_and_a_case_scoped_token(env):
     async with mcp_lifespan(app), _rest(app) as rest:
         async with _mcp(app, await _token(rest)) as client:
             for tool, args in (("describe_context", {}), ("query_context", {"query": "SELECT 1"}),
-                               ("query_source", {"name": "kyc", "ids": ["1"]}), ("list_enrichments", {})):
+                               ("query_source", {"name": "kyc", "ids": ["1"]})):
                 text = await _error(client, tool, context_id=str(foreign.id), **args)
                 assert "FORBIDDEN" in text or "NOT_FOUND" in text, text
         case = (await rest.post("/api/investigations", json={"title": "Caso"})).json()["id"]
@@ -381,5 +381,5 @@ async def test_no_access_and_a_case_scoped_token(env):
             assert [c["title"] for c in (await _tool(client, "list_contexts"))["contexts"]] == ["Pix"]
             assert (await _tool(client, "describe_context", context_id=str(context.id)))["context"]["title"] == "Pix"
             for tool, args in (("describe_context", {}), ("query_context", {"query": "SELECT 1"}),
-                               ("query_source", {"name": "kyc", "ids": ["1"]}), ("list_enrichments", {})):
+                               ("query_source", {"name": "kyc", "ids": ["1"]})):
                 assert "OUT_OF_SCOPE" in await _error(client, tool, context_id=str(other.id), **args), tool
