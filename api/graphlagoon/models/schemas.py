@@ -2215,6 +2215,9 @@ class AdminPermissionOut(BaseModel):
     description: str
     mode: Literal["everyone", "restricted"]
     rules: list[PermissionRuleOut] = Field(default_factory=list)
+    # The mode with no rule written, and whether a superuser holds it anyway.
+    default_mode: Literal["everyone", "restricted"] = "everyone"
+    superuser_holds: bool = True
 
 
 class AdminPermissionsResponse(BaseModel):
