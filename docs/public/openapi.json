@@ -9571,6 +9571,14 @@
             "maxItems": 20,
             "title": "Contexts"
           },
+          "identity_keys": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityKey"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Identity Keys"
+          },
           "analysis_defaults": {
             "$ref": "#/components/schemas/CaseTypeAnalysisDefaults"
           },
@@ -9775,6 +9783,14 @@
             "type": "array",
             "maxItems": 20,
             "title": "Contexts"
+          },
+          "identity_keys": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityKey"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Identity Keys"
           },
           "analysis_defaults": {
             "$ref": "#/components/schemas/CaseTypeAnalysisDefaults"
@@ -15658,6 +15674,11 @@
           "auto_run": {
             "type": "boolean",
             "title": "Auto Run",
+            "default": false
+          },
+          "pending_review": {
+            "type": "boolean",
+            "title": "Pending Review",
             "default": false
           },
           "show_in_table": {

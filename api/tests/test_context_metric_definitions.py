@@ -60,6 +60,7 @@ A_METRIC = {
     " return m?m[1].toLowerCase():null;",
     "description": "Domain part of the e-mail",
     "auto_run": False,
+    "pending_review": False,
     "show_in_table": False,
 }
 
@@ -71,6 +72,7 @@ ANOTHER_METRIC = {
     "code": "const ns=ctx.neighbors(item.id);"
     " return ns.length?ns.reduce((s,n)=>s+ctx.degreeOf(n),0)/ns.length:0;",
     "auto_run": False,
+    "pending_review": False,
     "show_in_table": False,
 }
 

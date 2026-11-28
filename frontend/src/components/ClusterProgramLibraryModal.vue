@@ -47,6 +47,15 @@ function handleEdit(program: ClusterProgram) {
 
 const contextWritable = computed(() => graphStore.currentContext?.has_write_access === true)
 
+/** Opening the code first: turning on an agent's program is reading it, then saying yes. */
+function approve(program: ClusterProgram) {
+  if (expandedProgramId.value !== program.program_id) {
+    expandedProgramId.value = program.program_id
+    return
+  }
+  clusterStore.approveProgram(program.program_id)
+}
+
 // A built-in is deleted for the whole context, so only its writers see the button.
 function canDelete(program: ClusterProgram): boolean {
   return !isDefaultProgramId(program.program_id) || contextWritable.value
@@ -275,6 +284,7 @@ function exportAll() {
                   <h4>
                     {{ program.program_name }}
                     <span class="scope-badge" :class="`scope-${scopeLabel(program)}`">{{ scopeLabel(program) }}</span>
+                    <span v-if="program.pending_review" class="scope-badge held" title="An AI agent wrote or changed this program. It does not run until someone who can edit the context reads the code and turns it on." :data-testid="`cluster-program-held-${program.program_id}`">agent · off</span>
                   </h4>
                   <p v-if="program.description" class="program-description">{{ program.description }}</p>
                   <small class="program-meta">
@@ -295,11 +305,20 @@ function exportAll() {
                   <button
                     class="btn btn-outline btn-sm"
                     :data-testid="`cluster-program-run-${program.program_id}`"
-                    title="Run now into cluster nodes"
-                    :disabled="clusterStore.loading"
+                    :disabled="clusterStore.loading || program.pending_review"
+                    :title="program.pending_review ? 'Read the code, then turn it on' : 'Run now into cluster nodes'"
                     @click="handleExecute(program)"
                   >
                     <Play :size="12" /> Run
+                  </button>
+                  <button
+                    v-if="program.pending_review && contextWritable"
+                    class="btn btn-primary btn-sm"
+                    :data-testid="`cluster-program-approve-${program.program_id}`"
+                    title="You read the code: let it run"
+                    @click="approve(program)"
+                  >
+                    Turn on
                   </button>
                   <button
                     class="btn-icon-only"
@@ -645,5 +664,14 @@ function exportAll() {
 .error-message {
   flex-basis: 100%;
   white-space: pre-wrap;
+}
+.held {
+  margin-left: 0.35rem;
+  padding: 0 0.35rem;
+  border: 1px dashed var(--warning-color, #f59e0b);
+  border-radius: 4px;
+  color: var(--warning-color, #b45309);
+  font-size: 0.7rem;
+  font-weight: 500;
 }
 </style>

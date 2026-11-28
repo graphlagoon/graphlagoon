@@ -95,6 +95,24 @@ afterEach(() => {
 });
 
 describe('customMetrics store — persistence', () => {
+  it('an agent\'s metric never runs until a person turns it on', async () => {
+    const store = useCustomMetricsStore();
+    const ctx = makeContext();
+    useGraphStore().currentContext = ctx;
+    mockedUpdate.mockResolvedValue(ctx);
+    store.hydrateFromContext([makeDef('held', { pending_review: true, auto_run: true }), makeDef('ok')]);
+    expect(store.autoRunIds).not.toContain('held');
+    void store.recomputeNow(); // the run never resolves here: what it was given is what matters
+    expect(mockedRun.mock.calls.at(-1)![0].map((d: CustomMetricDefinition) => d.id)).toEqual(['ok']);
+    mockedRun.mockClear();
+    await store.recomputeNow(['held']);
+    expect(mockedRun).not.toHaveBeenCalled();
+    store.approveDefinition('held');
+    expect(store.getDefinition('held')?.pending_review).toBeUndefined();
+    await vi.runAllTimersAsync();
+    expect(mockedUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('hydrateFromContext replaces definitions and never PUTs', async () => {
     const store = useCustomMetricsStore();
     useGraphStore().currentContext = makeContext();

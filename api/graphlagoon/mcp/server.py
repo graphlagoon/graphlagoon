@@ -578,9 +578,9 @@ def build_server():
         """Write configuration (author-scoped tokens only; validate_config
         first). A "context" is created owned by the person you act for and
         private to them (they share it), or with ``target`` (its id) edits one
-        of theirs nobody else sees; a program table or open-url action you
-        write is saved turned off until a person turns it on, and cluster
-        programs and custom metrics are refused. A "case_type" or
+        of theirs nobody else sees; code you write (a program table, an open-url
+        action, a cluster program, a custom metric) is saved held until a
+        person reads it and turns it on. A "case_type" or
         "library_doc" (``target``: its slug) becomes a draft a superuser
         publishes. Tell the person what is theirs to do next."""
         from graphlagoon.services import config_authoring
@@ -989,7 +989,10 @@ def build_server():
         {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then
         dated (the case timeline and the trace read that) and carry an amount.
         Each row is one edge; to get one edge per pair with a count, add_table
-        the aggregate and promote_tables it. The result's ``graph`` says what
+        the aggregate and promote_tables it. Nodes of two files are one entity
+        when the case names that node type in its identity keys (get_case:
+        settings.identity_keys, from its case type); otherwise each file's ids
+        are its own, so use the same node type names the case does. The result's ``graph`` says what
         was built (nodes and edges by type, edges_with_time). The
         org's saved mappings are library docs of kind "mapping" (get_playbook
         lists and reads them; the body is the mapping JSON). {as: "enrichment", spec:
@@ -2121,7 +2124,7 @@ def build_server():
         ``save=true`` keeps the result as an item (table/result, or
         graph/derived for links) stamped with provenance {tool, params}."""
         from graphlagoon.models.schemas import PathsRequest
-        from graphlagoon.services.entity_resolution import shared_attribute_links, suggest
+        from graphlagoon.services.entity_resolution import run_on_case as run_er, shared_attribute_links
         from graphlagoon.services.paths import run_case_paths
         from graphlagoon.services.trace import run_case_trace
 
@@ -2139,15 +2142,7 @@ def build_server():
             result = await _call(run_case_paths(investigation_id, user, req, graph))
             stamp = params
         elif kind == "er":
-            known = {tuple(a["targets"]) for a in await _call(case_annotations.list_annotations(investigation_id, user, "same_as"))}
-            created = []
-            for match in suggest(graph["nodes"], params.get("block_on"), params.get("name_keys")):
-                pair = (match["left"]["uid"], match["right"]["uid"])
-                if pair in known or pair[::-1] in known:
-                    continue
-                created.append(await _call(case_annotations.create_annotation(
-                    investigation_id, user, "same_as", list(pair), {"score": match["score"], "reasons": match["reasons"]},
-                )))
+            created = await _call(run_er(investigation_id, user, graph, params.get("block_on"), params.get("name_keys")))
             return _out({"created": created})
         elif kind == "links":
             attributes = params.get("attributes") or []
@@ -2224,7 +2219,9 @@ def build_server():
         (``required`` ones are needed to decide, or to open the case when
         ``required_at`` is "open"), stages, SLA hours, notice, playbook and
         ``contexts`` (the graph contexts holding this kind of case's data, with
-        a note each: start there instead of searching list_contexts). Use its
+        a note each: start there instead of searching list_contexts) and
+        ``identity_keys`` (the node types that are one entity across files).
+        The type's link attributes are what run_analysis kind er blocks on. Use its
         vocabulary before inventing a role or tag."""
         _agent(ctx)
         if slug is None:

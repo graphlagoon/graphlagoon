@@ -38,7 +38,7 @@ describe('CaseTimeline · Activity', () => {
     const { getByTestId, getAllByTestId, queryByTestId } = mount()
     const rows = () => getAllByTestId('journal-event').map((r) => r.textContent!)
     expect(rows()).toHaveLength(4)
-    expect(rows()[0]).toContain('09/10/2026 11:00')
+    expect(rows()[0]).toContain('2026-10-09 11:00')
     expect(getByTestId('journal-agent').textContent).toContain('agent claude for ana@x.com')
     expect(queryByTestId('activity-since-visit')).toBeNull() // first visit: nothing to compare with
 
@@ -67,7 +67,7 @@ describe('CaseTimeline · Activity', () => {
     expect(rows[0].classList).toContain('new')
     expect(rows[1].classList).toContain('new')
     expect(rows[2].classList).not.toContain('new')
-    expect(getByTestId('journal-last-visit').textContent).toContain('09/10/2026 09:30')
+    expect(getByTestId('journal-last-visit').textContent).toContain('2026-10-09 09:30')
 
     await fireEvent.click(since)
     expect(getAllByTestId('journal-event')).toHaveLength(2)

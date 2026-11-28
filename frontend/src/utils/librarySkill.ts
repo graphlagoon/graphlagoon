@@ -137,7 +137,7 @@ it reads.
   \`type\` is a string or a value; \`direction\` is \`out\` (default), \`in\`, or
   \`{col, <value>: in|out}\`.
 - \`when\` (on a node or edge): exactly one of ${a.mapping.when_ops.map((o) => `\`${o}\``).join(', ')}
-  (\`{"eq": ["t.kind", "PIX"]}\`, \`{"in": ["t.kind", ["A", "B"]]}\`,
+  (\`{"eq": ["t.kind", "WIRE"]}\`, \`{"in": ["t.kind", ["A", "B"]]}\`,
   \`{"not_empty": "t.target"}\`).
 - \`joins\`: \`[{left: "a.ID", right: "b.ID", as: "ab"}]\` (left joins between inputs).
 - \`tables\`: \`{name: {value: label}}\` for \`map\`.

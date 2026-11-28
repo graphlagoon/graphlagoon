@@ -6,7 +6,8 @@ Three kinds, each with the schema a person's editor already validates against:
   person and private to them (sharing stays a person's act), or edits one of that
   person's contexts nobody else sees. Code the agent writes into it never runs
   for anyone until a person turns it on: a program table or an open-url action is
-  saved turned off; cluster programs and custom metrics are refused.
+  saved turned off, and a cluster program or custom metric is held
+  (``pending_review``): the app does not run it until a person turns it on.
 - ``case_type`` and ``library_doc``: org-wide, so the agent's version is a draft
   (a library doc of kind ``draft``) that a superuser publishes or discards.
 
@@ -18,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -57,8 +58,8 @@ def describe(kind: str) -> dict:
         "context": (
             "apply_config creates it owned by the person you act for, private to them (a person shares it). "
             "With id, it edits one of their contexts that nobody else sees. A right-click program table or an "
-            "open-url action you write is saved turned off until a person turns it on; cluster_programs and "
-            "metric_definitions are refused: a person writes code that runs in other people's browsers."
+            "open-url action you write is saved turned off, and cluster_programs and metric_definitions are "
+            "held (pending_review), until a person reads them and turns them on: they run in people's browsers."
         ),
         "case_type": (
             "apply_config with the type's slug saves a draft; a superuser publishes it in the admin area "
@@ -112,32 +113,56 @@ def _is_code_action(action: dict) -> bool:
     )
 
 
+def _held_list(entries: Any, stored: Any, id_key: str, hold: dict, is_code=lambda _: True) -> tuple[Any, list]:
+    """``entries`` with each code entry the agent added or changed marked with
+    ``hold``; one left as stored keeps the stored entry (a person's turn-on included)."""
+    if not isinstance(entries, list):
+        return entries, []
+    marks = set(hold)
+    before = {e.get(id_key): e for e in stored or [] if isinstance(e, dict)}
+    out, held = [], []
+    for entry in entries:
+        if not isinstance(entry, dict) or not is_code(entry):
+            out.append(entry)
+            continue
+        old = before.get(entry.get(id_key))
+        same = old is not None and {k: v for k, v in entry.items() if k not in marks} == {
+            k: v for k, v in old.items() if k not in marks}
+        if same:
+            out.append(old)
+        else:
+            out.append({**entry, **hold})
+            held.append(entry.get(id_key))
+    return out, held
+
+
 def hold_code(document: dict, stored: Optional[dict] = None) -> tuple[dict, list[str]]:
-    """``document`` with the agent's code turned off, and what was held. Raises
-    for code that has no off switch (cluster programs, custom metrics)."""
+    """``document`` with the code the agent wrote or changed held until a person
+    turns it on, and a line per held entry: right-click actions are saved
+    ``enabled: false``; cluster programs and custom metrics ``pending_review``
+    (the app never runs them; a person's "Turn on" clears it)."""
     from graphlagoon.config import get_settings
 
     stored = stored or {}
-    for key, label in (("cluster_programs", "cluster programs"), ("metric_definitions", "custom metrics")):
-        if key in document and document[key] and document[key] != stored.get(key):
-            raise AuthoringError(
-                "CODE_NEEDS_A_PERSON",
-                f"{key}: {label} are JavaScript that runs in other people's browsers; a person writes them "
-                "(leave the key out, and say in the description what the program should do)",
-            )
-    actions_in = document.get("context_menu_actions")
-    # null leaves the actions as they are on an update; a wrong shape is the schema's to refuse.
-    if not get_settings().agent_code_needs_review or not isinstance(actions_in, list):
+    if not get_settings().agent_code_needs_review:
         return document, []
-    before = {a.get("id"): a for a in stored.get("context_menu_actions") or [] if isinstance(a, dict)}
-    held, actions = [], []
-    for action in actions_in:
-        if isinstance(action, dict) and _is_code_action(action) and action != before.get(action.get("id")):
-            action = {**action, "enabled": False}
-            held.append(f"context_menu_actions[{action.get('id')}] ({action.get('kind')}): saved turned off; "
-                        "a person turns it on in the context's Actions")
-        actions.append(action)
-    return {**document, "context_menu_actions": actions}, held
+    out, notes = dict(document), []
+    if "context_menu_actions" in document:
+        out["context_menu_actions"], ids = _held_list(
+            document["context_menu_actions"], stored.get("context_menu_actions"), "id", {"enabled": False}, _is_code_action)
+        notes += [f"context_menu_actions[{i}]: saved turned off; a person turns it on in the context's Actions" for i in ids]
+    if "cluster_programs" in document:
+        out["cluster_programs"], ids = _held_list(
+            document["cluster_programs"], stored.get("cluster_programs"), "program_id", {"pending_review": True})
+        notes += [f"cluster_programs[{i}]: held; a person reads it and turns it on in the cluster program library" for i in ids]
+    if "metric_definitions" in document:
+        out["metric_definitions"], ids = _held_list(
+            document["metric_definitions"], stored.get("metric_definitions"), "id", {"pending_review": True, "auto_run": False})
+        notes += [f"metric_definitions[{i}]: held, never auto-run; a person reads it and turns it on in Metrics" for i in ids]
+    for key in ("context_menu_actions", "cluster_programs", "metric_definitions"):
+        if key in out and out[key] is None:
+            del out[key]  # null leaves them as they are on an update
+    return out, notes
 
 
 # -- contexts ---------------------------------------------------------------------------------

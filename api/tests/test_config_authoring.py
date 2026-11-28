@@ -140,9 +140,25 @@ async def test_an_author_agent_creates_a_private_context_with_its_code_held(env)
             assert enabled == {"crm": False, "deg": False, "same": True}
             assert len(out["held_for_review"]) == 2 and out["url"] == f"/graph/{ctx['id']}"
 
-            _, refused = await _call(client, "apply_config", kind="context", document={
-                **CONTEXT, "title": "With a program", "cluster_programs": [{"program_id": "p", "code": "return []"}]})
-            assert "CODE_NEEDS_A_PERSON" in refused
+            metric = {"id": "m1", "name": "Partners", "target": "node", "value_type": "number",
+                      "code": "return 1", "auto_run": True}
+            coded, text = await _call(client, "apply_config", kind="context", document={
+                **CONTEXT, "title": "With a program", "context_menu_actions": [],
+                "cluster_programs": [{"program_id": "p", "program_name": "Hubs", "code": "return []"}],
+                "metric_definitions": [metric]})
+            assert coded, text
+            held = coded["context"]
+            assert held["cluster_programs"][0]["pending_review"] is True
+            assert held["metric_definitions"][0]["pending_review"] is True and held["metric_definitions"][0]["auto_run"] is False
+            assert len(coded["held_for_review"]) == 2
+            # A person turns the program on; the agent saving it back unchanged keeps it on.
+            on = [{k: v for k, v in held["cluster_programs"][0].items() if k != "pending_review"}]
+            await rest.put(f"/api/graph-contexts/{held['id']}", json={"cluster_programs": on})
+            kept, _ = await _call(client, "apply_config", kind="context", target=held["id"], document={"cluster_programs": on})
+            assert "pending_review" not in kept["context"]["cluster_programs"][0] and kept["held_for_review"] == []
+            changed = [{**on[0], "code": "return [{cluster_id: 'x'}]"}]
+            again, _ = await _call(client, "apply_config", kind="context", target=held["id"], document={"cluster_programs": changed})
+            assert again["context"]["cluster_programs"][0]["pending_review"] is True
 
             edit, text = await _call(client, "apply_config", kind="context", target=ctx["id"],
                                      document={"description": "Card-not-present merchants only."})

@@ -1,7 +1,9 @@
 /**
  * Formatting for the case screens (05 §3 "Readability"): dates as
- * `dd/mm/yyyy HH:mm`, money as `$1,234.56`, relative times as "2 h ago".
- * Hand-rolled so the output does not depend on the browser's ICU data.
+ * `yyyy-mm-dd HH:mm` — the one order no country reads differently, and the one
+ * logs and exports use — and relative times as "2 h ago". Hand-rolled so the
+ * output does not depend on the browser's ICU data. Amounts go through
+ * `edgeSemantics.formatAmount`, with the context's currency when it has one.
  */
 
 type DateInput = string | number | Date | null | undefined;
@@ -14,23 +16,12 @@ function toDate(value: DateInput): Date | null {
 
 const two = (n: number) => String(n).padStart(2, '0');
 
-/** `dd/mm/yyyy HH:mm` (local time); `{ time: false }` gives `dd/mm/yyyy`. Empty for a missing or invalid date. */
+/** `yyyy-mm-dd HH:mm` (local time); `{ time: false }` gives `yyyy-mm-dd`. Empty for a missing or invalid date. */
 export function formatDate(value: DateInput, options: { time?: boolean } = {}): string {
   const d = toDate(value);
   if (!d) return '';
-  const day = `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
+  const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
   return options.time === false ? day : `${day} ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
-
-/** `$1,234.56`; negative amounts as `-$1.00`. Empty for a non-number. */
-export function formatMoney(value: number | string | null | undefined, options: { decimals?: number } = {}): string {
-  const n = typeof value === 'string' ? Number(value) : value;
-  if (n === null || n === undefined || !Number.isFinite(n)) return '';
-  const decimals = options.decimals ?? 2;
-  const fixed = Math.abs(n).toFixed(decimals);
-  const [int, frac] = fixed.split('.');
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${n < 0 ? '-' : ''}$${grouped}${frac ? `.${frac}` : ''}`;
 }
 
 /** "just now", "5 min ago", "2 h ago", "3 d ago"; beyond 30 days the absolute date. Empty for a missing date. */

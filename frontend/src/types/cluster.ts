@@ -168,6 +168,9 @@ export interface ClusterProgram {
   /** Show this program as a node right-click menu item (runs as community algorithm) */
   show_in_context_menu?: boolean;
 
+  /** Written or changed by an AI agent: never runs until a person reads it and turns it on. */
+  pending_review?: boolean;
+
   /** Run only once the context's automatic enrichment has finished without a failure */
   wait_for_enrichment?: boolean;
 

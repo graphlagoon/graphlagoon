@@ -161,6 +161,8 @@ def case_defaults(case_type: dict) -> dict:
     settings: dict[str, Any] = {"vocabularies": dict(case_type["vocabularies"])}
     if case_type.get("agent_suggest_kinds") is not None:
         settings["agent_suggest_kinds"] = list(case_type["agent_suggest_kinds"])
+    if case_type.get("identity_keys"):
+        settings["identity_keys"] = [dict(k) for k in case_type["identity_keys"]]
     sla = {k: v for k, v in (case_type.get("sla_hours") or {}).items() if v}
     return {"settings": settings, "sla_hours": sla or None}
 
