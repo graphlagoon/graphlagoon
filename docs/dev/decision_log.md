@@ -14675,3 +14675,21 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 **Not done here:** merging overlapping tools (`list_events`, `lookup_enrichment`, the `add_item` presets). `tools/list` is now ~72 KB (was 64 KB before the annotations and this phase): the next step measures a slimmer list against the trial jobs before cutting.
 **Tests:** `test_mcp_server::test_an_agent_is_told_who_it_is_what_it_built_and_what_it_got_wrong`; backend suite green but for the known alembic and gsql2rsql cases.
 **Public docs:** `agents-mcp.md` (whoami, "Results sized for an agent"), `agents-mcp-tools.md` and `openapi.json` regenerated. **Admin-area impact:** No admin-area impact (one read route under `/api/org`, GET).
+
+## [2026-11-28 17:10] - Agentic-first plan, phase 2: the case type says where the data is, which analyses fit, and when a field is needed
+
+**Problem (blind trials):** an agent given a chargeback could not tell which of 66 contexts held card data; an agent opening a credit review was refused for a field the request did not carry (`FIELD_REQUIRED`) and was left with a finished graph and no case; "Follow the money" and its two right-click entries show on every case, including an incident over access logs.
+**Changes:**
+1. **`contexts` on a case type**: `[{id: <graph context>, note}]` (at most 20). `get_case_type` and `get_case` return it; the editor has a "+ data" row with a picker of the contexts the admin reads.
+2. **A required field is needed to decide, not to open.** `CaseTypeField.required_at`: `"decision"` (default) or `"open"`. `clean_fields` refuses only a missing open-time field; single-case responses carry `missing_fields` (`serialize_one`); `record_decision` and a `decision_proposal` answer `FIELD_REQUIRED` naming the fields until they are filled. The new-case form blocks only on open-time fields and says "needed to decide" on the others; the case header shows a missing one as a dashed chip.
+3. **`analysis_defaults.trace.enabled`**: `null` (default) offers Follow the money when the case graph has edges with an amount and a time; `true` always; `false` never. The button and the context-menu entries follow `store.offersTrace`.
+4. **Field type `datetime`** (ISO 8601 in, normalised out; `datetime-local` input; shown in the reader's locale).
+**Decisions:**
+- **The default flips for existing types**: a `required` field no longer stops a case from opening. Chosen over a new flag defaulting to the old behaviour because the old behaviour is the wrong default for cases that start from alerts (TheHive asks for mandatory fields at closing; OpenCTI asks at creation, where a connector has the data). A type that needs the old rule sets `required_at: "open"`. Removing a required field's value is now allowed (it becomes missing again).
+- **`missing_fields` only on single-case responses**: the queue would need the type per row.
+- **No existence check on `contexts` ids**: a context can be deleted or unreadable to a given person; the agent finds out from `describe_context`.
+- **Not `count` / `duration` field types**: `number` covers both; no trial needed them.
+- **Editor writes only the exceptions** (`required_at: "open"`, `enabled` when chosen), so specs saved before keep their shape.
+**Not done (moved with the identity work):** identity keys and normalizers per case type (hosts, users, terminals).
+**Tests:** pytest `test_case_types` (opens without the field, decision and proposal refused then accepted, open-time field, contexts, trace switch, datetime); vitest `CaseTypeEditor`, `CaseHeader` (missing chip, `offersTrace`), `InvestigationsView`, `caseFields`. Backend suite and the 160 touched frontend test files green; `vue-tsc` clean.
+**Public docs:** `investigations.md` (required to decide, when Follow the money shows, case type Data and field types), `agents-mcp.md`; `agents-mcp-tools.md`, `openapi.json` regenerated. Screenshots of the case type editor and the case header were **not** regenerated (Playwright does not fit beside the dev stack on this machine). **Admin-area impact:** No admin-area impact (fields of an existing JSON document; no table, route or setting).

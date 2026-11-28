@@ -130,7 +130,22 @@ def test_a_case_copies_its_type_and_keeps_its_fields_valid(client):
     _put(client)
     assert client.post("/api/investigations", json={"title": "x", "case_type": "nope"}, headers=h(USER)).json()[
         "detail"]["error"]["code"] == "UNKNOWN_CASE_TYPE"
-    missing = client.post("/api/investigations", json={"title": "x", "case_type": "merchant_review"}, headers=h(USER))
+    # A required field is needed to decide, not to open: an alert arrives before all of it is known.
+    early = client.post("/api/investigations", json={"title": "x", "case_type": "merchant_review"}, headers=h(USER))
+    assert early.status_code == 201 and early.json()["missing_fields"] == [{"id": "merchant_id", "label": "Merchant"}]
+    early_url = f"/api/investigations/{early.json()['id']}"
+    decision = {"outcome": "block_terminal", "rationale": "Chargebacks above the limit"}
+    refused = client.post(f"{early_url}/decisions", json=decision, headers=h(USER))
+    assert refused.status_code == 422 and refused.json()["detail"]["error"]["code"] == "FIELD_REQUIRED"
+    assert "Merchant" in refused.json()["detail"]["error"]["message"]
+    proposal = {"kind": "decision_proposal", "value": {**decision}}
+    assert client.post(f"{early_url}/annotations", json=proposal, headers=h(USER)).json()["detail"]["error"]["code"] == "FIELD_REQUIRED"
+    filled = client.patch(early_url, json={"fields": {"merchant_id": "M-1"}}, headers=h(USER)).json()
+    assert filled["missing_fields"] == [] and client.post(f"{early_url}/decisions", json=decision, headers=h(USER)).status_code == 200
+    # A type may still ask for a field at opening.
+    at_open = {**MERCHANT, "fields": [{**MERCHANT["fields"][0], "required_at": "open"}, *MERCHANT["fields"][1:]]}
+    assert _put(client, "at_open", at_open).status_code == 200
+    missing = client.post("/api/investigations", json={"title": "x", "case_type": "at_open"}, headers=h(USER))
     assert missing.status_code == 422 and missing.json()["detail"]["error"]["code"] == "FIELD_REQUIRED"
     for fields, code in (({"merchant_id": "M", "mcc": "0000"}, "INVALID_FIELD"), ({"merchant_id": "M", "nope": 1}, "UNKNOWN_FIELD"),
                          ({"merchant_id": "M", "amount_at_risk": "lots"}, "INVALID_FIELD"), ({"merchant_id": "M", "opened_on": "May"}, "INVALID_FIELD")):
@@ -141,10 +156,12 @@ def test_a_case_copies_its_type_and_keeps_its_fields_valid(client):
     assert inv["settings"]["vocabularies"]["roles"] == ["suspect merchant", "front partner"]
     assert inv["settings"]["agent_suggest_kinds"] == ["role", "tag"] and inv["sla_hours"] == {"open": 24, "analysis": 120}
     url = f"/api/investigations/{inv['id']}"
-    # Fields merge; a null removes one; a required one cannot go.
+    # Fields merge; a null removes one; removing a required one makes it missing again.
     r = client.patch(url, json={"fields": {"mcc": "5999", "amount_at_risk": None}}, headers=h(USER))
     assert r.json()["fields"] == {"merchant_id": "M-9", "mcc": "5999", "opened_on": "2026-10-01"}
-    assert client.patch(url, json={"fields": {"merchant_id": None}}, headers=h(USER)).status_code == 422
+    emptied = client.patch(url, json={"fields": {"merchant_id": None}}, headers=h(USER)).json()
+    assert emptied["missing_fields"] == [{"id": "merchant_id", "label": "Merchant"}]
+    client.patch(url, json={"fields": {"merchant_id": "M-9"}}, headers=h(USER))
     # Moving to another type re-seeds the defaults and keeps only its fields.
     moved = client.patch(url, json={"case_type": "general"}, headers=h(USER)).json()
     assert moved["case_type"] == "general" and moved["fields"] == {} and moved["sla_hours"] is None
@@ -237,3 +254,26 @@ def test_roles_multi_keeps_several_roles_per_entity(client):
             assert r.status_code == 201, r.text
         roles = client.get(f"{url}?kind=role&status=confirmed", headers=h(USER)).json()
         assert sorted(a["value"]["role"] for a in roles) == expected
+
+
+def test_a_type_says_where_its_data_lives_which_analyses_it_offers_and_takes_a_datetime(client):
+    """03-plano phase 2: a chargeback agent could not tell which of 66 contexts
+    held card data; follow the money showed on a log; an incident has a time, not a day."""
+    from uuid import uuid4
+
+    context_id = str(uuid4())
+    spec = {
+        "label": "Security incident",
+        "fields": [{"id": "detected_at", "label": "Detected at", "type": "datetime"}],
+        "contexts": [{"id": context_id, "note": "Access logs, one edge per event"}],
+        "analysis_defaults": {"trace": {"enabled": False}},
+    }
+    assert _put(client, "incident", spec).status_code == 200
+    got = client.get("/api/org/case-types/incident", headers=h(USER)).json()
+    assert got["contexts"] == [{"id": context_id, "note": "Access logs, one edge per event"}]
+    assert got["analysis_defaults"]["trace"]["enabled"] is False and got["fields"][0]["required_at"] == "decision"
+    inv = _case(client, case_type="incident", fields={"detected_at": "2026-11-25T02:11:00Z"})
+    assert inv["fields"] == {"detected_at": "2026-11-25T02:11:00+00:00"}
+    bad = client.post("/api/investigations", json={"title": "x", "case_type": "incident", "fields": {"detected_at": "tonight"}}, headers=h(USER))
+    assert bad.json()["detail"]["error"]["code"] == "INVALID_FIELD"
+    assert _put(client, "bad", {**spec, "contexts": [{"id": "not-a-uuid"}]}).status_code == 422

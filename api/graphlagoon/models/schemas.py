@@ -2283,9 +2283,13 @@ class CaseTypeField(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=_ID)
     label: str = Field(min_length=1, max_length=120)
-    type: Literal["text", "number", "money", "date", "enum"] = "text"
+    type: Literal["text", "number", "money", "date", "datetime", "enum"] = "text"
     options: list[str] = Field(default_factory=list, max_length=100)
     required: bool = False
+    # When a required field is asked for: a case opens from an alert before all
+    # of it is known, so the default is "decision" (no decision or proposal
+    # without it); "open" refuses to create the case without it.
+    required_at: Literal["open", "decision"] = "decision"
     in_queue: bool = False
 
     @model_validator(mode="after")
@@ -2328,11 +2332,22 @@ class CaseTypeTraceDefaults(BaseModel):
     min_amount: Optional[float] = Field(default=None, ge=0)
     allocation: Optional[Literal["fifo", "lifo", "proportional", "libr", "total"]] = None
     stop_types: Optional[list[str]] = Field(default=None, max_length=50)
+    # Whether cases of this type offer the analysis: None shows it when the
+    # case graph has edges with an amount (a log or an org chart has none).
+    enabled: Optional[bool] = None
 
 
 class CaseTypeAnalysisDefaults(BaseModel):
     model_config = ConfigDict(extra="forbid")
     trace: CaseTypeTraceDefaults = Field(default_factory=CaseTypeTraceDefaults)
+
+
+class CaseTypeContext(BaseModel):
+    """Where the data of this kind of case lives: a graph context and why."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    note: Optional[str] = Field(default=None, max_length=300)
 
 
 class CaseTypeSpec(BaseModel):
@@ -2359,6 +2374,8 @@ class CaseTypeSpec(BaseModel):
     starter_queries: list[CaseTypeStarterQuery] = Field(default_factory=list, max_length=20)
     # Slugs of org library docs of kind "template" the case offers first.
     report_templates: list[str] = Field(default_factory=list, max_length=20)
+    # The graph contexts an analyst or an agent starts from on a case of this type.
+    contexts: list[CaseTypeContext] = Field(default_factory=list, max_length=20)
     analysis_defaults: CaseTypeAnalysisDefaults = Field(default_factory=CaseTypeAnalysisDefaults)
 
     @model_validator(mode="after")
@@ -2510,6 +2527,8 @@ class InvestigationResponse(BaseModel):
     shared_with: list[InvestigationShareOut] = Field(default_factory=list)
     has_write_access: bool = False
     can_manage: bool = False
+    # Required fields of the type not filled yet ([{id, label}]): no decision without them.
+    missing_fields: list[dict[str, str]] = Field(default_factory=list)
     # Only on the list (the queue); None on single-case responses.
     item_count: Optional[int] = None
     suggested_count: Optional[int] = None

@@ -175,6 +175,11 @@ def _field_value(field: dict, value: Any) -> Any:
             return date.fromisoformat(str(value)[:10]).isoformat()
         except ValueError:
             raise _error(422, "INVALID_FIELD", f"'{fid}' is a date (YYYY-MM-DD)") from None
+    if kind == "datetime":
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00")).isoformat()
+        except ValueError:
+            raise _error(422, "INVALID_FIELD", f"'{fid}' is a date and time (ISO 8601, e.g. 2026-11-25T02:11:00Z)") from None
     if kind == "enum":
         if str(value) not in field["options"]:
             raise _error(422, "INVALID_FIELD", f"'{fid}' is one of {', '.join(field['options'])}")
@@ -184,7 +189,9 @@ def _field_value(field: dict, value: Any) -> Any:
 
 def clean_fields(case_type: dict, values: dict, current: Optional[dict] = None) -> dict:
     """``current`` merged with ``values`` (a null removes a field), checked
-    against the type: unknown ids, wrong types and missing required fields are 422."""
+    against the type: unknown ids, wrong types and a missing field the type
+    requires to open the case are 422. A field required to decide may be missing
+    (``missing_fields``): a case opens from an alert before all of it is known."""
     defs = {f["id"]: f for f in case_type["fields"]}
     out = {k: v for k, v in (current or {}).items() if k in defs}
     for key, value in (values or {}).items():
@@ -194,7 +201,26 @@ def clean_fields(case_type: dict, values: dict, current: Optional[dict] = None) 
             out.pop(key, None)
         else:
             out[key] = _field_value(defs[key], value)
-    missing = [f["label"] for f in case_type["fields"] if f["required"] and f["id"] not in out]
+    missing = [f["label"] for f in missing_fields(case_type, out, at="open")]
     if missing:
-        raise _error(422, "FIELD_REQUIRED", f"The {case_type['label']} type needs: {', '.join(missing)}")
+        raise _error(422, "FIELD_REQUIRED", f"The {case_type['label']} type needs to open a case: {', '.join(missing)}")
     return out
+
+
+def missing_fields(case_type: dict, values: Optional[dict], at: Optional[str] = None) -> list[dict]:
+    """Required fields with no value, as [{id, label}]; ``at`` keeps only those
+    required at that moment ("open" | "decision")."""
+    return [
+        {"id": f["id"], "label": f["label"]}
+        for f in case_type["fields"]
+        if f["required"] and f["id"] not in (values or {}) and (at is None or f.get("required_at", "decision") == at)
+    ]
+
+
+def require_fields_to_decide(case_type: dict, values: Optional[dict]) -> None:
+    missing = [f["label"] for f in missing_fields(case_type, values)]
+    if missing:
+        raise _error(
+            422, "FIELD_REQUIRED",
+            f"Fill in before a decision: {', '.join(missing)} (update_case fields, or the case's fields in the app)",
+        )

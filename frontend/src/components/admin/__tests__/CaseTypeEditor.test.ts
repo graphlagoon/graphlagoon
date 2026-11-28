@@ -137,4 +137,31 @@ describe('CaseTypeEditor (06 §1)', () => {
     expect(spec.starter_queries[0].parameters).toEqual([{ id: 'm', label: 'Merchant' }])
     expect(spec.analysis_defaults.trace).toEqual({ max_hops: 4, allocation: 'proportional', stop_types: ['Exchange'], max_dwell_hours: null, min_amount: null })
   })
+
+  it('says where the data lives, when a field is required and whether money is followed', async () => {
+    const existing = {
+      slug: 'incident', label: 'Security incident', builtin: false,
+      vocabularies: { roles: [], tags: [], link_attributes: [] }, roles_multi: false,
+      outcomes: [], actions: [], stages: [], sla_hours: {}, starter_queries: [], report_templates: [],
+      fields: [{ id: 'severity', label: 'Severity', type: 'text', options: [], required: true, required_at: 'open', in_queue: false }],
+      contexts: [{ id: 'c-1', note: 'Access logs' }],
+      analysis_defaults: { trace: { enabled: false } },
+    } as unknown as CaseType
+    const { getByTestId, emitted } = render(CaseTypeEditor, {
+      props: { caseType: existing, library: LIBRARY, contexts: [{ id: 'c-1', title: 'Logs' }, { id: 'c-2', title: 'Tickets' }] },
+    })
+    // what was saved shows, and survives a save untouched
+    expect((getByTestId('ct-field-required-at-0') as HTMLSelectElement).value).toBe('open')
+    expect((getByTestId('ct-trace-enabled') as HTMLSelectElement).value).toBe('off')
+    await fireEvent.click(getByTestId('ct-add-context'))
+    const row = getByTestId('ct-context-1')
+    await fireEvent.update(row.querySelector('select')!, 'c-2')
+    await fireEvent.update(row.querySelectorAll('input')[0], 'Help desk tickets')
+    await fireEvent.update(getByTestId('ct-field-required-at-0'), 'decision')
+    await fireEvent.click(getByTestId('ct-save'))
+    const [, spec] = emitted('save')![0] as [string, any]
+    expect(spec.contexts).toEqual([{ id: 'c-1', note: 'Access logs' }, { id: 'c-2', note: 'Help desk tickets' }])
+    expect(spec.fields[0]).toEqual({ id: 'severity', label: 'Severity', type: 'text', options: [], required: true, in_queue: false })
+    expect(spec.analysis_defaults.trace.enabled).toBe(false)
+  })
 })

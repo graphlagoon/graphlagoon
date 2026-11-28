@@ -246,6 +246,12 @@ def serialize(inv: Any, user_email: str) -> dict:
     }
 
 
+async def serialize_one(inv: Any, user_email: str) -> dict:
+    """``serialize`` plus the type's required fields still empty (the queue's rows skip it)."""
+    kind = await case_types.get_case_type(inv.case_type)
+    return {**serialize(inv, user_email), "missing_fields": case_types.missing_fields(kind, inv.fields) if kind else []}
+
+
 # ---------------------------------------------------------------------------
 # Storage helpers shared by the case services (DB or memory)
 # ---------------------------------------------------------------------------
@@ -793,7 +799,7 @@ async def create_investigation(user_email: str, data: dict) -> tuple[dict, bool]
         if data.get("external_ref"):
             existing = await _by_external_ref(session, user_email, data["external_ref"])
             if existing is not None:
-                return serialize(existing, user_email), False
+                return await serialize_one(existing, user_email), False
         if session is None:
             inv = get_memory_store().create_investigation(owner_email=user_email, **data)
         else:
@@ -830,7 +836,7 @@ async def _starter_queries(investigation_id: UUID, user_email: str, kind: dict) 
 
 async def get_investigation(investigation_id: UUID, user_email: str) -> dict:
     async with _session() as session:
-        return serialize(await load_case(session, investigation_id, user_email), user_email)
+        return await serialize_one(await load_case(session, investigation_id, user_email), user_email)
 
 
 # What an agent's PATCH never changes (05 §6, 06 §1): who works the case, its
@@ -901,7 +907,7 @@ async def update_investigation(investigation_id: UUID, user_email: str, changes:
         if session is not None:
             await session.commit()
             await _refresh(session, inv)
-        return serialize(inv, user_email)
+        return await serialize_one(inv, user_email)
 
 
 async def _apply_case_type(inv: Any, changes: dict) -> None:
@@ -929,7 +935,7 @@ async def reopen_investigation(investigation_id: UUID, user_email: str) -> dict:
             {"decision_id": closing.get("id"), "hash": closing.get("hash"), "to": "analysis"},
         )
         await _save_case(session, inv, status="analysis")
-        return serialize(inv, user_email)
+        return await serialize_one(inv, user_email)
 
 
 async def delete_investigation(investigation_id: UUID, user_email: str, reason: Optional[str] = None) -> dict:
@@ -1106,6 +1112,7 @@ async def record_decision(investigation_id: UUID, user_email: str, data: dict) -
         inv = await load_case(session, investigation_id, user_email, "write")
         ensure_not_closed(inv)
         kind = await case_types.require_case_type(inv.case_type)
+        case_types.require_fields_to_decide(kind, inv.fields)
         outcome, label, closes, review = _outcome(kind, data)
         if any(d.get("review") == "pending" for d in inv.decisions or []):
             raise InvestigationError(409, "REVIEW_PENDING", "A decision waits for its review; approve or reject it first")
@@ -1153,7 +1160,7 @@ async def record_decision(investigation_id: UUID, user_email: str, data: dict) -
             status = "closed"
             await append_event(session, investigation_id, user_email, "case.closed", {"decision_id": decision_id})
         await _save_case(session, inv, decisions=[*(inv.decisions or []), entry], status=status)
-        return serialize(inv, user_email)
+        return await serialize_one(inv, user_email)
 
 
 async def _proposal(session, investigation_id: UUID, proposal_id: Any) -> Optional[Any]:
@@ -1198,7 +1205,7 @@ async def review_decision(
             status = "closed"
             await append_event(session, investigation_id, user_email, "case.closed", {"decision_id": decision_id})
         await _save_case(session, inv, decisions=decisions, status=status)
-        return serialize(inv, user_email)
+        return await serialize_one(inv, user_email)
 
 
 async def _decision_tasks(session, inv: Any, kind: dict, decision_id: str, tasks: list[dict],

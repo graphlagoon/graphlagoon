@@ -126,8 +126,10 @@ ${currentSection}
   **task** of the case, due \`due_hours\` after the decision.
 - \`stages\`: free labels for where a case stands (no rules attached).
 - \`fields\`: structured data of the case: \`type\` is one of text, number, money,
-  date, enum (enum needs \`options\`); \`required\` is asked when the case is
-  opened; \`in_queue\` makes it a column, a filter and a sort key of the queue.
+  date, datetime, enum (enum needs \`options\`); a \`required\` field is needed
+  to decide: the case opens without it and no decision is recorded until it is
+  filled (\`required_at: "open"\` only for a field nothing can start without);
+  \`in_queue\` makes it a column, a filter and a sort key of the queue.
 - \`sla_hours\`: hours of the \`open\` phase and then of \`analysis\`, counted from
   the alert (else the occurrence, else the creation). Under 20% left = urgent.
 - \`retention_years\`: how long a closed case cannot be deleted (else the org
@@ -146,7 +148,10 @@ ${currentSection}
   optional \`default\`, \`required\`, \`type\` input | select with \`options\`).
 - \`analysis_defaults.trace\`: what "follow the money" starts with (\`max_hops\`,
   \`max_dwell_hours\` with 0 = no limit, \`min_amount\`, \`allocation\`,
-  \`stop_types\`).
+  \`stop_types\`); \`enabled\`: \`false\` for cases with no money to follow
+  (logs, org charts), \`null\` to offer it when the graph has amounts).
+- \`contexts\`: where this kind of case finds its data: \`id\` of a graph context
+  and a \`note\` on what it holds. Leave it empty unless I give you the ids.
 
 What a new case **copies** from its type: vocabularies, agent_suggest_kinds,
 sla_hours and starter_queries (the case may change them later). What it

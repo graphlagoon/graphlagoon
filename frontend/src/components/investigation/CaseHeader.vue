@@ -26,7 +26,7 @@ import {
   deadlineText,
 } from '@/utils/investigationStatus';
 import { formatDate } from '@/utils/format';
-import { fieldInput as fieldValue, fieldText } from '@/utils/caseFields';
+import { fieldInput as fieldValue, fieldInputType, fieldText } from '@/utils/caseFields';
 import type { CaseTypeField, InvestigationStatus, UpdateInvestigationRequest } from '@/types/investigation';
 import ShareDialog from '@/components/investigation/ShareDialog.vue';
 import { api } from '@/services/api';
@@ -179,6 +179,8 @@ async function onType(event: Event) {
 
 // The case type's fields (06 §1), edited in place.
 const typeFields = computed<CaseTypeField[]>(() => store.caseType?.fields ?? []);
+/** Required fields still empty: the server refuses a decision until they are filled. */
+const missingFields = computed(() => new Set((inv.value.missing_fields ?? []).map((m) => m.id)));
 const editingField = ref<string | null>(null);
 const fieldDraft = ref('');
 
@@ -422,7 +424,7 @@ onBeforeUnmount(() => {
           <input
             v-else
             v-model="fieldDraft"
-            :type="f.type === 'date' ? 'date' : f.type === 'text' ? 'text' : 'number'"
+            :type="fieldInputType(f)"
             step="any"
             class="form-control meta-input"
             :data-testid="`case-field-input-${f.id}`"
@@ -431,8 +433,16 @@ onBeforeUnmount(() => {
             @blur="commitField(f)"
           />
         </template>
-        <button v-else class="chip" :disabled="!canEdit" :data-testid="`case-field-value-${f.id}`" @click="editField(f)">
-          {{ fieldText(f, inv.fields?.[f.id]) }}
+        <button
+          v-else
+          class="chip"
+          :class="{ needed: missingFields.has(f.id) }"
+          :disabled="!canEdit"
+          :title="missingFields.has(f.id) ? 'Needed before a decision' : undefined"
+          :data-testid="`case-field-value-${f.id}`"
+          @click="editField(f)"
+        >
+          {{ missingFields.has(f.id) ? 'needed to decide' : fieldText(f, inv.fields?.[f.id]) }}
         </button>
       </span>
       <span class="field">
@@ -711,6 +721,11 @@ h1.editable:hover {
   font-size: 12px;
   color: var(--text-color);
   cursor: pointer;
+}
+
+.chip.needed {
+  border-style: dashed;
+  color: var(--warning-color, #b45309);
 }
 
 .chip.plain {

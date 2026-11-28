@@ -9134,6 +9134,34 @@
         "type": "object",
         "title": "CaseTypeAnalysisDefaults"
       },
+      "CaseTypeContext": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "CaseTypeContext",
+        "description": "Where the data of this kind of case lives: a graph context and why."
+      },
       "CaseTypeField": {
         "properties": {
           "id": {
@@ -9154,6 +9182,7 @@
               "number",
               "money",
               "date",
+              "datetime",
               "enum"
             ],
             "title": "Type",
@@ -9171,6 +9200,15 @@
             "type": "boolean",
             "title": "Required",
             "default": false
+          },
+          "required_at": {
+            "type": "string",
+            "enum": [
+              "open",
+              "decision"
+            ],
+            "title": "Required At",
+            "default": "decision"
           },
           "in_queue": {
             "type": "boolean",
@@ -9361,6 +9399,14 @@
             "type": "array",
             "maxItems": 20,
             "title": "Report Templates"
+          },
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/CaseTypeContext"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Contexts"
           },
           "analysis_defaults": {
             "$ref": "#/components/schemas/CaseTypeAnalysisDefaults"
@@ -9559,6 +9605,14 @@
             "maxItems": 20,
             "title": "Report Templates"
           },
+          "contexts": {
+            "items": {
+              "$ref": "#/components/schemas/CaseTypeContext"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Contexts"
+          },
           "analysis_defaults": {
             "$ref": "#/components/schemas/CaseTypeAnalysisDefaults"
           }
@@ -9694,6 +9748,17 @@
               }
             ],
             "title": "Stop Types"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
           }
         },
         "additionalProperties": false,
@@ -13947,6 +14012,16 @@
             "type": "boolean",
             "title": "Can Manage",
             "default": false
+          },
+          "missing_fields": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Missing Fields"
           },
           "item_count": {
             "anyOf": [

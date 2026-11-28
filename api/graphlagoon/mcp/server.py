@@ -569,7 +569,10 @@ def build_server():
                           external_ref: Optional[str] = None, alert_at: Optional[str] = None,
                           occurred_at: Optional[str] = None, tags: Optional[list[str]] = None) -> dict:
         """Open a new case owned by the person you act for. ``case_type`` is a
-        slug from get_case_type (its required fields go in ``fields``);
+        slug from get_case_type; give the ``fields`` you know. A required field
+        you do not have yet does not stop the case from opening unless the type
+        asks for it at opening (``required_at`` "open"): ``missing_fields`` lists
+        what a decision will need, never invent a value.
         ``external_ref`` is the alert or ticket id: the same one again returns
         the case already opened for it (``created`` false), so a retry is safe."""
         from graphlagoon.models.schemas import InvestigationCreate
@@ -588,7 +591,10 @@ def build_server():
     @tool("get_case")
     async def get_case(ctx: Context, investigation_id: UUID) -> dict:
         """Case summary: status and stage, its case type (label, outcomes,
-        actions, fields, stages, notice, playbook), its fields, tags, settings
+        actions, fields, stages, notice, playbook, and ``contexts``: where the
+        data for this kind of case lives, ids for describe_context), its fields
+        and ``missing_fields`` (required ones still empty: no decision or
+        proposal without them), tags, settings
         (vocabularies), agent_suggest_kinds (the kinds of your writes that
         arrive as suggestions here: item kinds such as note, document, table
         and annotation kinds such as role, tag), deadline, the decisions so far
@@ -605,7 +611,7 @@ def build_server():
             {
                 **{k: v for k, v in case.items() if k != "can_manage"},
                 "case_type": {k: kind.get(k) for k in ("slug", "label", "description", "outcomes", "actions",
-                                                       "fields", "stages", "notice", "playbook")},
+                                                       "fields", "stages", "notice", "playbook", "contexts")},
                 "roles": {a["targets"][0]: a["value"]["role"] for a in annotations if a["kind"] == "role" and a["status"] == "confirmed"},
                 # What of this agent's writes waits for a person here (the default when the case sets none).
                 "agent_suggest_kinds": list((case.get("settings") or {}).get("agent_suggest_kinds") or service.DEFAULT_SUGGEST_KINDS),
@@ -904,8 +910,10 @@ def build_server():
         ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type",
         "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges":
         [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}.
-        ``props`` is {property: "t.col" | {"col", "convert" | "normalize"}}: a
-        column reaches the graph only when a node or an edge lists it. For
+        ``props`` is {property: "t.col" | {"col": "t.col", "convert":
+        "cents" | "decimal_comma" | "trim" | "upper" | "digits"}}: a column
+        reaches the graph only when a node or an edge lists it, always as
+        alias.COLUMN; a number or a date needs no convert. For
         rows that are events or transactions, list the time and the measure in
         the edge ``props`` and name them in the spec: "edge_semantics":
         {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then
@@ -1668,7 +1676,8 @@ def build_server():
         {"title": …, "assignee_kind": "agent", "agent_name": …}]; ``evidence``:
         [{"item_id", "version"}] of pinned versions (pin_evidence first). The
         rationale cites the evidence (E1, E2…). The person sees the decision
-        panel filled in and records it, edits it or rejects it."""
+        panel filled in and records it, edits it or rejects it. Refused with
+        FIELD_REQUIRED while the case has ``missing_fields``."""
         user = _agent(ctx)
         ids = _resolve_targets(await _graph(investigation_id, user), list(targets)) if targets else []
         value = {"rationale": rationale, "outcome": outcome, "outcome_label": outcome_label, "closes_case": closes_case,
@@ -2142,8 +2151,11 @@ def build_server():
         """The org's case types (slug, label, description) when ``slug`` is
         omitted; one type in full otherwise: vocabularies (roles, tags,
         link_attributes), outcomes and actions of its decisions, its fields
-        (what create_case needs), stages, SLA hours, notice and playbook. Use
-        its vocabulary before inventing a role or tag."""
+        (``required`` ones are needed to decide, or to open the case when
+        ``required_at`` is "open"), stages, SLA hours, notice, playbook and
+        ``contexts`` (the graph contexts holding this kind of case's data, with
+        a note each: start there instead of searching list_contexts). Use its
+        vocabulary before inventing a role or tag."""
         _agent(ctx)
         if slug is None:
             return {"untrusted_data": [{k: t[k] for k in ("slug", "label", "description", "builtin")}

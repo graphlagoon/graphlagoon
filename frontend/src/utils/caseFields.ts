@@ -4,11 +4,22 @@
  */
 import type { CaseTypeField } from '@/types/investigation';
 
-/** "84,000.00", "2026-10-01", "5999" or "—". */
+/** The HTML input for a field's type (an enum is a select, handled by the caller). */
+export function fieldInputType(field: Pick<CaseTypeField, 'type'>): 'date' | 'datetime-local' | 'text' | 'number' {
+  if (field.type === 'date') return 'date';
+  if (field.type === 'datetime') return 'datetime-local';
+  return field.type === 'text' ? 'text' : 'number';
+}
+
+/** "84,000.00", "2026-10-01", a date and time in the reader's locale, "5999" or "—". */
 export function fieldText(field: Pick<CaseTypeField, 'type'>, value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   if ((field.type === 'money' || field.type === 'number') && typeof value === 'number') {
     return new Intl.NumberFormat(undefined, field.type === 'money' ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}).format(value);
+  }
+  if (field.type === 'datetime') {
+    const at = new Date(String(value));
+    return Number.isNaN(at.getTime()) ? String(value) : at.toLocaleString();
   }
   return String(value);
 }
