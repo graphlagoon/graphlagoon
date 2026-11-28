@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from graphlagoon.models.schemas import CaseTypeResponse, OrgLibraryDoc
-from graphlagoon.services import authoring, case_types, org_library
+from graphlagoon.middleware.auth import get_current_actor, get_current_user
+from graphlagoon.services import agent_profile, authoring, case_types, org_library
 
 router = APIRouter(prefix="/api/org", tags=["org"])
 
@@ -24,6 +25,14 @@ async def get_authoring():
     schema, the report placeholders, the mapping operators, the suggestible
     kinds and the agent's tools. The admin area's help is built from it."""
     return await authoring.catalog()
+
+
+@router.get("/agent-profile")
+async def get_agent_profile(request: Request):
+    """Who the caller acts for and what is left to people: the person's permissions (an
+    agent never has more), the token's scope when an agent asks, the acts no agent does
+    (`people_only`) and where a person does what no tool does (`people_do`)."""
+    return await agent_profile.profile(get_current_user(request), get_current_actor())
 
 
 @router.get("/library", response_model=list[OrgLibraryDoc])

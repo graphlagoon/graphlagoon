@@ -14656,3 +14656,22 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 **Not done:** audit of query-template and style-preset writes (still exempt; they stay human-only in the plan's first authoring step).
 **Tests:** pytest `test_agent_route_scoping::test_an_agent_cannot_write_code_into_an_exploration`, new `test_context_config_checks` (URL schemes, kinds, code bounds, audit line, visible text), `test_mcp_server::test_a_new_version_keeps_its_mapping_and_material_is_anchored_on_entities`; vitest `cluster.test.ts` (never writes the context), `AdminView.logic.test.ts`. Full backend suite: only the known alembic and gsql2rsql failures remain. `vue-tsc` clean.
 **Public docs:** `agents-mcp.md` (what an agent never writes, anchors, HTML text), `agents-mcp-tools.md` and `openapi.json` regenerated. **Admin-area impact:** two audit actions, two routes moved from `AUDIT_EXEMPT_ROUTES` to `AUDITED_ROUTES`, `describeAudit` lines.
+
+## [2026-11-28 15:40] - Agentic-first plan, phase 1: results an agent can afford, and tools that say what they did
+
+**Problem (blind trials, 2026-11-27):** an incident from a 298-line log cost ~206k tokens of results (`get_graph` alone 373 KB for 26 nodes); `list_contexts` returned 36 KB on every trial; an agent with a superuser's token took ten calls to conclude it could configure nothing, and nothing said who could; three calls went to `case_id` for `investigation_id`; the log became 596 undated edges because `import_file` never mentions `edge_semantics`, and its result did not say what it built.
+**Changes:**
+1. **Pages by default.** `list_cases` 20 (was 50), description cut at 200; `list_contexts` gains `limit` (20) / `offset` / `total`, description cut at 300; `get_graph` 100 nodes (was 500) and the edges among them paged (`edge_limit` 200, `edge_offset`, `edge_total`), with `counts` of the whole graph by node and edge type.
+2. **`whoami`** and its REST twin `GET /api/org/agent-profile` (`services/agent_profile`): who the caller acts for, the person's permissions, the token's scope, the people-only acts (from the registry's reasons) and where a person does what no tool does.
+3. **A mapping's result says what it built**: `graph` {nodes and edges by type, edges_with_time} on `import_file` and `upload_file`.
+4. **`import_file` describes `props` and `edge_semantics`**; the quickstart playbook has the recipe for events (dated edges, aggregate + promote for counts) and for delivering a view (table first, a page only for what a table cannot show, anchored, facts also saved as data).
+5. **Argument errors teach** (`teach_argument_errors`, wrapping the tool manager): an unknown argument answers `UNKNOWN_ARGUMENT` with the tool's argument names; a validation error is one line, `INVALID_ARGUMENT: tool: field: problem`, instead of a pydantic dump with a link.
+6. **`can_manage` is no longer in `get_case` / `list_cases`**: it means delete and share, which no agent does, and was read as "I may write". `has_write_access` is the answer.
+7. `create_exploration` and `query_into_exploration` state the Cypher rule (`RETURN r`).
+**Decisions:**
+- **Unknown arguments are refused, not ignored.** The SDK dropped them, which turned a wrong name into a misleading "field required". Cost: a client that sent extra arguments now gets an error naming the right ones.
+- **`whoami` is a tool with a twin route**, not text in the instructions: the answer depends on the token, and the registry rule (every tool mirrors a route) keeps holding.
+- **Smaller defaults, not a new "summary" mode**: one more parameter per tool would cost more than it saves; `counts` gives the whole.
+**Not done here:** merging overlapping tools (`list_events`, `lookup_enrichment`, the `add_item` presets). `tools/list` is now ~72 KB (was 64 KB before the annotations and this phase): the next step measures a slimmer list against the trial jobs before cutting.
+**Tests:** `test_mcp_server::test_an_agent_is_told_who_it_is_what_it_built_and_what_it_got_wrong`; backend suite green but for the known alembic and gsql2rsql cases.
+**Public docs:** `agents-mcp.md` (whoami, "Results sized for an agent"), `agents-mcp-tools.md` and `openapi.json` regenerated. **Admin-area impact:** No admin-area impact (one read route under `/api/org`, GET).

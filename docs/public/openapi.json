@@ -7581,6 +7581,26 @@
         }
       }
     },
+    "/graphlagoon/api/org/agent-profile": {
+      "get": {
+        "tags": [
+          "org"
+        ],
+        "summary": "Get Agent Profile",
+        "description": "Who the caller acts for and what is left to people: the person's permissions (an\nagent never has more), the token's scope when an agent asks, the acts no agent does\n(`people_only`) and where a person does what no tool does (`people_do`).",
+        "operationId": "org_get_agent_profile",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/org/library": {
       "get": {
         "tags": [

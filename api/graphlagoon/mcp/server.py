@@ -188,6 +188,67 @@ async def _create(investigation_id: UUID, user: str, data: dict, text: Optional[
     return item
 
 
+def _cut(text: Optional[str], limit: int) -> Optional[str]:
+    return text if text is None or len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+def _case_line(row: dict) -> dict:
+    """A case in a list: no view state, and no ``can_manage`` (deleting and
+    sharing are a person's; an agent read it as "I may write")."""
+    line = {k: v for k, v in row.items() if k not in ("state", "settings", "can_manage")}
+    return {**line, "description": _cut(line.get("description"), 200)}
+
+
+def _graph_counts(graph: dict) -> dict:
+    from collections import Counter
+
+    return {"nodes": dict(Counter(n.get("type") or "" for n in graph["nodes"])),
+            "edges": dict(Counter(e.get("type") or "" for e in graph["edges"]))}
+
+
+async def _built(investigation_id: UUID, user: str, item: dict) -> dict:
+    """``item`` with what its mapping put on the case graph, so the agent need
+    not fetch the graph to learn whether the mapping did what it meant."""
+    if (item.get("mapping") or {}).get("as") != "graph":
+        return item
+    graph = await _graph(investigation_id, user, str(item["id"]))
+    dated = sum(1 for e in graph["edges"] if e.get("t") is not None)
+    return {**item, "graph": {**_graph_counts(graph), "edges_with_time": dated}}
+
+
+def teach_argument_errors(server) -> None:
+    """A wrong argument name or value answers with the tool's own argument
+    names and the problem in a line, not a pydantic dump (three blind calls
+    went to ``case_id`` for ``investigation_id``)."""
+    from mcp.server.mcpserver.exceptions import ToolError
+    from pydantic import ValidationError
+
+    manager = server._tool_manager
+    inner = manager.call_tool
+
+    async def call_tool(name, arguments, context, convert_result=False):
+        tool = manager.get_tool(name)
+        if tool is not None:
+            known = [k for k in (tool.parameters or {}).get("properties") or {}]
+            unknown = [a for a in (arguments or {}) if a not in known]
+            if unknown:
+                raise ToolError(
+                    f"UNKNOWN_ARGUMENT: {name} has no argument {', '.join(repr(a) for a in unknown)}; "
+                    f"it takes: {', '.join(known) or 'none'}"
+                )
+        try:
+            return await inner(name, arguments, context, convert_result=convert_result)
+        except ToolError as exc:
+            if not isinstance(exc.__cause__, ValidationError):
+                raise
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in e['loc']) or 'arguments'}: {e['msg']}" for e in exc.__cause__.errors()[:5]
+            )
+            raise ToolError(f"INVALID_ARGUMENT: {name}: {problems}") from exc.__cause__
+
+    manager.call_tool = call_tool
+
+
 def _as_request(user: str):
     """What a router handler reads the caller from, for handlers the tools reuse."""
     from types import SimpleNamespace
@@ -449,6 +510,8 @@ def build_server():
             "sources, with the author's description of what they mean), then "
             "query_context (read-only SQL or Cypher over its tables) or "
             "query_source (one declared source, by name). These four only read. "
+            "whoami says who you act for, what that person may do and what is left to people "
+            "(contexts, case types and access are configured by people, not by a tool). "
             + org_library.READER_NOTES
         ),
     )
@@ -464,15 +527,29 @@ def build_server():
 
     # -- cases ----------------------------------------------------------------
 
+    @tool("whoami")
+    async def whoami(ctx: Context) -> dict:
+        """Who you act for and what is left to people: the person's
+        ``permissions`` (you never have more), your token's ``scope``, the acts
+        no agent does (``people_only``), and where a person does what no tool
+        does (``people_do``: contexts and their sources, case types and the
+        library, access). Call it once before promising someone a setup task."""
+        from graphlagoon.services import agent_profile
+
+        user = _agent(ctx)
+        await _audit_read(user, "whoami")
+        return _out(await agent_profile.profile(user, auth.get_current_actor()))
+
     @tool("list_cases")
     async def list_cases(ctx: Context, status: Optional[str] = None, assignee: Optional[str] = None,
                          case_type: Optional[str] = None, external_ref: Optional[str] = None,
                          q: Optional[str] = None, deadline: Optional[str] = None,
                          fields: Optional[dict[str, str]] = None, sort: str = "-updated_at",
-                         limit: int = 50, offset: int = 0) -> dict:
+                         limit: int = 20, offset: int = 0) -> dict:
         """A page of the cases you can read: ``items`` (id, title, status,
-        case_type, fields, deadline, item and suggestion counts), ``total``
-        and ``counts``. Filters: status (open | analysis | closed, or several
+        case_type, fields, deadline, item and suggestion counts; the
+        description cut at 200 characters, get_case has it whole), ``total``
+        and ``counts``. Page with ``limit`` (at most 200) and ``offset``. Filters: status (open | analysis | closed, or several
         comma separated),
         case_type, external_ref, q (title or description), deadline (urgent |
         overdue), fields {id: "eq:x" | "gte:x" | "lte:x" | "contains:x"}; sort
@@ -484,7 +561,7 @@ def build_server():
             max(1, min(limit, 200)), max(0, offset),
         ))
         await _audit_read(user, "list_cases")
-        return _out({**page, "items": [{k: v for k, v in r.items() if k not in ("state", "settings")} for r in page["items"]]})
+        return _out({**page, "items": [_case_line(r) for r in page["items"]]})
 
     @tool("create_case")
     async def create_case(ctx: Context, title: str, description: Optional[str] = None,
@@ -526,7 +603,7 @@ def build_server():
         await _audit_read(user, "get_case", investigation_id)
         return _out(
             {
-                **case,
+                **{k: v for k, v in case.items() if k != "can_manage"},
                 "case_type": {k: kind.get(k) for k in ("slug", "label", "description", "outcomes", "actions",
                                                        "fields", "stages", "notice", "playbook")},
                 "roles": {a["targets"][0]: a["value"]["role"] for a in annotations if a["kind"] == "role" and a["status"] == "confirmed"},
@@ -826,7 +903,16 @@ def build_server():
         mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter":
         ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type",
         "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges":
-        [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}; the
+        [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}.
+        ``props`` is {property: "t.col" | {"col", "convert" | "normalize"}}: a
+        column reaches the graph only when a node or an edge lists it. For
+        rows that are events or transactions, list the time and the measure in
+        the edge ``props`` and name them in the spec: "edge_semantics":
+        {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then
+        dated (the case timeline and the trace read that) and carry an amount.
+        Each row is one edge; to get one edge per pair with a count, add_table
+        the aggregate and promote_tables it. The result's ``graph`` says what
+        was built (nodes and edges by type, edges_with_time). The
         org's saved mappings are library docs of kind "mapping" (get_playbook
         lists and reads them; the body is the mapping JSON). {as: "enrichment", spec:
         {name, input: {delimiter, header}, key_column, columns, normalize?,
@@ -841,7 +927,7 @@ def build_server():
         _check_upload_size(len(text.encode("utf-8")))
         data = dict(kind="table", subkind="csv", title=title or filename, description=description,
                     mapping=mapping, provenance={"filename": filename})
-        return _out(await _create(investigation_id, user, data, text))
+        return _out(await _built(investigation_id, user, await _create(investigation_id, user, data, text)))
 
     @tool("upload_file")
     async def upload_file(ctx: Context, investigation_id: UUID, filename: str, content_base64: str,
@@ -904,7 +990,7 @@ def build_server():
             metadata={"item_id": str(item["id"]), "kind": f"{item['kind']}/{item['subkind']}", "title": item["title"],
                       "sha256": (item["latest"] or {}).get("sha256"), "size_bytes": len(data)},
         )
-        return _out({**item, "shown_as": shown_as(media_type)})
+        return _out({**await _built(investigation_id, user, item), "shown_as": shown_as(media_type)})
 
     @tool("list_explorations")
     async def list_explorations(ctx: Context, context_id: Optional[UUID] = None, q: Optional[str] = None,
@@ -974,7 +1060,8 @@ def build_server():
                                  look: Optional[dict[str, Any]] = None) -> dict:
         """A new exploration in a readable context, saved with its graph:
         ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its
-        answer is the graph; ``nodes`` [{id, type, properties}] and ``edges``
+        answer is the graph (Cypher returns the relationship variable alone:
+        MATCH (a)-[r]->(b) WHERE … RETURN r; the nodes at its ends come along); ``nodes`` [{id, type, properties}] and ``edges``
         [{id?, source, target, type, properties}] are added on top (or are the
         whole graph without a query). With neither it opens on the context's
         default view. ``investigation_id`` also attaches it to that case as a
@@ -1095,8 +1182,8 @@ def build_server():
     @tool("query_into_exploration")
     async def query_into_exploration(ctx: Context, exploration_id: UUID, query: str, mode: str = "add",
                                      expected_revision: Optional[int] = None) -> dict:
-        """Run a graph query against the exploration's context (Cypher; SQL on a
-        SQL context) and ``mode`` "add" its answer to the graph (what is there
+        """Run a graph query against the exploration's context (Cypher, returning
+        the relationship variable alone: … RETURN r; SQL on a SQL context) and ``mode`` "add" its answer to the graph (what is there
         stays) or "replace" the graph with it (the query becomes the
         exploration's ``graph_query``)."""
         user = _agent(ctx)
@@ -1184,12 +1271,15 @@ def build_server():
     # -- contexts as a data catalog (read-only, no case or graph needed) --------------
 
     @tool("list_contexts")
-    async def list_contexts(ctx: Context, q: Optional[str] = None) -> dict:
+    async def list_contexts(ctx: Context, q: Optional[str] = None, limit: int = 20, offset: int = 0) -> dict:
         """The graph contexts you can read: each a graph over some tables, with
-        its ``description`` (what the data is), node and relationship types and
-        the names of its declared ``sources``. ``q`` searches titles,
-        descriptions and tags. Start here, then describe_context. A
-        case-scoped token sees only the contexts its cases use."""
+        its ``description`` (what the data is; cut at 300 characters,
+        describe_context has it whole), node and relationship types and the
+        names of its declared ``sources``. ``q`` searches titles, descriptions
+        and tags: use it, a deployment can hold many contexts. ``total`` is
+        every match; page with ``limit`` (at most 100) and ``offset``. Start
+        here, then describe_context. A case-scoped token sees only the
+        contexts its cases use."""
         from graphlagoon.routers.graph_contexts import accessible_contexts
         from graphlagoon.services import context_catalog
 
@@ -1204,9 +1294,10 @@ def build_server():
             text = " ".join([line["title"] or "", line["description"] or "", *line["tags"]]).lower()
             if needle and needle not in text:
                 continue
-            out.append(line)
+            out.append({**line, "description": _cut(line["description"], 300)})
         await _audit_read(user, "list_contexts")
-        return _out({"contexts": out})
+        offset, limit = max(0, offset), max(1, min(limit, 100))
+        return _out({"contexts": out[offset: offset + limit], "total": len(out), "offset": offset, "limit": limit})
 
     @tool("describe_context")
     async def describe_context(ctx: Context, context_id: UUID, tables: Optional[list[str]] = None) -> dict:
@@ -1644,17 +1735,24 @@ def build_server():
 
     @tool("get_graph")
     async def get_graph(ctx: Context, investigation_id: UUID, item_id: Optional[str] = None,
-                        offset: int = 0, limit: int = 500) -> dict:
+                        offset: int = 0, limit: int = 100, edge_offset: int = 0, edge_limit: int = 200) -> dict:
         """The unified case graph (identity keys and confirmed same_as applied),
-        or one graph item's with ``item_id``. Nodes paged by offset/limit, with
-        the edges among them; ``total`` is every node."""
+        or one graph item's with ``item_id``. ``counts`` is the whole graph by
+        node and edge type: read it first, a log or a statement makes thousands
+        of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with
+        the edges among them paged by ``edge_offset``/``edge_limit`` (at most
+        5000); ``total`` is every node and ``edge_total`` every edge among the
+        nodes of this page. For one entity and its edges use get_entity."""
         user = _agent(ctx)
         graph = await _graph(investigation_id, user, item_id)
+        offset, edge_offset = max(0, offset), max(0, edge_offset)
         nodes = graph["nodes"][offset: offset + max(1, min(limit, 5000))]
         kept = {n["uid"] for n in nodes}
-        edges = [e for e in graph["edges"] if e["src"] in kept and e["dst"] in kept]
+        among = [e for e in graph["edges"] if e["src"] in kept and e["dst"] in kept]
         await _audit_read(user, "get_graph", investigation_id)
-        return _out({"nodes": nodes, "edges": edges, "offset": offset, "total": len(graph["nodes"]),
+        return _out({"nodes": nodes, "edges": among[edge_offset: edge_offset + max(1, min(edge_limit, 5000))],
+                     "offset": offset, "total": len(graph["nodes"]),
+                     "edge_offset": edge_offset, "edge_total": len(among), "counts": _graph_counts(graph),
                      "restricted_sources": graph["restricted_sources"]})
 
     @tool("search_entities")
@@ -2123,6 +2221,7 @@ def build_server():
             raise _tool_error("PLAYBOOK_NOT_FOUND", f"No library doc '{slug}'")
         return org_library.render(doc["body"], investigation_id)
 
+    teach_argument_errors(server)
     return server
 
 

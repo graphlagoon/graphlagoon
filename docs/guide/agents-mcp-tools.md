@@ -8,10 +8,11 @@ outline: [2, 3]
 
 ::: v-pre
 
-Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (54 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
+Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (55 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
 
 | Group | Tools |
 |---|---|
+| Orientation | [`whoami`](#whoami) |
 | Cases | [`list_cases`](#list-cases), [`get_case`](#get-case), [`create_case`](#create-case), [`update_case`](#update-case) |
 | Brief and material | [`get_brief`](#get-brief), [`write_brief`](#write-brief), [`list_items`](#list-items), [`read_item`](#read-item), [`update_item`](#update-item), [`search_case`](#search-case) |
 | Adding material | [`add_note`](#add-note), [`add_document`](#add-document), [`add_table`](#add-table), [`save_query`](#save-query), [`import_file`](#import-file), [`upload_file`](#upload-file), [`add_item`](#add-item) |
@@ -26,11 +27,19 @@ Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/li
 | Journal | [`list_events`](#list-events), [`changes_since`](#changes-since) |
 | Organization | [`get_case_type`](#get-case-type), [`get_playbook`](#get-playbook) |
 
+## Orientation
+
+### whoami
+
+Who you act for and what is left to people: the person's ``permissions`` (you never have more), your token's ``scope``, the acts no agent does (``people_only``), and where a person does what no tool does (``people_do``: contexts and their sources, case types and the library, access). Call it once before promising someone a setup task.
+
+Human twin: `GET /api/org/agent-profile`
+
 ## Cases
 
 ### list_cases
 
-A page of the cases you can read: ``items`` (id, title, status, case_type, fields, deadline, item and suggestion counts), ``total`` and ``counts``. Filters: status (open | analysis | closed, or several comma separated), case_type, external_ref, q (title or description), deadline (urgent | overdue), fields {id: "eq:x" | "gte:x" | "lte:x" | "contains:x"}; sort updated_at | created_at | title | deadline | field.&lt;id&gt;, "-" first for descending.
+A page of the cases you can read: ``items`` (id, title, status, case_type, fields, deadline, item and suggestion counts; the description cut at 200 characters, get_case has it whole), ``total`` and ``counts``. Page with ``limit`` (at most 200) and ``offset``. Filters: status (open | analysis | closed, or several comma separated), case_type, external_ref, q (title or description), deadline (urgent | overdue), fields {id: "eq:x" | "gte:x" | "lte:x" | "contains:x"}; sort updated_at | created_at | title | deadline | field.&lt;id&gt;, "-" first for descending.
 
 Human twin: `GET /api/investigations`
 
@@ -44,7 +53,7 @@ Human twin: `GET /api/investigations`
 | `deadline` | string |  | null |
 | `fields` | object |  | null |
 | `sort` | string |  | `"-updated_at"` |
-| `limit` | integer |  | `50` |
+| `limit` | integer |  | `20` |
 | `offset` | integer |  | `0` |
 
 ### get_case
@@ -234,7 +243,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items`
 
 ### import_file
 
-Import a delimited or fixed-width text file as a table/csv item, with the text inline (up to agent_upload_max_bytes, 10 MB by default; for a PDF, DOCX, image, XLSX or any other file use upload_file). ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter": ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type", "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges": [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}; the org's saved mappings are library docs of kind "mapping" (get_playbook lists and reads them; the body is the mapping JSON). {as: "enrichment", spec: {name, input: {delimiter, header}, key_column, columns, normalize?, match_node_types? (default every type), target?: "nodes" | "edges"}} adds its columns as properties of the nodes (or edges) already on the canvas whose key matches; values already there win unless overwrite. Bigger files: POST the bytes to /api/investigations/{id}/items?kind=table &subkind=csv&filename=… with the same token, then update_item. Needs the investigation.upload permission of the person you act for.
+Import a delimited or fixed-width text file as a table/csv item, with the text inline (up to agent_upload_max_bytes, 10 MB by default; for a PDF, DOCX, image, XLSX or any other file use upload_file). ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter": ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type", "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges": [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}. ``props`` is {property: "t.col" | {"col", "convert" | "normalize"}}: a column reaches the graph only when a node or an edge lists it. For rows that are events or transactions, list the time and the measure in the edge ``props`` and name them in the spec: "edge_semantics": {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then dated (the case timeline and the trace read that) and carry an amount. Each row is one edge; to get one edge per pair with a count, add_table the aggregate and promote_tables it. The result's ``graph`` says what was built (nodes and edges by type, edges_with_time). The org's saved mappings are library docs of kind "mapping" (get_playbook lists and reads them; the body is the mapping JSON). {as: "enrichment", spec: {name, input: {delimiter, header}, key_column, columns, normalize?, match_node_types? (default every type), target?: "nodes" | "edges"}} adds its columns as properties of the nodes (or edges) already on the canvas whose key matches; values already there win unless overwrite. Bigger files: POST the bytes to /api/investigations/{id}/items?kind=table &subkind=csv&filename=… with the same token, then update_item. Needs the investigation.upload permission of the person you act for.
 
 Human twin: `POST /api/investigations/{investigation_id}/items`
 
@@ -335,7 +344,7 @@ Human twin: `GET /api/explorations/{exploration_id}`, `GET /api/explorations/{ex
 
 ### create_exploration
 
-A new exploration in a readable context, saved with its graph: ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its answer is the graph; ``nodes`` [{id, type, properties}] and ``edges`` [{id?, source, target, type, properties}] are added on top (or are the whole graph without a query). With neither it opens on the context's default view. ``investigation_id`` also attaches it to that case as a live reference. ``focus_node_id`` is the node the page opens on. ``look`` is how it is drawn: the keys of a style preset — ``nodeTypeColors`` and ``edgeTypeColors`` {type: "#rrggbb"}, ``nodeTypeIcons`` / ``edgeTypeIcons`` {type: icon name}, ``textFormat`` {defaults: {nodeTemplate, edgeTemplate}, rules: [...]} for the labels, ``aesthetics``, ``layout_algorithm``, ``layout_mode_config``, ``behaviors``, ``property_visibility`` (see a person's exploration through get_exploration for the shapes). Returns ``url`` for the person to open.
+A new exploration in a readable context, saved with its graph: ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its answer is the graph (Cypher returns the relationship variable alone: MATCH (a)-[r]-&gt;(b) WHERE … RETURN r; the nodes at its ends come along); ``nodes`` [{id, type, properties}] and ``edges`` [{id?, source, target, type, properties}] are added on top (or are the whole graph without a query). With neither it opens on the context's default view. ``investigation_id`` also attaches it to that case as a live reference. ``focus_node_id`` is the node the page opens on. ``look`` is how it is drawn: the keys of a style preset — ``nodeTypeColors`` and ``edgeTypeColors`` {type: "#rrggbb"}, ``nodeTypeIcons`` / ``edgeTypeIcons`` {type: icon name}, ``textFormat`` {defaults: {nodeTemplate, edgeTemplate}, rules: [...]} for the labels, ``aesthetics``, ``layout_algorithm``, ``layout_mode_config``, ``behaviors``, ``property_visibility`` (see a person's exploration through get_exploration for the shapes). Returns ``url`` for the person to open.
 
 Human twin: `POST /api/graph-contexts/{context_id}/explorations`, `POST /api/investigations/{investigation_id}/items`
 
@@ -388,7 +397,7 @@ Human twin: `POST /api/graph-contexts/{context_id}/expand`, `PUT /api/exploratio
 
 ### query_into_exploration
 
-Run a graph query against the exploration's context (Cypher; SQL on a SQL context) and ``mode`` "add" its answer to the graph (what is there stays) or "replace" the graph with it (the query becomes the exploration's ``graph_query``).
+Run a graph query against the exploration's context (Cypher, returning the relationship variable alone: … RETURN r; SQL on a SQL context) and ``mode`` "add" its answer to the graph (what is there stays) or "replace" the graph with it (the query becomes the exploration's ``graph_query``).
 
 Human twin: `POST /api/graph-contexts/{context_id}/cypher`, `PUT /api/explorations/{exploration_id}`
 
@@ -430,13 +439,15 @@ Human twin: `POST /api/graph-contexts/{context_id}/enrichment/{name}/lookup`, `P
 
 ### list_contexts
 
-The graph contexts you can read: each a graph over some tables, with its ``description`` (what the data is), node and relationship types and the names of its declared ``sources``. ``q`` searches titles, descriptions and tags. Start here, then describe_context. A case-scoped token sees only the contexts its cases use.
+The graph contexts you can read: each a graph over some tables, with its ``description`` (what the data is; cut at 300 characters, describe_context has it whole), node and relationship types and the names of its declared ``sources``. ``q`` searches titles, descriptions and tags: use it, a deployment can hold many contexts. ``total`` is every match; page with ``limit`` (at most 100) and ``offset``. Start here, then describe_context. A case-scoped token sees only the contexts its cases use.
 
 Human twin: `GET /api/graph-contexts`
 
 | Parameter | Type | Required | Default |
 |---|---|---|---|
 | `q` | string |  | null |
+| `limit` | integer |  | `20` |
+| `offset` | integer |  | `0` |
 
 ### describe_context
 
@@ -643,7 +654,7 @@ Human twin: `PATCH /api/investigations/{investigation_id}/annotations/{annotatio
 
 ### get_graph
 
-The unified case graph (identity keys and confirmed same_as applied), or one graph item's with ``item_id``. Nodes paged by offset/limit, with the edges among them; ``total`` is every node.
+The unified case graph (identity keys and confirmed same_as applied), or one graph item's with ``item_id``. ``counts`` is the whole graph by node and edge type: read it first, a log or a statement makes thousands of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with the edges among them paged by ``edge_offset``/``edge_limit`` (at most 5000); ``total`` is every node and ``edge_total`` every edge among the nodes of this page. For one entity and its edges use get_entity.
 
 Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/investigations/{investigation_id}/items/{item_id}/snapshot`
 
@@ -652,7 +663,9 @@ Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/invest
 | `investigation_id` | uuid | yes |  |
 | `item_id` | string |  | null |
 | `offset` | integer |  | `0` |
-| `limit` | integer |  | `500` |
+| `limit` | integer |  | `100` |
+| `edge_offset` | integer |  | `0` |
+| `edge_limit` | integer |  | `200` |
 
 ### search_entities
 
