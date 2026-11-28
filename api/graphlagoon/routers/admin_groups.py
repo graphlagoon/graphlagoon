@@ -157,6 +157,8 @@ def _permission_out(perm, config: dict) -> AdminPermissionOut:
         description=perm.description,
         mode=stored["mode"],
         rules=stored["rules"],
+        default_mode=perm.default_mode,
+        superuser_holds=perm.superuser_holds,
     )
 
 

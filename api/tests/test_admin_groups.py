@@ -266,6 +266,8 @@ class TestPermissions:
         assert all(p["mode"] == ("restricted" if p["id"] == "agent.author" else "everyone") and p["rules"] == []
                    for p in payload["items"])
         assert all(p["label"] and p["description"] for p in payload["items"])
+        author = next(p for p in payload["items"] if p["id"] == "agent.author")
+        assert (author["default_mode"], author["superuser_holds"]) == ("restricted", False)
 
     def test_put_round_trip_with_group_name(self, client):
         group = _create_group(client)

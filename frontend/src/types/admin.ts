@@ -185,6 +185,10 @@ export interface AdminPermission {
   description: string;
   mode: PermissionMode;
   rules: AdminPermissionRule[];
+  /** The mode with no rule written (agent.author starts restricted). */
+  default_mode?: PermissionMode;
+  /** False: being a superuser does not grant it; only a group rule does. */
+  superuser_holds?: boolean;
 }
 
 export interface AdminPermissionsResponse {

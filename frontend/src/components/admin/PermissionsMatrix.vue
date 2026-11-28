@@ -91,7 +91,7 @@ async function save(permission: AdminPermission) {
   <div>
     <div class="search-bar card">
       <h3 class="panel-title">Permissions</h3>
-      <span class="muted">deny wins · restricted needs an allow · superusers bypass</span>
+      <span class="muted">deny wins · restricted needs an allow · superusers bypass, except where marked</span>
     </div>
 
     <div v-if="admin.loading.permissions && admin.permissions.length === 0" class="loading"></div>
@@ -108,6 +108,9 @@ async function save(permission: AdminPermission) {
               {{ p.label }} <code class="permission-id">{{ p.id }}</code>
             </div>
             <div class="list-item-subtitle">{{ p.description }}</div>
+            <div v-if="p.superuser_holds === false" class="list-item-subtitle no-bypass" :data-testid="`admin-permission-no-bypass-${p.id}`">
+              Superusers do not hold it: allow a group they are in.
+            </div>
           </div>
           <button
             type="button"
@@ -129,8 +132,8 @@ async function save(permission: AdminPermission) {
               class="form-control mode-select"
               :data-testid="`admin-permission-mode-${p.id}`"
             >
-              <option value="everyone">everyone (default)</option>
-              <option value="restricted">restricted</option>
+              <option value="everyone">everyone{{ (p.default_mode ?? 'everyone') === 'everyone' ? ' (default)' : '' }}</option>
+              <option value="restricted">restricted{{ p.default_mode === 'restricted' ? ' (default)' : '' }}</option>
             </select>
           </label>
 
@@ -232,5 +235,8 @@ async function save(permission: AdminPermission) {
   margin: var(--space-2, 8px) 0 0;
   color: var(--color-warning, #b45309);
   font-size: var(--text-sm, 0.875rem);
+}
+.no-bypass {
+  color: var(--warning-color, #b45309);
 }
 </style>
