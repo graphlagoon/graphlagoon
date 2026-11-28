@@ -444,6 +444,7 @@ function openRow(id: string, event: MouseEvent) {
             <td v-for="f in queueFields" :key="f.id" :data-testid="`row-field-${f.id}`">{{ fieldText(f, inv.fields?.[f.id]) }}</td>
             <td>{{ plural(inv.item_count ?? 0, 'item') }}</td>
             <td>
+              <span v-if="inv.decisions?.at(-1)?.decided_by_agent" class="pill by-agent" data-testid="row-decided-by-agent" :title="`Decided by the agent ${inv.decisions!.at(-1)!.decided_by_agent!.name} for ${inv.decisions!.at(-1)!.decided_by}`">agent decided</span>
               <span v-if="inv.suggested_count" class="pill suggested" data-testid="row-suggested">{{ plural(inv.suggested_count, 'suggestion') }}</span>
               <span v-else class="muted">—</span>
             </td>
@@ -793,5 +794,13 @@ function openRow(id: string, event: MouseEvent) {
   background: var(--color-suggested-bg);
   border: 1px solid var(--color-suggested-fg);
   color: var(--color-suggested-fg);
+}
+.pill.by-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid var(--color-primary, #0d7a6f);
+  color: var(--color-primary, #0d7a6f);
+  background: transparent;
 }
 </style>

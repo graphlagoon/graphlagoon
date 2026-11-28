@@ -182,6 +182,8 @@ export interface CaseTypeSpec {
   report_templates: string[];
   /** Where the data of this kind of case lives: graph context ids, with a note each. */
   contexts?: { id: string; note?: string | null }[];
+  /** Agents may record decisions on these cases, shown as the agent's; four eyes still apply. */
+  agents_decide?: boolean;
   /** What counts as one entity across the case's material; copied into each new case. */
   identity_keys?: IdentityKey[];
   /** What "Follow the money" starts with on this type's cases. */
@@ -220,6 +222,8 @@ export interface InvestigationDecision {
   reviewed_at?: string | null;
   review_note?: string | null;
   decided_by: string;
+  /** Set when an agent recorded it (its type lets agents decide); decided_by is the person it acted for. */
+  decided_by_agent?: { name: string; token_id: string } | null;
   decided_at: string;
   hash: string;
   /** When it closed the case (at once, or when its review approved it). */

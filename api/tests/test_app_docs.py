@@ -105,7 +105,10 @@ def test_the_spec_explains_itself(env):
     ids = collections.Counter(o["operationId"] for _, _, o in ops)
     assert not [i for i, n in ids.items() if n > 1]
     decide = spec["paths"]["/graphlagoon/api/investigations/{investigation_id}/decisions"]["post"]
-    assert decide["operationId"] == "decisions_record_decision" and "**People only**" in decide["description"]
+    # Agents record a decision where the case type allows it: no longer people only; its review is.
+    assert decide["operationId"] == "decisions_record_decision" and "agents_decide" in decide["description"]
+    review = spec["paths"]["/graphlagoon/api/investigations/{investigation_id}/decisions/{decision_id}/review"]["post"]
+    assert "**People only**" in review["description"]
     assert "People only" not in spec["paths"]["/graphlagoon/api/investigations/{investigation_id}/annotations"]["post"]["description"]
     body = spec["components"]["schemas"]["InvestigationCreate"]
     assert body["examples"][0]["external_ref"]

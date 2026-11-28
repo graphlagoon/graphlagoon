@@ -56,7 +56,7 @@ describe('buildLibrarySkill', () => {
     expect(skill).toContain('`propose_decision` — ')
     expect(skill).toContain('`find_entity_cases`')
     expect(skill).toContain('{investigation_id}')
-    expect(skill).toContain('**the agent never decides, shares, deletes,')
+    expect(skill).toContain('**the agent never reviews a decision, shares,')
   })
 
   it('a file mapping documents the operators of the server, widths and the enrichment schema; improves a given body', () => {

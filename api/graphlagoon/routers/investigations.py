@@ -2,7 +2,7 @@
 decision. Rules live in ``services/cases*.py``; this module maps them to HTTP,
 the ``{"error": {...}}`` envelope and the audit trail.
 
-Human-only routes (05 §6) carry ``forbid_agents``: decisions and their review,
+Human-only routes (05 §6) carry ``forbid_agents``: a decision's review (an agent records a decision only where the case type allows it),
 share, delete, reopen, export and confirming/rejecting suggestions. The middleware allowlists
 the rest for agent tokens; binary content never reaches an agent (it reads
 ``…/text``).
@@ -203,14 +203,15 @@ async def delete_investigation(investigation_id: UUID, request: Request, reason:
     "/{investigation_id}/decisions",
     tags=["decisions"],
     response_model=InvestigationResponse,
-    dependencies=[Depends(forbid_agents)],
 )
 async def record_decision(
     investigation_id: UUID,
     data: InvestigationDecisionCreate,
     user_email: str = Depends(require_permission("investigation.decide")),
 ):
-    """Human only (06 §1): appends a decision with its own hash. An outcome that
+    """Appends a decision with its own hash. An agent token may record one only
+    when the case type says so (``agents_decide``); it is stored as the agent's
+    (``decided_by_agent``) for the person it acts for. An outcome that
     closes the case freezes it (every mutation answers 409 until reopened); with
     four eyes it waits for another person's review first."""
     try:

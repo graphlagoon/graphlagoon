@@ -109,7 +109,11 @@ def test_every_tool_declares_an_existing_human_twin_and_vice_versa():
         assert declared == human_equivalent(name), f"{name} must stamp meta.human_equivalent from the registry"
         for route in TOOL_ROUTES[name]:
             assert route in ALL_ROUTES, f"{name} names a route that does not exist: {route}"
-        # Agents never decide; propose_decision only drafts one for a person (06 P8, A4).
+        # propose_decision drafts one for a person (06 P8, A4); decide_case records one only
+        # where the case type allows agents to decide (agents_decide), as the agent's.
+        if name == "decide_case":
+            assert TOOL_ROUTES[name] == [("POST", "/api/investigations/{investigation_id}/decisions")]
+            continue
         if name == "propose_decision":
             assert TOOL_ROUTES[name] == [("POST", "/api/investigations/{investigation_id}/annotations")]
             continue

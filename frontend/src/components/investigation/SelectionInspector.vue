@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/composables/useToast';
 import { caseNodeLabel, shortId } from '@/utils/caseLabels';
 import { formatDate } from '@/utils/format';
+import { decisionAuthor } from '@/utils/decisionAuthor';
 import { formatAmount } from '@/utils/edgeSemantics';
 import { formatTraceTime } from '@/utils/traceView';
 import { toLocalId } from '@/utils/caseLook';
@@ -606,7 +607,7 @@ const formatTime = (iso: string) => formatDate(iso);
         <div v-for="(d, i) in store.current.decisions" :key="d.id" class="decision-row" :data-testid="`inspector-decision-${d.id}`">
           <strong>D{{ i + 1 }} · {{ d.outcome_label }}</strong>
           <span class="muted">
-            {{ d.decided_by }} · {{ formatTime(d.decided_at) }}<template v-if="d.closes_case"> · closes the case</template>
+            {{ decisionAuthor(d) }} · {{ formatTime(d.decided_at) }}<template v-if="d.closes_case"> · closes the case</template>
             <template v-if="d.review"> · review {{ d.review }}</template>
           </span>
         </div>

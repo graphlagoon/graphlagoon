@@ -97,6 +97,15 @@ pessoa: compartilhar, ligar o código, publicar rascunho, grupos e permissões. 
 `services/config_authoring.py`, `routers/org.py` (`/config/validate`, `/drafts`),
 `routers/admin.py` (`/drafts/{slug}/publish`). Teste: `tests/test_config_authoring.py`.
 
+## 3c. Decisão pelo agente (2026-11-29)
+
+Um tipo de caso pode deixar agentes decidirem (`agents_decide`, desligado por padrão). Aí
+`decide_case` grava a decisão como do agente: `decided_by` é a pessoa por quem ele age (quem
+responde) e `decided_by_agent` o agente, dentro da entrada com hash. Fila, cabeçalho, dossiê,
+relatórios e auditoria dizem "decidido pelo agente X por Y". Quatro olhos continuam: um desfecho
+com revisão espera uma pessoa que não é o agente nem quem ele representa. Revisar decisão segue
+só de pessoa. Sem `agents_decide`: `AGENT_CANNOT_DECIDE` e `propose_decision`.
+
 ## 4. Proteções que valem para tudo
 
 1. **Escopo do token:** `user` (todos os casos que a pessoa lê) ou `case` (só os

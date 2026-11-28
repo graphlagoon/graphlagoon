@@ -16,6 +16,8 @@ import { AUTHOR_KIND_LABELS, HYPOTHESIS_STATUS_LABELS, REVIEW_LABELS, caseNumber
 import { useAuthStore } from '@/stores/auth';
 import { caseNodeLabel, shortId } from '@/utils/caseLabels';
 import { formatDate } from '@/utils/format';
+import { decisionAuthor } from '@/utils/decisionAuthor';
+import { Bot } from 'lucide-vue-next';
 import { methodStamp } from '@/utils/traceView';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { buildPreview, isTabular, itemFileName } from '@/utils/itemPreview';
@@ -505,13 +507,14 @@ const unflag = (t: CaseItem) => act(() => store.setInDossier(t, false), 'Could n
             <li v-for="d in decisions" :key="d.id" :data-testid="`decision-${decisionNumber(d)}`">
               <p data-testid="decision-outcome">
                 <strong>{{ decisionNumber(d) }} · {{ d.outcome_label }}</strong>
+                <span v-if="d.decided_by_agent" class="flag by-agent" data-testid="decision-by-agent" :title="`Recorded by the agent ${d.decided_by_agent.name}, acting for ${d.decided_by}`"><Bot :size="11" /> decided by an agent</span>
                 <span v-if="d.closes_case" class="flag">closes the case</span>
                 <span v-if="d.review" class="flag" :class="`review-${d.review}`" data-testid="decision-review">{{ REVIEW_LABELS[d.review] }}</span>
               </p>
               <p v-if="d.targets.length" class="muted" data-testid="decision-targets">About {{ d.targets.map(entityName).join(', ') }}</p>
               <p class="rationale">{{ d.rationale }}</p>
               <p class="muted">
-                {{ d.decided_by }} · {{ fmtTime(d.decided_at) }}<template v-if="d.reviewer_email"> · reviewer {{ d.reviewer_email }}</template>
+                {{ decisionAuthor(d) }} · {{ fmtTime(d.decided_at) }}<template v-if="d.reviewer_email"> · reviewer {{ d.reviewer_email }}</template>
                 <template v-if="d.reviewed_by"> · {{ d.review }} by {{ d.reviewed_by }}<template v-if="d.review_note"> — {{ d.review_note }}</template></template>
               </p>
               <p class="muted mono" :title="d.hash" data-testid="decision-hash">{{ d.evidence.length }} pinned version(s) · hash {{ shortHash(d.hash) }}</p>
@@ -954,5 +957,13 @@ const unflag = (t: CaseItem) => act(() => store.setInDossier(t, false), 'Could n
   .card {
     break-inside: avoid;
   }
+}
+.flag.by-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid var(--color-primary, #0d7a6f);
+  color: var(--color-primary, #0d7a6f);
+  background: transparent;
 }
 </style>

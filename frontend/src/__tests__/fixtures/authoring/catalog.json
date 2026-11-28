@@ -681,6 +681,11 @@
     "default": null,
     "title": "Agent Suggest Kinds"
    },
+   "agents_decide": {
+    "default": false,
+    "title": "Agents Decide",
+    "type": "boolean"
+   },
    "playbook": {
     "anyOf": [
      {
@@ -1216,6 +1221,10 @@
    "summary": "A new exploration in a readable context, saved with its graph: ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its answer is the graph (Cypher returns the relationship variable alone: MATCH (a)-[r]->(b) WHERE \u2026 RETURN r; the nodes at its ends come along); ``nodes`` [{id, type, properties}] and ``edges`` [{id?, source, target, type, properties}] are added on top (or are the whole graph without a query)."
   },
   {
+   "name": "decide_case",
+   "summary": "Record the decision yourself, only where the case's type lets agents decide (get_case: case_type.agents_decide); elsewhere AGENT_CANNOT_DECIDE and propose_decision is the way."
+  },
+  {
    "name": "describe_config",
    "summary": "The JSON Schema of a configuration ``kind`` you may write with an author token: \"context\" (a graph context: tables, types, description, enrichments and sources, right-click actions, default look), \"case_type\" or \"library_doc\" (playbook, template, mapping), and what apply_config does with one."
   },
@@ -1313,7 +1322,7 @@
   },
   {
    "name": "propose_decision",
-   "summary": "Propose the decision; a person records it (you never decide)."
+   "summary": "Propose the decision; a person records it."
   },
   {
    "name": "query_context",
