@@ -149,7 +149,12 @@ def test_a_token_reads_the_org_over_rest_and_the_org_routes_stay_read_only(app):
     assert client.get("/api/org/library", headers=agent).status_code == 200
     assert client.get("/api/org/authoring", headers=agent).status_code == 200
     org = [(m, r.path) for r in _routes(app.routes) if r.path.startswith("/api/org") for m in r.methods]
-    assert org and all(m in ("GET", "HEAD") for m, _ in org), org
+    # Two writes only: the dry run (writes nothing) and a draft an author token proposes.
+    writes = {(m, p) for m, p in org if m not in ("GET", "HEAD")}
+    assert writes == {("POST", "/api/org/config/validate"), ("POST", "/api/org/drafts")}, writes
+    plain = {"Authorization": f"Bearer {token}"}
+    refused = client.post("/api/org/drafts", json={"kind": "case_type", "target": "x", "document": {"label": "X"}}, headers=plain)
+    assert refused.status_code == 403 and refused.json()["detail"]["error"]["code"] == "AUTHOR_SCOPE_REQUIRED"
 
 
 def test_an_agent_cannot_write_code_into_an_exploration(app):

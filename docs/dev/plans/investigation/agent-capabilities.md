@@ -83,6 +83,18 @@ no registry e o teste exige que ele exista.
 `agents_allow_irreversible` (05 §6) não foi implementado: nenhuma instalação pediu
 liberar decisão/share/apagar para agentes; quando pedir, é um flag no `forbid_agents`.
 
+## 3b. Configuração (token de escopo author, 2026-11-28)
+
+Um token de escopo `author` (só quem tem `agent.author`, concedida a um grupo; ser
+superusuário não concede) cria contextos privados ao dono, edita os do dono que ninguém mais
+vê, e propõe tipos de caso e documentos da biblioteca como rascunho (`kind=draft`) que um
+superusuário publica. Código escrito pelo agente: ação de menu com programa ou `open-url`
+entra desligada; programas de cluster e métricas são recusados (`CODE_NEEDS_A_PERSON`).
+`describe_config` e `validate_config` (dry run) valem para qualquer token. Continua só de
+pessoa: compartilhar, ligar o código, publicar rascunho, grupos e permissões. Código:
+`services/config_authoring.py`, `routers/org.py` (`/config/validate`, `/drafts`),
+`routers/admin.py` (`/drafts/{slug}/publish`). Teste: `tests/test_config_authoring.py`.
+
 ## 4. Proteções que valem para tudo
 
 1. **Escopo do token:** `user` (todos os casos que a pessoa lê) ou `case` (só os

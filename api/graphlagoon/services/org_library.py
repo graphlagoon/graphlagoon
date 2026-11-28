@@ -13,7 +13,8 @@ from typing import Any, Optional
 from graphlagoon.db.database import get_session_maker, is_database_available
 from graphlagoon.db.memory_store import get_memory_store
 
-KINDS = ("playbook", "template", "mapping")
+# draft: an agent's proposed case type or library doc, published by a superuser.
+KINDS = ("playbook", "template", "mapping", "draft")
 
 RULES = (
     "Rules: you act on behalf of the person who created your token, with their "
@@ -168,15 +169,25 @@ async def _stored() -> dict[str, dict]:
 
 
 async def list_docs(kind: Optional[str] = None) -> list[dict]:
+    """The library; an agent's drafts only when ``kind`` is "draft" (they are
+    proposals, not guidance anyone should follow)."""
     docs = {slug: _seed_doc(slug) for slug in SEED} | await _stored()
-    return sorted((d for d in docs.values() if kind is None or d["kind"] == kind), key=lambda d: d["slug"])
+    wanted = (lambda d: d["kind"] != "draft") if kind is None else (lambda d: d["kind"] == kind)
+    return sorted((d for d in docs.values() if wanted(d)), key=lambda d: d["slug"])
 
 
-async def get_doc(slug: str) -> Optional[dict]:
+async def get_any_doc(slug: str) -> Optional[dict]:
+    """The stored doc or its seed, a draft included (for publishing and slug checks)."""
     stored = (await _stored()).get(slug)
     if stored is not None:
         return stored
     return _seed_doc(slug) if slug in SEED else None
+
+
+async def get_doc(slug: str) -> Optional[dict]:
+    """A published doc: a draft reads as absent, so nothing serves or references it."""
+    doc = await get_any_doc(slug)
+    return None if doc is not None and doc["kind"] == "draft" else doc
 
 
 async def put_doc(slug: str, title: str, body: str, kind: str = "playbook") -> dict:
@@ -185,6 +196,10 @@ async def put_doc(slug: str, title: str, body: str, kind: str = "playbook") -> d
         raise ValueError(f"kind must be one of {KINDS}")
     if kind == "mapping":
         _check_mapping(body)
+    if kind == "draft":
+        from graphlagoon.services.config_authoring import check_draft_body
+
+        check_draft_body(body)
     if not is_database_available():
         from graphlagoon.db.memory_store import MemoryOrgLibrary
 

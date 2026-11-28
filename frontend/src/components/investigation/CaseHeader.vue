@@ -336,6 +336,8 @@ onBeforeUnmount(() => {
           v-if="canDecide"
           class="btn btn-primary btn-sm"
           data-testid="case-decide"
+          :disabled="missingFields.size > 0"
+          :title="missingFields.size ? `Fill in first: ${(inv.missing_fields ?? []).map((m) => m.label).join(', ')}` : undefined"
           @click="emit('decide')"
         >
           Decide

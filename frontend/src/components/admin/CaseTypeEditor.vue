@@ -316,7 +316,7 @@ async function copyJson() {
     </fieldset>
 
     <fieldset data-testid="ct-fields">
-      <legend>Case fields <span class="muted">filled at creation, filterable in the queue</span>
+      <legend>Case fields <span class="muted">structured data, filterable in the queue</span>
         <HelpTip title="Case fields" testid="ct-fields">
           <span>Structured data of the case: an id, an amount, a reason code, a rating. A <b>required</b> field is needed <b>to decide</b>: the case opens without it (an alert arrives before everything is known) and shows it as pending; no decision or agent proposal is recorded until it is filled. Choose <b>to open the case</b> for a field nothing can start without.</span>
           <span><b>In the queue</b>: a column, a filter (≥ for numbers, money and dates; contains for text; equals for enum) and a sort key once the queue is filtered by this type.</span>

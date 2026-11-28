@@ -643,7 +643,10 @@ Superusers get, in the admin area:
   one is asked to decide or to open the case; a type in use cannot be
   deleted. Audited as `case_type.write|delete`.
 - **Library**: playbooks, report templates and saved file mappings (audited as
-  `library.*`).
+  `library.*`), and **Drafts from agents**: case types and library docs an
+  agent with an author token proposed. *Review* shows the JSON, *Publish*
+  makes it the type or doc (replacing one with that slug), *Discard* drops
+  it (audited as `draft.write|publish`).
 
 Both editors explain themselves: a **?** on each section of a case type and on
 the kinds of library doc, a reference under a library doc (the placeholders, or

@@ -65,6 +65,8 @@ class AuditAction:
     AGENT_TOKEN_CREATE = "agent_token.create"
     AGENT_TOKEN_REVOKE = "agent_token.revoke"
     LIBRARY_WRITE = "library.write"
+    DRAFT_WRITE = "draft.write"
+    DRAFT_PUBLISH = "draft.publish"
     LIBRARY_DELETE = "library.delete"
     CASE_TYPE_WRITE = "case_type.write"
     CASE_TYPE_DELETE = "case_type.delete"

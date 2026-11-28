@@ -144,6 +144,7 @@ class TestGate:
             ("GET", "/api/admin/overview"),
             ("GET", "/api/admin/users"),
             ("POST", "/api/admin/contexts/{context_id}/transfer"),
+            ("POST", "/api/admin/drafts/{slug}/publish"),
             ("POST", "/api/admin/environment/clear"),
             ("POST", "/api/admin/explorations/{exploration_id}/transfer"),
             ("POST", "/api/admin/health/warehouse"),

@@ -150,7 +150,7 @@ async def delete_group(
 
 
 def _permission_out(perm, config: dict) -> AdminPermissionOut:
-    stored = config.get(perm.id) or {"mode": "everyone", "rules": []}
+    stored = config.get(perm.id) or {"mode": perm.default_mode, "rules": []}
     return AdminPermissionOut(
         id=perm.id,
         label=perm.label,

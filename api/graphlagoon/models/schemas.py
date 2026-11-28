@@ -3133,8 +3133,10 @@ class EntityResolutionRequest(BaseModel):
 class AgentTokenCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     expires_in_days: int = Field(default=30, ge=1)
-    # "user": every case the owner reads; "case": only investigation_ids
-    scope: Literal["user", "case"] = "user"
+    # "user": every case the owner reads; "case": only investigation_ids;
+    # "author": as user, plus creating contexts and proposing case types and
+    # library docs as drafts (needs agent.author, granted to a group)
+    scope: Literal["user", "case", "author"] = "user"
     investigation_ids: list[UUID] = Field(default_factory=list)
 
     @model_validator(mode="after")

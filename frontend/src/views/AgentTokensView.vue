@@ -20,7 +20,7 @@ const mcpUrl = new URL(`${window.__GRAPH_LAGOON_API_URL__ || ''}/mcp`, window.lo
 const tokens = ref<AgentToken[]>([]);
 const cases = ref<Investigation[]>([]);
 const error = ref<string | null>(null);
-const form = ref({ name: 'Claude Code', scope: 'user' as 'user' | 'case', investigation_ids: [] as string[], days: 30 });
+const form = ref({ name: 'Claude Code', scope: 'user' as 'user' | 'case' | 'author', investigation_ids: [] as string[], days: 30 });
 const created = ref<{ name: string; token: string } | null>(null);
 
 const activeTokens = computed(() => tokens.value.filter((t) => t.active));
@@ -112,6 +112,9 @@ const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime()
             <span>Cases</span>
             <label class="check"><input v-model="form.scope" type="radio" value="user" data-testid="token-scope-user" /> Every case I can read</label>
             <label class="check"><input v-model="form.scope" type="radio" value="case" data-testid="token-scope-case" /> Only these cases</label>
+            <label v-if="can('agent.author')" class="check" title="Every case I can read, and it may create graph contexts (private to you, code held until you turn it on) and propose case types and library docs as drafts a superuser publishes">
+              <input v-model="form.scope" type="radio" value="author" data-testid="token-scope-author" /> Every case I can read, and configure: create contexts, draft case types and playbooks
+            </label>
             <select v-if="form.scope === 'case'" v-model="form.investigation_ids" multiple size="5" data-testid="token-cases">
               <option v-for="c in cases" :key="c.id" :value="c.id">{{ c.title }}</option>
             </select>
@@ -160,7 +163,7 @@ const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime()
           <div>
             <strong>{{ t.name }}</strong>
             <div class="muted">
-              {{ t.scope === 'case' ? (t.investigation_ids ?? []).map(caseTitle).join(', ') : 'every case' }}
+              {{ t.scope === 'case' ? (t.investigation_ids ?? []).map(caseTitle).join(', ') : t.scope === 'author' ? 'every case · configures' : 'every case' }}
               · expires in {{ daysLeft(t.expires_at) }} days
               · <span :data-testid="`token-last-used-${t.id}`">{{ lastUsed(t.last_used_at) }}</span>
             </div>

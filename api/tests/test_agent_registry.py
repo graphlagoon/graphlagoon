@@ -66,6 +66,8 @@ ALL_ROUTES |= {
     or k == ("GET", "/api/graph-contexts")
     or k == ("GET", "/api/graph-contexts/{context_id}/catalog")
     or "/sources/" in k[1]
+    # Creating and editing a context: apply_config's twin for author-scoped tokens (phase 3).
+    or k in (("POST", "/api/graph-contexts"), ("PUT", "/api/graph-contexts/{context_id}"))
 }
 # Of the graph routes, the two that change an exploration's graph through a tool.
 ALL_ROUTES |= {

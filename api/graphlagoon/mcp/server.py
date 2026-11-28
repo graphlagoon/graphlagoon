@@ -510,8 +510,10 @@ def build_server():
             "sources, with the author's description of what they mean), then "
             "query_context (read-only SQL or Cypher over its tables) or "
             "query_source (one declared source, by name). These four only read. "
-            "whoami says who you act for, what that person may do and what is left to people "
-            "(contexts, case types and access are configured by people, not by a tool). "
+            "whoami says who you act for, what that person may do and what is left to people. "
+            "Configuration: describe_config and validate_config (a dry run) for any token; apply_config "
+            "only with an author-scoped token, and its contexts stay private, its code off and its case "
+            "types and library docs drafts until a person acts. "
             + org_library.READER_NOTES
         ),
     )
@@ -539,6 +541,74 @@ def build_server():
         user = _agent(ctx)
         await _audit_read(user, "whoami")
         return _out(await agent_profile.profile(user, auth.get_current_actor()))
+
+    @tool("describe_config")
+    async def describe_config(ctx: Context, kind: str) -> dict:
+        """The JSON Schema of a configuration ``kind`` you may write with an
+        author token: "context" (a graph context: tables, types, description,
+        enrichments and sources, right-click actions, default look),
+        "case_type" or "library_doc" (playbook, template, mapping), and what
+        apply_config does with one. Read an existing one first: list_contexts /
+        describe_context, get_case_type, get_playbook."""
+        from graphlagoon.services import config_authoring
+
+        _agent(ctx)
+        try:
+            return _out(config_authoring.describe(kind))
+        except config_authoring.AuthoringError as exc:
+            raise _tool_error(exc.code, exc.message) from exc
+
+    @tool("validate_config")
+    async def validate_config(ctx: Context, kind: str, document: dict[str, Any], target: Optional[str] = None) -> dict:
+        """Dry run of apply_config: ``valid`` with the ``problems`` (the same
+        checks saving runs, the warehouse tables included), and what would
+        happen: ``action`` create / update / draft, the fields that change and
+        the code ``held_for_review``. ``target``: the context id to edit, or
+        the slug of the case type / library doc. Writes nothing; any token."""
+        from graphlagoon.services import config_authoring
+
+        user = _agent(ctx)
+        try:
+            return _out(await config_authoring.validate(kind, document, user, target))
+        except config_authoring.AuthoringError as exc:
+            raise _tool_error(exc.code, exc.message) from exc
+
+    @tool("apply_config")
+    async def apply_config(ctx: Context, kind: str, document: dict[str, Any], target: Optional[str] = None) -> dict:
+        """Write configuration (author-scoped tokens only; validate_config
+        first). A "context" is created owned by the person you act for and
+        private to them (they share it), or with ``target`` (its id) edits one
+        of theirs nobody else sees; a program table or open-url action you
+        write is saved turned off until a person turns it on, and cluster
+        programs and custom metrics are refused. A "case_type" or
+        "library_doc" (``target``: its slug) becomes a draft a superuser
+        publishes. Tell the person what is theirs to do next."""
+        from graphlagoon.services import config_authoring
+        from graphlagoon.services.cases import InvestigationError
+
+        user = _agent(ctx)
+        actor = auth.get_current_actor() or {}
+        if actor.get("scope") != "author":
+            raise _tool_error(
+                "AUTHOR_SCOPE_REQUIRED",
+                "Writing configuration needs a token with the author scope (Agents in the account menu; the "
+                "person needs 'Let an agent configure the platform', which an admin grants to a group). "
+                "validate_config and describe_config work with this token.",
+            )
+        if kind == "context" and target is None:
+            await _permission(user, "context.create")
+        try:
+            result = await config_authoring.apply(kind, document, user, actor, target)
+        except config_authoring.AuthoringError as exc:
+            raise _tool_error(exc.code, exc.message) from exc
+        except InvestigationError as exc:
+            raise _tool_error(exc.code, exc.message) from exc
+        except HTTPException as exc:
+            raise _http_tool_error(exc) from exc
+        if result["action"] == "drafted":
+            await audit.record(user, AuditAction.DRAFT_WRITE, resource_type="org_library", resource_id=None,
+                               metadata={"draft": result["draft"], "target": kind, "slug": target})
+        return _out(result)
 
     @tool("list_cases")
     async def list_cases(ctx: Context, status: Optional[str] = None, assignee: Optional[str] = None,
