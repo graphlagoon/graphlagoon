@@ -17,6 +17,7 @@ from graphlagoon.models.schemas import (
 from graphlagoon.services import agent_tokens as service
 from graphlagoon.services import audit
 from graphlagoon.services.audit import AuditAction
+from graphlagoon.services.permissions import check_permission
 from graphlagoon.utils.authz import forbid_agents, require_permission
 
 
@@ -49,6 +50,13 @@ async def create_agent_token(
     data: AgentTokenCreate,
     user_email: str = Depends(require_permission("investigation.agent")),
 ):
+    if data.scope == "author" and not (await check_permission(user_email, "agent.author")).allowed:
+        raise HTTPException(
+            status_code=403,
+            detail={"error": {"code": "PERMISSION_DENIED", "message": (
+                "An author token needs 'Let an agent configure the platform' (agent.author), which an "
+                "admin grants to a group; being a superuser does not grant it."), "details": {}}},
+        )
     max_days = get_settings().agent_token_max_days
     if data.expires_in_days > max_days:
         raise _error(

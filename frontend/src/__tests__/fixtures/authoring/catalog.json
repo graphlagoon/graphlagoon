@@ -1112,6 +1112,10 @@
    "summary": "Annotate entities or items: role {\"role\"} on one entity (values from the case's settings.vocabularies.roles), tag {\"tag\"}, same_as on [keep, drop], hypothesis {\"text\", \"status\"?}, hypothesis_status {\"status\": open | supported | refuted} on a hypothesis id."
   },
   {
+   "name": "apply_config",
+   "summary": "Write configuration (author-scoped tokens only; validate_config first)."
+  },
+  {
    "name": "changes_since",
    "summary": "What changed since an ISO 8601 timestamp (everything when omitted): journal events, items created or with a new version, annotations."
   },
@@ -1126,6 +1130,10 @@
   {
    "name": "create_exploration",
    "summary": "A new exploration in a readable context, saved with its graph: ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its answer is the graph (Cypher returns the relationship variable alone: MATCH (a)-[r]->(b) WHERE \u2026 RETURN r; the nodes at its ends come along); ``nodes`` [{id, type, properties}] and ``edges`` [{id?, source, target, type, properties}] are added on top (or are the whole graph without a query)."
+  },
+  {
+   "name": "describe_config",
+   "summary": "The JSON Schema of a configuration ``kind`` you may write with an author token: \"context\" (a graph context: tables, types, description, enrichments and sources, right-click actions, default look), \"case_type\" or \"library_doc\" (playbook, template, mapping), and what apply_config does with one."
   },
   {
    "name": "describe_context",
@@ -1298,6 +1306,10 @@
   {
    "name": "upload_file",
    "summary": "Add any file to the case as material: the bytes in ``content_base64`` (standard base64, up to agent_upload_max_bytes decoded, 10 MB by default), with its ``filename`` and ``content_type`` (guessed from the name when omitted)."
+  },
+  {
+   "name": "validate_config",
+   "summary": "Dry run of apply_config: ``valid`` with the ``problems`` (the same checks saving runs, the warehouse tables included), and what would happen: ``action`` create / update / draft, the fields that change and the code ``held_for_review``."
   },
   {
    "name": "whoami",

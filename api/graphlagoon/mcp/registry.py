@@ -27,6 +27,12 @@ _CONTEXT_EXPLORATIONS = "/api/graph-contexts/{context_id}/explorations"
 # tool name (``mcp/server.py``) → the human actions it is the twin of.
 TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "whoami": [("GET", "/api/org/agent-profile")],
+    # Configuration (phase 3): the schema and the dry run for any token; apply for author tokens only.
+    "describe_config": [("GET", "/api/org/config-schema/{kind}")],
+    "validate_config": [("POST", "/api/org/config/validate")],
+    "apply_config": [
+        ("POST", "/api/graph-contexts"), ("PUT", "/api/graph-contexts/{context_id}"), ("POST", "/api/org/drafts"),
+    ],
     "list_cases": [("GET", "/api/investigations")],
     "create_case": [("POST", "/api/investigations")],
     "get_case": [("GET", _CASE)],
@@ -147,7 +153,7 @@ AGENT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
 #: ``annotations.readOnlyHint`` so a client can let them run without asking each time.
 READ_ONLY_TOOLS: frozenset[str] = frozenset(
     {tool for tool, routes in TOOL_ROUTES.items() if all(method == "GET" for method, _ in routes)}
-    | {"query_context", "query_source", "compare_tables", "lookup_enrichment"}
+    | {"query_context", "query_source", "compare_tables", "lookup_enrichment", "validate_config"}
 )
 
 #: Writes that can remove what is there (the rest only add or version).

@@ -121,6 +121,8 @@ describe('describeAudit', () => {
     expect(describeAudit(entry('exploration.unshare', { with: 'x' }))).toBe('removed x');
     expect(describeAudit(entry('context.delete', { title: 'T', owner: 'o' }))).toBe('"T" (owner o)');
     expect(describeAudit(entry('context.create', { title: 'T' }))).toBe('"T"');
+    expect(describeAudit(entry('draft.write', { target: 'case_type', slug: 'onboarding', draft: 'draft-case-type-onboarding' }))).toBe('case type "onboarding" proposed (draft-case-type-onboarding)');
+    expect(describeAudit(entry('draft.publish', { target: 'library_doc', slug: 'triage', proposed_by: { agent: 'setup' } }))).toBe('library doc "triage" published, proposed by setup');
     expect(describeAudit(entry('context.update', { title: 'T', fields: ['description', 'context_menu_actions'] }))).toBe('"T": changed description, context_menu_actions');
     expect(describeAudit(entry('precomputed.publish', { name: 'n', provider: 'volume' }))).toBe('n via volume');
     expect(describeAudit(entry('admin.clear_all', { cleared: ['users', 'graph_contexts'] }))).toBe('cleared: users, graph_contexts');

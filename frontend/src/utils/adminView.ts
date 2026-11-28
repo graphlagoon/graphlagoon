@@ -170,6 +170,12 @@ function describeAuditBody(entry: AuditEntry): string {
       return `"${m.label ?? m.slug}" (${m.slug}): ${m.outcomes ?? 0} outcome(s), ${m.fields ?? 0} field(s)`;
     case 'case_type.delete':
       return `${m.slug ?? '?'}`;
+    case 'draft.write':
+      return `${String(m.target ?? '?').replace('_', ' ')} "${m.slug ?? '?'}" proposed (${m.draft ?? '?'})`;
+    case 'draft.publish': {
+      const by = (m.proposed_by ?? {}) as { agent?: string };
+      return `${String(m.target ?? '?').replace('_', ' ')} "${m.slug ?? '?'}" published${by.agent ? `, proposed by ${by.agent}` : ''}`;
+    }
     case 'library.write':
     case 'library.delete':
       return `${m.slug ?? '?'}${m.kind ? ` (${m.kind})` : ''}`;

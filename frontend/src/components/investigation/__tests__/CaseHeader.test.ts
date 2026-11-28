@@ -134,6 +134,8 @@ describe('CaseHeader', () => {
     const chip = getByTestId('case-field-value-limit')
     expect(chip.textContent).toContain('needed to decide')
     expect(chip.classList).toContain('needed')
+    expect((getByTestId('case-decide') as HTMLButtonElement).disabled).toBe(true)
+    expect(getByTestId('case-decide').title).toBe('Fill in first: Requested limit')
     expect(store.offersTrace).toBe(false)
     // no choice in the type: offered only when the graph has amounts (none here)
     store.caseTypes = [{ ...store.caseTypes[0], analysis_defaults: { trace: {} } }] as any
@@ -143,6 +145,7 @@ describe('CaseHeader', () => {
     store.current = { ...store.current!, fields: { limit: 5000 }, missing_fields: [] } as any
     await flushPromises()
     expect(getByTestId('case-field-value-limit').textContent).not.toContain('needed')
+    expect((getByTestId('case-decide') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('is read-only without write access', () => {

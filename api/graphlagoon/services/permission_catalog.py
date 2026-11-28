@@ -28,6 +28,10 @@ class Permission:
     id: str
     label: str  # shown in 403 messages and in the admin matrix
     description: str
+    # "restricted" for a permission nobody holds until an admin grants it to a group.
+    default_mode: str = "everyone"
+    # False: being a superuser does not grant it; only a group rule does.
+    superuser_holds: bool = True
 
 
 PERMISSIONS: tuple[Permission, ...] = (
@@ -100,6 +104,19 @@ PERMISSIONS: tuple[Permission, ...] = (
             "Mint personal tokens that let an AI agent act on investigations "
             "with your access. Only offered when agents are enabled."
         ),
+    ),
+    Permission(
+        id="agent.author",
+        label="Let an agent configure the platform",
+        description=(
+            "Mint an agent token with the author scope: the agent may create graph "
+            "contexts (private to you, code held until a person turns it on) and "
+            "propose case types and library docs as drafts a superuser publishes. "
+            "Nobody holds it until an admin allows a group; being a superuser does "
+            "not grant it."
+        ),
+        default_mode="restricted",
+        superuser_holds=False,
     ),
 )
 

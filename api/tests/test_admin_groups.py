@@ -252,6 +252,7 @@ class TestPermissions:
             "/api/admin/permissions", headers=_headers(SUPERUSER)
         ).json()
         assert [p["id"] for p in payload["items"]] == [
+            "agent.author",
             "context.create",
             "exploration.edit_graph",
             "exploration.save",
@@ -261,7 +262,9 @@ class TestPermissions:
             "investigation.share",
             "investigation.upload",
         ]
-        assert all(p["mode"] == "everyone" and p["rules"] == [] for p in payload["items"])
+        # Every permission is open until an admin writes a rule, but letting an agent configure.
+        assert all(p["mode"] == ("restricted" if p["id"] == "agent.author" else "everyone") and p["rules"] == []
+                   for p in payload["items"])
         assert all(p["label"] and p["description"] for p in payload["items"])
 
     def test_put_round_trip_with_group_name(self, client):

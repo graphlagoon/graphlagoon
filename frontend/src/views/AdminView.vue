@@ -155,12 +155,15 @@ const caseTypeBusy = ref(false);
 async function loadLibrary() {
   libraryError.value = null;
   try {
-    library.value = await api.getOrgLibrary();
+    // Drafts are listed only when asked for: they are proposals, not guidance.
+    const [docs, drafts] = await Promise.all([api.getOrgLibrary(), api.getOrgLibrary('draft')]);
+    library.value = [...docs, ...drafts];
   } catch (e) {
     libraryError.value = (e as Error).message || 'Failed to load the library';
   }
 }
 function editDoc(doc: OrgLibraryDoc) {
+  if (doc.kind === 'draft') return; // drafts are reviewed and published whole, in their own list
   libraryDraft.value = { slug: doc.slug, title: doc.title, kind: doc.kind, body: doc.body, isNew: false };
 }
 function newDoc() {
@@ -177,6 +180,50 @@ async function saveDoc(d: LibraryDraft) {
     toast.error(errorText(e, 'Save failed'));
   }
 }
+/** Agents' proposals (phase 3): a draft is JSON {target, slug, spec, proposed_by}; publishing is a superuser's act. */
+interface DraftBody { target: 'case_type' | 'library_doc'; slug: string; spec: Record<string, unknown>; proposed_by?: { agent?: string; for?: string; at?: string } }
+const drafts = computed(() =>
+  library.value
+    .filter((d) => d.kind === 'draft')
+    .map((doc) => {
+      let body: DraftBody | null = null;
+      try {
+        body = JSON.parse(doc.body) as DraftBody;
+      } catch {
+        /* shown with the raw body */
+      }
+      return { doc, body };
+    }),
+);
+const libraryDocs = computed(() => library.value.filter((d) => d.kind !== 'draft'));
+const openDraft = ref<string | null>(null);
+async function publishDraft(doc: OrgLibraryDoc, body: DraftBody | null) {
+  const what = body ? `${body.target === 'case_type' ? 'case type' : 'library doc'} "${body.slug}"` : doc.slug;
+  const replaces = body && (body.target === 'case_type' ? caseTypes.value.some((t) => t.slug === body.slug) : library.value.some((d) => d.slug === body.slug));
+  const ok = await confirmAction({
+    title: 'Publish draft',
+    message: `Publish the ${what}${replaces ? ', replacing the one in use' : ''}? Everyone sees it from now on.`,
+    confirmLabel: 'Publish',
+  });
+  if (!ok) return;
+  try {
+    await api.publishAdminDraft(doc.slug);
+    toast.success(`Published ${what}`);
+    await Promise.all([loadLibrary(), loadCaseTypes()]);
+  } catch (e) {
+    toast.error(errorText(e, 'Publish failed'));
+  }
+}
+async function discardDraft(doc: OrgLibraryDoc) {
+  if (!(await confirmAction({ title: 'Discard draft', message: 'Discard this draft? Nothing it proposes is applied.', confirmLabel: 'Discard', danger: true }))) return;
+  try {
+    await api.deleteAdminLibraryDoc(doc.slug);
+    await loadLibrary();
+  } catch (e) {
+    toast.error(errorText(e, 'Discard failed'));
+  }
+}
+
 async function deleteDoc(doc: OrgLibraryDoc) {
   const what = doc.seeded ? null : 'Delete this doc? A built-in playbook with the same slug shows again.';
   if (what && !(await confirmAction({ title: 'Delete library doc', message: what, confirmLabel: 'Delete', danger: true }))) return;
@@ -751,9 +798,32 @@ function openGraph(id: string) {
         it. Each editor has a <b>?</b> reference and <b>Ask an AI</b>.
       </p>
       <div v-if="libraryError" class="error">{{ libraryError }}</div>
+      <div v-if="drafts.length" class="card drafts" data-testid="admin-drafts">
+        <h3>Drafts from agents <span class="muted">· {{ drafts.length }} waiting</span></h3>
+        <p class="muted">An agent with an author token proposed these. Nothing changes until you publish one.</p>
+        <div v-for="{ doc, body } in drafts" :key="doc.slug" class="list-item draft" :data-draft-slug="doc.slug">
+          <div class="list-item-content">
+            <div class="list-item-title">
+              {{ body ? (body.target === 'case_type' ? 'Case type' : 'Library doc') : 'Draft' }} <code>{{ body?.slug ?? doc.slug }}</code>
+              <template v-if="body?.spec?.label || body?.spec?.title"> · {{ body.spec.label ?? body.spec.title }}</template>
+            </div>
+            <div class="list-item-subtitle">
+              <template v-if="body?.proposed_by">by {{ body.proposed_by.agent ?? 'an agent' }} for {{ body.proposed_by.for }}</template>
+              <template v-if="doc.updated_at"> · {{ formatRelative(doc.updated_at) }}</template>
+              <template v-if="body && (body.target === 'case_type' ? caseTypes.some((t) => t.slug === body!.slug) : libraryDocs.some((d) => d.slug === body!.slug))"> · replaces the one in use</template>
+            </div>
+            <pre v-if="openDraft === doc.slug" class="draft-body" data-testid="admin-draft-body">{{ body ? JSON.stringify(body.spec, null, 2) : doc.body }}</pre>
+          </div>
+          <div class="list-item-actions">
+            <button type="button" class="btn btn-secondary btn-sm" :data-testid="`admin-draft-review-${doc.slug}`" @click="openDraft = openDraft === doc.slug ? null : doc.slug">{{ openDraft === doc.slug ? 'Hide' : 'Review' }}</button>
+            <button type="button" class="btn btn-primary btn-sm" :disabled="!body" :data-testid="`admin-draft-publish-${doc.slug}`" @click="publishDraft(doc, body)">Publish</button>
+            <button type="button" class="btn btn-outline btn-sm" :data-testid="`admin-draft-discard-${doc.slug}`" @click="discardDraft(doc)">Discard</button>
+          </div>
+        </div>
+      </div>
       <div class="two-cols">
         <div class="card" data-testid="admin-library-list">
-          <div v-for="doc in library" :key="doc.slug" class="list-item" :data-library-slug="doc.slug">
+          <div v-for="doc in libraryDocs" :key="doc.slug" class="list-item" :data-library-slug="doc.slug">
             <div class="list-item-content">
               <div class="list-item-title">{{ doc.title }} <code>{{ doc.slug }}</code></div>
               <div class="list-item-subtitle">{{ doc.kind }}<template v-if="doc.seeded"> · seeded</template><template v-else-if="doc.updated_at"> · edited {{ formatRelative(doc.updated_at) }}</template></div>
@@ -955,5 +1025,22 @@ function openGraph(id: string) {
 
 .header-flag[data-present="true"] {
   opacity: 1;
+}
+.drafts {
+  margin-bottom: 1rem;
+  border-left: 3px solid var(--warning-color, #f59e0b);
+}
+.drafts h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+}
+.draft-body {
+  max-height: 18rem;
+  overflow: auto;
+  font-size: 0.75rem;
+  background: var(--bg-secondary, #f6f6f6);
+  padding: 0.5rem;
+  border-radius: 4px;
+  white-space: pre-wrap;
 }
 </style>

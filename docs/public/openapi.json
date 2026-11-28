@@ -581,6 +581,47 @@
         }
       }
     },
+    "/graphlagoon/api/admin/drafts/{slug}/publish": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Publish Draft",
+        "description": "Publishes an agent's draft: it becomes the case type or library doc it proposes (replacing\none with that slug), and the draft goes. Discard one with DELETE /library/{slug}.",
+        "operationId": "admin_publish_draft",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/admin/case-types/{slug}": {
       "put": {
         "tags": [
@@ -7601,6 +7642,127 @@
         }
       }
     },
+    "/graphlagoon/api/org/config-schema/{kind}": {
+      "get": {
+        "tags": [
+          "org"
+        ],
+        "summary": "Get Config Schema",
+        "description": "The JSON Schema of a configuration kind an agent may write (`context`, `case_type`,\n`library_doc`) and what applying one does.",
+        "operationId": "org_get_config_schema",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/org/config/validate": {
+      "post": {
+        "tags": [
+          "org"
+        ],
+        "summary": "Validate Config",
+        "description": "Dry run: the checks saving the document would run, and what it would do (create, update\nor draft; the fields that change; the code held for review). Writes nothing.",
+        "operationId": "org_validate_config",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/org/drafts": {
+      "post": {
+        "tags": [
+          "org"
+        ],
+        "summary": "Create Draft",
+        "description": "Proposes a case type or a library doc (`target`: its slug) as a draft a superuser publishes.",
+        "operationId": "org_create_draft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/org/library": {
       "get": {
         "tags": [
@@ -8452,7 +8614,8 @@
             "type": "string",
             "enum": [
               "user",
-              "case"
+              "case",
+              "author"
             ],
             "title": "Scope",
             "default": "user"
@@ -9943,6 +10106,36 @@
         ],
         "title": "ColumnInfo",
         "description": "Information about a table column."
+      },
+      "ConfigDocument": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "document": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Document"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "document"
+        ],
+        "title": "ConfigDocument"
       },
       "CypherQueryRequest": {
         "properties": {
