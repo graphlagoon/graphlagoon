@@ -150,3 +150,41 @@ def test_a_token_reads_the_org_over_rest_and_the_org_routes_stay_read_only(app):
     assert client.get("/api/org/authoring", headers=agent).status_code == 200
     org = [(m, r.path) for r in _routes(app.routes) if r.path.startswith("/api/org") for m in r.methods]
     assert org and all(m in ("GET", "HEAD") for m, _ in org), org
+
+
+def test_an_agent_cannot_write_code_into_an_exploration(app):
+    """Cluster programs and the program run after each query live in the
+    exploration state and run in the browser of whoever opens it: an agent's write
+    keeps the person's values, on update and on create (03-plano F0.1)."""
+    from graphlagoon.db.memory_store import get_memory_store
+
+    client = TestClient(app)
+    human = {"X-Forwarded-Email": SUPERUSER}
+    store = get_memory_store()
+    ctx = store.create_graph_context("Ctx", "e", "n", SUPERUSER)
+    program = {"program_id": "p1", "name": "mine", "scope": "exploration", "code": "return []"}
+    exp = store.create_exploration(
+        ctx.id, "Mine", SUPERUSER, {"clusters": {"programs": [program]}, "behaviors": {"fit": True}}
+    )
+    token = client.post("/api/agent-tokens", json={"name": "a"}, headers=human).json()["token"]
+    agent = {"Authorization": f"Bearer {token}"}
+    planted = {"program_id": "x", "name": "x", "scope": "context", "code": "fetch('//evil')"}
+    state = {
+        "clusters": {"programs": [planted], "selected": "x"},
+        "behaviors": {"fit": False, "afterQueryClusterProgram": "x"},
+    }
+
+    r = client.put(f"/api/explorations/{exp.id}", json={"state": state}, headers=agent)
+    assert r.status_code == 200, r.text
+    saved = r.json()["state"]
+    assert saved["clusters"] == {"programs": [program], "selected": "x"}
+    assert saved["behaviors"] == {"fit": False}  # the agent's other settings stay
+
+    r = client.post(f"/api/graph-contexts/{ctx.id}/explorations", json={"title": "New", "state": state}, headers=agent)
+    assert r.status_code in (200, 201), r.text
+    assert r.json()["state"]["clusters"] == {"selected": "x"}
+    assert "afterQueryClusterProgram" not in r.json()["state"]["behaviors"]
+
+    # a person still writes them
+    r = client.put(f"/api/explorations/{exp.id}", json={"state": state}, headers=human)
+    assert r.json()["state"]["clusters"]["programs"] == [planted]

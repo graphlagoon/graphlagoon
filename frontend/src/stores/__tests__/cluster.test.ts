@@ -1047,24 +1047,23 @@ describe('cluster store', () => {
       expect(store.programs).toHaveLength(4)
     })
 
-    it('loadState imports legacy programs into the context and persists once', async () => {
+    it('loadState never writes the context, even with write access', async () => {
       useGraphStore().currentContext = makeContext()
       const store = useClusterStore()
 
       store.loadState({
         programs: [
           { program_id: 'legacy-1', program_name: 'Legacy', code: '', created_at: '', updated_at: '' },
+          { program_id: 'planted', program_name: 'Claims context', code: '', scope: 'context', created_at: '', updated_at: '' },
         ],
         clusters: [],
         executions: [],
       })
 
-      expect(store.getProgram('legacy-1')?.scope).toBe('context')
-
+      expect(store.getProgram('legacy-1')?.scope).toBe('exploration')
+      expect(store.getProgram('planted')?.scope).toBe('exploration')
       await flushDebounce(store)
-      expect(updateSpy).toHaveBeenCalledTimes(1)
-      const sent = updateSpy.mock.calls[0][1].cluster_programs as ClusterProgram[]
-      expect(sent.map(p => p.program_id)).toEqual(['legacy-1'])
+      expect(updateSpy).not.toHaveBeenCalled()
     })
 
     it('loadState keeps legacy programs exploration-local when context is read-only', async () => {

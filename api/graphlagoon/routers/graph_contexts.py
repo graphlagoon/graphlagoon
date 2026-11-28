@@ -143,6 +143,20 @@ async def _validate_or_400(
         )
 
 
+async def _audit_context_write(user_email: str, action: str, context, data, session=None) -> None:
+    """One audit line per context create or update: who, and which fields
+    changed (an agent's write carries its token, see services/audit.record)."""
+    fields = sorted(data.model_dump(exclude_unset=True)) if data is not None else None
+    await audit.record(
+        user_email,
+        action,
+        resource_type="graph_context",
+        resource_id=context.id,
+        metadata={"title": context.title, **({"fields": fields} if fields is not None else {})},
+        session=session,
+    )
+
+
 async def _check_enrichment_tables(request: Request, new, stored, context) -> None:
     """Attaching or changing an enrichment table takes ``context.create`` and a
     table inside the author's scope; a writer without it may only remove, and
@@ -476,6 +490,8 @@ async def create_graph_context(
                 owner_email=user_email,
             )
             session.add(context)
+            await session.flush()
+            await _audit_context_write(user_email, AuditAction.CONTEXT_CREATE, context, None, session)
             await session.commit()
             await session.refresh(context)
             await session.refresh(context, ["shares"])
@@ -505,6 +521,7 @@ async def create_graph_context(
             edge_semantics=data.edge_semantics.model_dump(),
             owner_email=user_email,
         )
+        await _audit_context_write(user_email, AuditAction.CONTEXT_CREATE, context, None)
         return context_to_response(context, user_email)
 
 
@@ -654,6 +671,7 @@ async def update_graph_context(
             if data.edge_semantics is not None:
                 context.edge_semantics = data.edge_semantics.model_dump()
 
+            await _audit_context_write(user_email, AuditAction.CONTEXT_UPDATE, context, data, session)
             await session.commit()
             await session.refresh(context)
             await session.refresh(context, ["shares"])
@@ -742,6 +760,7 @@ async def update_graph_context(
             updates["edge_semantics"] = data.edge_semantics.model_dump()
 
         context = store.update_graph_context(context_id, **updates)
+        await _audit_context_write(user_email, AuditAction.CONTEXT_UPDATE, context, data)
         return context_to_response(context, user_email)
 
 

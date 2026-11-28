@@ -50,6 +50,35 @@ def _docx(data: bytes) -> Optional[str]:
     return text or None
 
 
+def _html(text: str) -> str:
+    """What a person reads on the page: no markup, scripts or styles, so search
+    matches the words and an agent reading it does not pay for the CSS."""
+    from html.parser import HTMLParser
+
+    class _Visible(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.parts: list[str] = []
+            self.hidden = 0
+
+        def handle_starttag(self, tag, attrs):
+            if tag in ("script", "style", "template", "noscript"):
+                self.hidden += 1
+
+        def handle_endtag(self, tag):
+            if tag in ("script", "style", "template", "noscript") and self.hidden:
+                self.hidden -= 1
+
+        def handle_data(self, data):
+            if not self.hidden and data.strip():
+                self.parts.append(" ".join(data.split()))
+
+    parser = _Visible()
+    parser.feed(text)
+    parser.close()
+    return "\n".join(parser.parts)
+
+
 def extract(data: bytes, name: str, content_type: Optional[str]) -> Optional[str]:
     """The text of ``data`` or None. Text formats are capped at MAX_TEXT_BYTES."""
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
@@ -58,5 +87,8 @@ def extract(data: bytes, name: str, content_type: Optional[str]) -> Optional[str
     if ext == "docx" or (content_type or "").endswith("wordprocessingml.document"):
         return _docx(data)
     if is_text(name, content_type):
-        return decode(data[:MAX_TEXT_BYTES])
+        text = decode(data[:MAX_TEXT_BYTES])
+        if ext in ("html", "htm") or (content_type or "").startswith("text/html"):
+            return _html(text)
+        return text
     return None
