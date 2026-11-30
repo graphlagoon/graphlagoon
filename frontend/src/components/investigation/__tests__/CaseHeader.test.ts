@@ -134,8 +134,9 @@ describe('CaseHeader', () => {
     const chip = getByTestId('case-field-value-limit')
     expect(chip.textContent).toContain('needed to decide')
     expect(chip.classList).toContain('needed')
-    expect((getByTestId('case-decide') as HTMLButtonElement).disabled).toBe(true)
-    expect(getByTestId('case-decide').title).toBe('Fill in first: Requested limit')
+    // An outcome that keeps the case open (ask for the document) is how the value arrives.
+    expect((getByTestId('case-decide') as HTMLButtonElement).disabled).toBe(false)
+    expect(getByTestId('case-decide').title).toBe('To close the case, fill in first: Requested limit')
     expect(store.offersTrace).toBe(false)
     // no choice in the type: offered only when the graph has amounts (none here)
     store.caseTypes = [{ ...store.caseTypes[0], analysis_defaults: { trace: {} } }] as any
@@ -145,7 +146,7 @@ describe('CaseHeader', () => {
     store.current = { ...store.current!, fields: { limit: 5000 }, missing_fields: [] } as any
     await flushPromises()
     expect(getByTestId('case-field-value-limit').textContent).not.toContain('needed')
-    expect((getByTestId('case-decide') as HTMLButtonElement).disabled).toBe(false)
+    expect(getByTestId('case-decide').title).toBe('')
   })
 
   it('says in the header when an agent decided the case, naming the person it acted for', () => {

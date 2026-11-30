@@ -55,6 +55,20 @@ describe('DecisionPanel · an agent proposal (06 P8)', () => {
     })
   })
 
+  it('a missing required field blocks only an outcome that closes the case', async () => {
+    const store = useInvestigationStore()
+    store.current = { ...store.current!, missing_fields: [{ id: 'limit', label: 'Requested limit' }] } as any
+    store.annotations = [PROPOSAL] as any // monitor: keeps the case open
+    const { getByTestId, queryByTestId } = render(DecisionPanel)
+    expect(getByTestId('decision-outcome-needs-escalate').title).toBe('Fill in Requested limit first')
+    expect(getByTestId('decision-missing-hint').textContent).toContain('Requested limit is still empty')
+    expect(queryByTestId('decision-missing-fields')).toBeNull()
+    expect((getByTestId('decision-record') as HTMLButtonElement).disabled).toBe(false)
+    await fireEvent.click(getByTestId('decision-outcome-escalate'))
+    expect(getByTestId('decision-missing-fields').textContent).toContain('Requested limit')
+    expect((getByTestId('decision-record') as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('dismissing rejects the proposal and the panel is the person\'s own again', async () => {
     useInvestigationStore().annotations = [PROPOSAL] as any
     const { getByTestId, queryByTestId } = render(DecisionPanel)

@@ -309,6 +309,16 @@ async def _serialize(session, item: Any, user_email: str, versions: Optional[lis
     return serialize_item(item, versions, await sources_readable(item, user_email))
 
 
+def evidence_numbers(items: list[dict]) -> dict[tuple[str, int], str]:
+    """E1, E2… by pin order over the case's items, keyed ``(item_id, version)``:
+    the numbers a person sees in the dossier (frontend utils/caseShortIds)."""
+    pins = sorted(
+        ((str(i["id"]), v["version"], str(v.get("pinned_at") or "")) for i in items for v in i.get("pinned") or []),
+        key=lambda p: p[2],
+    )
+    return {(item_id, version): f"E{n}" for n, (item_id, version, _) in enumerate(pins, 1)}
+
+
 async def list_items(
     investigation_id: UUID,
     user_email: str,

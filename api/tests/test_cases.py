@@ -110,7 +110,7 @@ def test_deadline_follows_the_sla_hours(client, monkeypatch):
     monkeypatch.setattr(service, "_clock", lambda: alert + timedelta(days=10))
     sla = {"open": 45 * 24, "analysis": 45 * 24}
     inv = _case(client, sla_hours=sla, alert_at=alert.isoformat())
-    assert inv["deadline"] == {"phase": "open", "due_at": "2026-02-15T00:00:00", "hours_left": 840, "days_left": 35,
+    assert inv["deadline"] == {"phase": "open", "source": "sla", "due_at": "2026-02-15T00:00:00", "hours_left": 840, "days_left": 35,
                                "total_hours": 1080, "urgent": False, "overdue": False}
     url = f"/api/investigations/{inv['id']}"
     analysis = client.patch(url, json={"status": "analysis"}, headers=h(OWNER)).json()

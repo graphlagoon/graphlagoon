@@ -180,7 +180,7 @@ CASE_TYPES: dict[str, dict] = {
             {"id": "reason_code", "label": "Reason code", "type": "enum", "options": ["10.4", "13.1", "4837", "4853"], "required": True, "in_queue": True},
             {"id": "amount", "label": "Amount", "type": "money", "required": True, "in_queue": True},
             {"id": "network", "label": "Network", "type": "enum", "options": ["Visa", "Mastercard", "Amex", "Discover"], "in_queue": True},
-            {"id": "network_deadline", "label": "Network deadline", "type": "date", "in_queue": True},
+            {"id": "network_deadline", "label": "Network deadline", "type": "date", "in_queue": True, "is_deadline": True},
         ],
         "sla_hours": {"open": 168, "analysis": 336},
     },

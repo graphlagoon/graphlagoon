@@ -273,6 +273,7 @@ def transpile_cypher_to_sql(
     # Parse the OpenCypher query
     parser = OpenCypherParser()
     ast = parser.parse(cypher_query)
+    _refuse_properties_in_where_patterns(ast)
 
     try:
         plan = LogicalPlan.process_query_tree(ast, schema)
@@ -338,6 +339,35 @@ def transpile_cypher_to_sql(
     sql = renderer.render_plan(plan)
 
     return sql
+
+
+def _ast_children(node: object):
+    values = node.__dict__.values() if hasattr(node, "__dict__") else ()
+    for value in values:
+        for child in value if isinstance(value, (list, tuple)) else (value,):
+            if hasattr(child, "__dict__") and not isinstance(child, type):
+                yield child
+
+
+def _refuse_properties_in_where_patterns(ast: object) -> None:
+    """The transpiler drops ``{…}`` properties on a node or a relationship of a
+    pattern inside WHERE (``WHERE (p)-->(:Company {node_id: 'x'})``): the query
+    would silently return every match of the MATCH. Refuse it and say the form
+    that works (seen in an agent trial, 2026-11-29)."""
+    stack, seen = [ast], set()
+    while stack:
+        node = stack.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if type(node).__name__ == "QueryExpressionExists":
+            if any(getattr(e, "inline_properties", None) for e in getattr(node, "pattern_entities", None) or []):
+                raise ValueError(
+                    "Properties inside a WHERE pattern ({…}) are not applied, so the query would return every "
+                    "match. Match that node in its own MATCH instead: "
+                    "MATCH (p)-->(b:Company {node_id: 'boreal'}) MATCH (p)-[r]->(c) RETURN r"
+                )
+        stack.extend(_ast_children(node))
 
 
 # Regex to find relationship alias in patterns like [r], [r:TYPE], [:TYPE]

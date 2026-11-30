@@ -8,6 +8,7 @@ import {
   caseTitle,
   deadlineElapsed,
   deadlineOf,
+  deadlineOrigin,
   deadlineText,
   itemKindLabel,
 } from '@/utils/investigationStatus'
@@ -37,7 +38,10 @@ describe('investigationStatus labels', () => {
 
   it('reads the server deadline in hours, with its urgency, and spells it with the phase name', () => {
     const d = deadlineOf(inv(deadline(840, 1080)))!
-    expect(d).toEqual({ phase: 'open', hoursLeft: 840, daysLeft: 35, totalHours: 1080, dueAt: '2026-02-15T00:00:00', urgent: false, overdue: false })
+    expect(d).toEqual({ phase: 'open', hoursLeft: 840, daysLeft: 35, totalHours: 1080, dueAt: '2026-02-15T00:00:00', source: 'sla', urgent: false, overdue: false })
+    // a network's date (the type's deadline field) is named in the tooltip, the SLA hours otherwise
+    expect(deadlineOrigin(d!)).toBe('1080 h of SLA since the alert')
+    expect(deadlineOrigin({ ...d!, source: 'network_deadline' }, [{ id: 'network_deadline', label: 'Network deadline' }])).toBe("the case's Network deadline")
     expect(deadlineText(d)).toBe('open · 35 d')
     expect(deadlineElapsed(d)).toBeCloseTo((240 / 1080) * 100)
     const soon = deadlineOf(inv(deadline(14, 24)))!
