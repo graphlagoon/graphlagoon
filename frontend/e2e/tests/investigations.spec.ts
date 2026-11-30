@@ -93,7 +93,7 @@ test.describe('Investigations', () => {
     await seedCaseTypes(page, [
       caseType('fraud_ring', {
         label: 'Fraud ring',
-        fields: [{ id: 'alert_id', label: 'Alert', type: 'text', options: [], required: true, in_queue: true }],
+        fields: [{ id: 'alert_id', label: 'Alert', type: 'text', options: [], required: true, required_at: 'open', in_queue: true }],
       }),
     ]);
     await seedInvestigations(page, [], {}, [exploration], {
