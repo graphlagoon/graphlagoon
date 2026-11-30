@@ -134,12 +134,16 @@ def test_a_case_copies_its_type_and_keeps_its_fields_valid(client):
     early = client.post("/api/investigations", json={"title": "x", "case_type": "merchant_review"}, headers=h(USER))
     assert early.status_code == 201 and early.json()["missing_fields"] == [{"id": "merchant_id", "label": "Merchant"}]
     early_url = f"/api/investigations/{early.json()['id']}"
-    decision = {"outcome": "block_terminal", "rationale": "Chargebacks above the limit"}
-    refused = client.post(f"{early_url}/decisions", json=decision, headers=h(USER))
+    closing = {"outcome": "terminate", "rationale": "Chargebacks above the limit"}
+    refused = client.post(f"{early_url}/decisions", json=closing, headers=h(USER))
     assert refused.status_code == 422 and refused.json()["detail"]["error"]["code"] == "FIELD_REQUIRED"
     assert "Merchant" in refused.json()["detail"]["error"]["message"]
-    proposal = {"kind": "decision_proposal", "value": {**decision}}
+    proposal = {"kind": "decision_proposal", "value": {**closing}}
     assert client.post(f"{early_url}/annotations", json=proposal, headers=h(USER)).json()["detail"]["error"]["code"] == "FIELD_REQUIRED"
+    # M2 trial: the outcome that keeps the case open is how the missing value is obtained.
+    decision = {"outcome": "block_terminal", "rationale": "Chargebacks above the limit"}
+    keeps_open = {"kind": "decision_proposal", "value": {**decision}}
+    assert client.post(f"{early_url}/annotations", json=keeps_open, headers=h(USER)).status_code == 201
     filled = client.patch(early_url, json={"fields": {"merchant_id": "M-1"}}, headers=h(USER)).json()
     assert filled["missing_fields"] == [] and client.post(f"{early_url}/decisions", json=decision, headers=h(USER)).status_code == 200
     # A type may still ask for a field at opening.
@@ -241,6 +245,29 @@ def test_sla_hours_give_a_deadline_with_urgency(client, monkeypatch):
     assert page["total"] == 1 and page["counts"]["urgent"] == page["counts"]["overdue"] == 1
     stored.status = "analysis"  # the analysis phase adds its hours
     assert cases.deadline_of(stored)["total_hours"] == 144 and not cases.deadline_of(stored)["urgent"]
+
+
+def test_a_deadline_field_wins_over_the_sla_hours(client, monkeypatch):
+    """M2 trial: a chargeback opened with the network's deadline 36 days away
+    showed "overdue" because the SLA hours ran from the disputed sale."""
+    spec = {
+        "label": "Chargeback",
+        "sla_hours": {"open": 48},
+        "fields": [{"id": "network_deadline", "label": "Network deadline", "type": "date", "is_deadline": True}],
+    }
+    assert _put(client, "chargeback", spec).status_code == 200
+    sale = datetime(2026, 11, 2, 21, 0)
+    inv = _case(client, case_type="chargeback", occurred_at=sale.isoformat(), fields={"network_deadline": "2026-12-08"})
+    stored = InMemoryStore.get_instance().get_investigation(__import__("uuid").UUID(inv["id"]))
+    monkeypatch.setattr(cases, "_clock", lambda: datetime(2026, 11, 22, 12, 0))
+    d = cases.deadline_of(stored)
+    assert d["source"] == "network_deadline" and d["due_at"] == datetime(2026, 12, 8, 23, 59, 59)
+    assert (d["overdue"], d["urgent"], d["days_left"]) == (False, False, 17)
+    stored.fields = {}  # no date yet: the hours apply
+    assert cases.deadline_of(stored)["source"] == "sla" and cases.deadline_of(stored)["overdue"] is True
+
+    bad = {**spec, "fields": [{"id": "n", "label": "N", "type": "text", "is_deadline": True}]}
+    assert _put(client, "chargeback", bad).status_code == 422
 
 
 def test_roles_multi_keeps_several_roles_per_entity(client):

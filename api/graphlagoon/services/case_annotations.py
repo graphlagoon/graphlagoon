@@ -120,10 +120,11 @@ async def _check_proposal(inv: Any, value: dict) -> None:
     from graphlagoon.services import case_types
 
     kind = await case_types.require_case_type(inv.case_type)
-    case_types.require_fields_to_decide(kind, inv.fields)
     if kind["outcomes"] and value.get("outcome") not in {o["id"] for o in kind["outcomes"]}:
         ids = ", ".join(o["id"] for o in kind["outcomes"])
         raise InvestigationError(422, "UNKNOWN_OUTCOME", f"The {kind['label']} type decides one of: {ids}")
+    closes = next((o["closes_case"] for o in kind["outcomes"] if o["id"] == value.get("outcome")), value.get("closes_case", True))
+    case_types.require_fields_to_decide(kind, inv.fields, bool(closes))
     actions = {a["id"] for a in kind["actions"]}
     for t in value.get("tasks") or []:
         if isinstance(t, dict) and t.get("action") and t["action"] not in actions:

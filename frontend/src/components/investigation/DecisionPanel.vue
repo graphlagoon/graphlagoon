@@ -111,7 +111,10 @@ async function dismiss() {
 const retentionYears = computed(
   () => store.caseType?.retention_years ?? window.__GRAPH_LAGOON_CONFIG__?.investigation_retention_years ?? 10,
 );
-const ready = computed(() => !!rationale.value.trim() && ownWords.value && (outcomes.value.length ? !!chosen.value : !!freeLabel.value.trim()));
+/** Required fields not filled yet: they block an outcome that closes the case, not one that keeps it open. */
+const missing = computed(() => store.current?.missing_fields ?? []);
+const blockedByFields = computed(() => closes.value && missing.value.length > 0);
+const ready = computed(() => !blockedByFields.value && !!rationale.value.trim() && ownWords.value && (outcomes.value.length ? !!chosen.value : !!freeLabel.value.trim()));
 
 async function record() {
   if (!ready.value || busy.value) return;
@@ -162,12 +165,16 @@ async function record() {
     </div>
     <fieldset>
       <legend>1 · Outcome</legend>
+      <p v-if="missing.length && outcomes.some((o) => o.closes_case)" class="muted hint" data-testid="decision-missing-hint">
+        {{ missing.map((m) => m.label).join(', ') }} {{ missing.length > 1 ? 'are' : 'is' }} still empty: an outcome that keeps the case open can be recorded now; one that closes it waits for the value.
+      </p>
       <template v-if="outcomes.length">
         <label v-for="o in outcomes" :key="o.id" class="outcome">
           <input v-model="outcome" type="radio" :value="o.id" :data-testid="`decision-outcome-${o.id}`" />
           <span>
             {{ o.label }}
             <span v-if="o.closes_case" class="flag">closes the case</span>
+            <span v-if="o.closes_case && missing.length" class="flag needs" :title="`Fill in ${missing.map((m) => m.label).join(', ')} first`" :data-testid="`decision-outcome-needs-${o.id}`">needs a field</span>
             <span v-if="o.requires_review" class="flag">four eyes</span>
             <span v-if="o.description" class="muted block">{{ o.description }}</span>
           </span>
@@ -206,6 +213,9 @@ async function record() {
       Waits for {{ reviewer.trim() || 'another person with write access' }} to approve it in the dossier{{ closes ? '; the case closes then' : '' }}.
     </p>
     <p v-if="store.caseType?.notice" class="notice" data-testid="decision-notice">{{ store.caseType.notice }}</p>
+    <p v-if="blockedByFields" class="error-message" data-testid="decision-missing-fields">
+      Fill in {{ missing.map((m) => m.label).join(', ') }} in the case header before an outcome that closes the case; one that keeps it open can be recorded now.
+    </p>
     <p v-if="error" class="error-message">{{ error }}</p>
     <div class="actions">
       <button type="button" class="btn btn-outline btn-sm" data-testid="decision-cancel" @click="emit('cancel')">Cancel</button>
@@ -256,6 +266,21 @@ legend,
   font-size: 11px;
   background: var(--color-primary-subtle);
   color: var(--color-primary);
+}
+
+.flag {
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 0 0 var(--space-2, 8px);
+  font-size: 12px;
+}
+
+.flag.needs {
+  background: transparent;
+  border: 1px solid var(--color-deadline-warn);
+  color: var(--color-deadline-warn);
 }
 
 .block {

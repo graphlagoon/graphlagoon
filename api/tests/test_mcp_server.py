@@ -222,6 +222,7 @@ async def test_agent_works_the_case_end_to_end(env):
             assert DOC in await _resource(client, f"case://{cid}/items/{doc['id']}")
             pinned = await _tool(client, "pin_evidence", investigation_id=cid, item_id=doc["id"], label="E1")
             assert pinned["pinned_by"] == OWNER and pinned["version"] == 1
+            assert pinned["evidence"] == "E1"  # the number a brief or a rationale cites
 
             # 7. what changed since the start, and since now
             changes = await _tool(client, "changes_since", investigation_id=cid, since=t0)
@@ -433,6 +434,7 @@ async def test_claude_code_works_a_case_from_the_alert_to_the_proposed_decision(
                 imported = await _tool(client, "upload_file", investigation_id=target, filename="signups.csv", text=text,
                                        mapping={"as": "graph", "spec": SIGNUPS})
                 assert imported["mapping"]["as"] == "graph"
+                assert imported["shown_as"].startswith("nodes and edges on the case canvas")
             graph = await _tool(client, "get_graph", investigation_id=cid)
             phone = "Phone:4155550100"  # the phone normalizer keeps digits: the same id in both cases
             assert phone in {n["uid"] for n in graph["nodes"]}

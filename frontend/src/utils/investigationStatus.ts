@@ -116,6 +116,8 @@ export interface Deadline {
   /** Hours of the phases counted so far (the bar's 100%). */
   totalHours: number;
   dueAt: string;
+  /** "sla" (the type's hours), or the id of the date field the case is due on. */
+  source: string;
   /** Under 20% of the SLA left, or overdue (the server decides). */
   urgent: boolean;
   overdue: boolean;
@@ -131,6 +133,7 @@ export function deadlineOf(inv: Investigation): Deadline | null {
     daysLeft: d.days_left,
     totalHours: d.total_hours ?? Math.max(d.hours_left, 1),
     dueAt: d.due_at,
+    source: d.source ?? 'sla',
     urgent: !!d.urgent,
     overdue: !!d.overdue,
   };
@@ -141,6 +144,12 @@ export function deadlineText(d: Deadline): string {
   const phase = PHASE_LABELS[d.phase];
   const span = (h: number) => (h < 48 ? `${h} h` : `${Math.floor(h / 24)} d`);
   return d.hoursLeft < 0 ? `${phase} · overdue by ${span(-d.hoursLeft)}` : `${phase} · ${span(d.hoursLeft)}`;
+}
+
+/** Where the date comes from, for a tooltip: the SLA hours, or the field a network or a regulator set. */
+export function deadlineOrigin(d: Deadline, fields: { id: string; label: string }[] = []): string {
+  if (d.source === 'sla') return `${d.totalHours} h of SLA since the alert`;
+  return `the case's ${fields.find((f) => f.id === d.source)?.label ?? d.source}`;
 }
 
 /** Share of the SLA already used, 0–100, for the deadline bar. */

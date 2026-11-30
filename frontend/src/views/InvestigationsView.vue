@@ -16,7 +16,7 @@ import { usePermissions } from '@/composables/usePermissions';
 import { useToast } from '@/composables/useToast';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { openRoute } from '@/utils/openRoute';
-import { STATUS_LABELS, caseNumber, deadlineElapsed, deadlineOf, deadlineText } from '@/utils/investigationStatus';
+import { STATUS_LABELS, caseNumber, deadlineElapsed, deadlineOf, deadlineOrigin, deadlineText } from '@/utils/investigationStatus';
 import { formatDate, plural } from '@/utils/format';
 import { fieldInputType, fieldText } from '@/utils/caseFields';
 import type { CaseTaskRow, CaseTypeField, Investigation, InvestigationStatus, QueueParams } from '@/types/investigation';
@@ -451,7 +451,7 @@ function openRow(id: string, event: MouseEvent) {
             <td class="who-cell" :title="responsible(inv) ?? undefined">{{ who(responsible(inv)) }}</td>
             <td>
               <template v-if="deadlineOf(inv)">
-                <span :class="{ late: deadlineOf(inv)!.urgent }" :title="`due ${formatDate(deadlineOf(inv)!.dueAt)}`" data-testid="deadline">
+                <span :class="{ late: deadlineOf(inv)!.urgent }" :title="`due ${formatDate(deadlineOf(inv)!.dueAt)} (${deadlineOrigin(deadlineOf(inv)!, store.caseTypes.find((t) => t.slug === inv.case_type)?.fields)})`" data-testid="deadline">
                   {{ deadlineText(deadlineOf(inv)!) }}
                 </span>
                 <div class="bar" :class="{ late: deadlineOf(inv)!.urgent }">

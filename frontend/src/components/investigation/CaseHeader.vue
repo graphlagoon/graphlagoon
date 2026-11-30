@@ -23,6 +23,7 @@ import {
   caseNumber,
   deadlineElapsed,
   deadlineOf,
+  deadlineOrigin,
   deadlineText,
 } from '@/utils/investigationStatus';
 import { formatDate } from '@/utils/format';
@@ -297,7 +298,7 @@ onBeforeUnmount(() => {
         v-if="deadline"
         class="badge deadline"
         :class="{ urgent: deadline.urgent }"
-        :title="`Due ${formatDate(deadline.dueAt)} (${deadline.totalHours} h of SLA since the alert)`"
+        :title="`Due ${formatDate(deadline.dueAt)} (${deadlineOrigin(deadline, typeFields)})`"
         data-testid="workspace-deadline"
       >
         ⏱ {{ deadlineText(deadline) }}
@@ -349,8 +350,7 @@ onBeforeUnmount(() => {
           v-if="canDecide"
           class="btn btn-primary btn-sm"
           data-testid="case-decide"
-          :disabled="missingFields.size > 0"
-          :title="missingFields.size ? `Fill in first: ${(inv.missing_fields ?? []).map((m) => m.label).join(', ')}` : undefined"
+          :title="missingFields.size ? `To close the case, fill in first: ${(inv.missing_fields ?? []).map((m) => m.label).join(', ')}` : undefined"
           @click="emit('decide')"
         >
           Decide
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
           class="chip"
           :class="{ needed: missingFields.has(f.id) }"
           :disabled="!canEdit"
-          :title="missingFields.has(f.id) ? 'Needed before a decision' : undefined"
+          :title="missingFields.has(f.id) ? 'Needed before a decision that closes the case' : undefined"
           :data-testid="`case-field-value-${f.id}`"
           @click="editField(f)"
         >

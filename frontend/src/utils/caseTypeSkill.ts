@@ -127,9 +127,12 @@ ${currentSection}
 - \`stages\`: free labels for where a case stands (no rules attached).
 - \`fields\`: structured data of the case: \`type\` is one of text, number, money,
   date, datetime, enum (enum needs \`options\`); a \`required\` field is needed
-  to decide: the case opens without it and no decision is recorded until it is
-  filled (\`required_at: "open"\` only for a field nothing can start without);
-  \`in_queue\` makes it a column, a filter and a sort key of the queue.
+  to close the case: the case opens without it and no closing decision is
+  recorded until it is filled, while an outcome that keeps it open can be
+  (\`required_at: "open"\` only for a field nothing can start without);
+  \`in_queue\` makes it a column, a filter and a sort key of the queue;
+  \`is_deadline: true\` on one date field (a network's or a regulator's date)
+  makes the case due on that date instead of by the SLA hours.
 - \`sla_hours\`: hours of the \`open\` phase and then of \`analysis\`, counted from
   the alert (else the occurrence, else the creation). Under 20% left = urgent.
 - \`retention_years\`: how long a closed case cannot be deleted (else the org

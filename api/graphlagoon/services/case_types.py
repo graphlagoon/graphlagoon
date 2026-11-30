@@ -163,6 +163,9 @@ def case_defaults(case_type: dict) -> dict:
         settings["agent_suggest_kinds"] = list(case_type["agent_suggest_kinds"])
     if case_type.get("identity_keys"):
         settings["identity_keys"] = [dict(k) for k in case_type["identity_keys"]]
+    due = next((f["id"] for f in case_type.get("fields") or [] if f.get("is_deadline")), None)
+    if due:
+        settings["due_field"] = due
     sla = {k: v for k, v in (case_type.get("sla_hours") or {}).items() if v}
     return {"settings": settings, "sla_hours": sla or None}
 
@@ -228,10 +231,13 @@ def missing_fields(case_type: dict, values: Optional[dict], at: Optional[str] = 
     ]
 
 
-def require_fields_to_decide(case_type: dict, values: Optional[dict]) -> None:
-    missing = [f["label"] for f in missing_fields(case_type, values)]
+def require_fields_to_decide(case_type: dict, values: Optional[dict], closes_case: bool = True) -> None:
+    """A required field is needed to close the case: an outcome that keeps it open
+    (ask for documents, represent, escalate) is how the missing value is obtained."""
+    missing = [f["label"] for f in missing_fields(case_type, values)] if closes_case else []
     if missing:
         raise _error(
             422, "FIELD_REQUIRED",
-            f"Fill in before a decision: {', '.join(missing)} (update_case fields, or the case's fields in the app)",
+            f"Fill in before a decision that closes the case: {', '.join(missing)} (update_case fields, or the "
+            "case's fields in the app); an outcome that keeps it open can be recorded now",
         )

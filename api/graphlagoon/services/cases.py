@@ -20,7 +20,7 @@ import hashlib
 import json
 import math
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 from uuid import UUID, uuid4
 
@@ -187,25 +187,49 @@ def check_transition(inv: Any, new_status: str) -> None:
         )
 
 
+def _due_field_date(inv: Any) -> Optional[datetime]:
+    """The date of the case's deadline field (its type marks one ``is_deadline``),
+    end of that day for a date; None when the case has no value."""
+    field = (inv.settings or {}).get("due_field")
+    value = (inv.fields or {}).get(field) if field else None
+    if not value:
+        return None
+    try:
+        if len(str(value)) <= 10:
+            return datetime.combine(date.fromisoformat(str(value)), time(23, 59, 59))
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
 def deadline_of(inv: Any, now: Optional[datetime] = None) -> Optional[dict]:
-    """``{phase, due_at, hours_left, days_left, total_hours, urgent, overdue}``
-    of an open case with SLA hours; None otherwise. Both phases count from
-    ``alert_at`` (else ``occurred_at``, else creation): analysis is due
-    open + analysis hours after it."""
+    """``{phase, source, due_at, hours_left, days_left, total_hours, urgent, overdue}``
+    of an open case with SLA hours or a deadline field; None otherwise. Both
+    phases count from ``alert_at`` (else ``occurred_at``, else creation):
+    analysis is due open + analysis hours after it. A value in the type's
+    deadline field (a network or regulator date) wins over the hours
+    (``source`` is that field's id, else "sla")."""
     sla = {k: int(v) for k, v in (inv.sla_hours or {}).items() if v}
     start = inv.alert_at or inv.occurred_at or inv.created_at
-    if not sla or inv.status not in ("open", "analysis") or start is None:
+    fixed = _due_field_date(inv)
+    if (not sla and fixed is None) or inv.status not in ("open", "analysis") or start is None:
         return None
     hours = sla.get("open", 0) + (sla.get("analysis", 0) if inv.status == "analysis" else 0)
-    if not hours:
+    if not hours and fixed is None:
         return None
     now = now or _clock()
     if (start.tzinfo is None) != (now.tzinfo is None):  # naive DB times vs an aware clock
         start, now = start.replace(tzinfo=None), now.replace(tzinfo=None)
-    due = start + timedelta(hours=hours)
+    if fixed is not None:
+        # Times are UTC: a stored deadline takes the clock's form, naive or aware.
+        fixed = fixed.astimezone(timezone.utc) if fixed.tzinfo else fixed.replace(tzinfo=timezone.utc)
+        fixed = fixed if now.tzinfo else fixed.replace(tzinfo=None)
+        hours = max(math.ceil((fixed - start) / timedelta(hours=1)), 1)
+    due = fixed if fixed is not None else start + timedelta(hours=hours)
     left = (due - now) / timedelta(hours=1)
     return {
         "phase": inv.status,
+        "source": (inv.settings or {}).get("due_field") if fixed is not None else "sla",
         "due_at": due,
         "hours_left": math.floor(left),
         "days_left": math.ceil(left / 24),
@@ -1118,8 +1142,8 @@ async def record_decision(investigation_id: UUID, user_email: str, data: dict) -
                 403, "AGENT_CANNOT_DECIDE",
                 f"The {kind['label']} type leaves decisions to people: propose_decision drafts one for them",
             )
-        case_types.require_fields_to_decide(kind, inv.fields)
         outcome, label, closes, review = _outcome(kind, data)
+        case_types.require_fields_to_decide(kind, inv.fields, closes)
         if any(d.get("review") == "pending" for d in inv.decisions or []):
             raise InvestigationError(409, "REVIEW_PENDING", "A decision waits for its review; approve or reject it first")
         reviewer = nominal_email(data["reviewer_email"]) if data.get("reviewer_email") else None
