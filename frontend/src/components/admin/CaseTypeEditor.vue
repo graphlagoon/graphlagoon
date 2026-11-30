@@ -61,6 +61,7 @@ function formFrom(t: (Partial<CaseTypeSpec> & { slug?: string }) | null) {
     fields: (t?.fields ?? []).map((f) => ({
       id: f.id ?? '', label: f.label ?? '', type: (f.type ?? 'text') as CaseFieldType,
       options: list(f.options), required: f.required ?? false, required_at: f.required_at ?? 'decision', in_queue: f.in_queue ?? false,
+      is_deadline: f.is_deadline ?? false,
     })),
     stages: list(t?.stages),
     sla_open: blank(t?.sla_hours?.open),
@@ -105,8 +106,15 @@ function addOutcome() {
 function addAction() {
   form.actions.push({ id: '', label: '', due_hours: '' });
 }
+const isDateType = (t: CaseFieldType) => t === 'date' || t === 'datetime';
+
+/** One field at most is the deadline: checking one unchecks the others. */
+function setDeadline(index: number, on: boolean) {
+  form.fields.forEach((f, i) => { f.is_deadline = on && i === index; });
+}
+
 function addField() {
-  form.fields.push({ id: '', label: '', type: 'text', options: '', required: false, required_at: 'decision', in_queue: false });
+  form.fields.push({ id: '', label: '', type: 'text', options: '', required: false, required_at: 'decision', in_queue: false, is_deadline: false });
 }
 const num = (v: number | '' | null | undefined) => (v === '' || v === null || v === undefined ? null : Number(v));
 
@@ -148,6 +156,7 @@ function buildSpec(): CaseTypeSpec {
         // "decision" is the server's default: only the exception is written.
         ...(f.required && f.required_at === 'open' ? { required_at: 'open' as const } : {}),
         in_queue: f.in_queue,
+        ...(f.is_deadline && isDateType(f.type) ? { is_deadline: true } : {}),
       })),
     sla_hours: { open: num(form.sla_open), analysis: num(form.sla_analysis) },
     retention_years: num(form.retention_years),
@@ -364,11 +373,12 @@ async function copyJson() {
         <HelpTip title="Case fields" testid="ct-fields">
           <span>Structured data of the case: an id, an amount, a reason code, a rating. A <b>required</b> field is needed <b>to decide</b>: the case opens without it (an alert arrives before everything is known) and shows it as pending; no decision or agent proposal is recorded until it is filled. Choose <b>to open the case</b> for a field nothing can start without.</span>
           <span><b>In the queue</b>: a column, a filter (≥ for numbers, money and dates; contains for text; equals for enum) and a sort key once the queue is filtered by this type.</span>
+          <span><b>Deadline</b>: a date someone outside sets (the card network's, a regulator's). When the case has it, the case is due that day and the SLA hours no longer count; without it, the hours apply. One field at most.</span>
           <span><code>enum</code> needs its options. Report templates read a field as <code v-pre>{{fields.&lt;id&gt;}}</code>.</span>
         </HelpTip>
       </legend>
       <table class="rows">
-        <thead><tr><th>Label</th><th>Id</th><th>Type</th><th>Options (enum)</th><th>Required</th><th>In the queue</th><th></th></tr></thead>
+        <thead><tr><th>Label</th><th>Id</th><th>Type</th><th>Options (enum)</th><th>Required</th><th>In the queue</th><th>Deadline</th><th></th></tr></thead>
         <tbody>
           <tr v-for="(f, i) in form.fields" :key="i">
             <td><input v-model="f.label" class="form-control" :data-testid="`ct-field-label-${i}`" /></td>
@@ -387,6 +397,13 @@ async function copyJson() {
               </select>
             </td>
             <td><input v-model="f.in_queue" type="checkbox" :data-testid="`ct-field-queue-${i}`" /></td>
+            <td>
+              <input
+                type="checkbox" :checked="f.is_deadline && isDateType(f.type)" :disabled="!isDateType(f.type)"
+                :title="isDateType(f.type) ? 'The case is due on this date (a network, regulator or contract date), whatever the SLA hours say' : 'Only a date can be the deadline'"
+                :data-testid="`ct-field-deadline-${i}`" @change="setDeadline(i, ($event.target as HTMLInputElement).checked)"
+              />
+            </td>
             <td><button type="button" class="btn btn-outline btn-sm" @click="form.fields.splice(i, 1)">×</button></td>
           </tr>
         </tbody>

@@ -105,7 +105,7 @@ Human twin: `GET /api/investigations/{investigation_id}`
 
 ### create_case
 
-Open a new case owned by the person you act for. ``case_type`` is a slug from get_case_type; give the ``fields`` you know. A required field you do not have yet does not stop the case from opening unless the type asks for it at opening (``required_at`` "open"): ``missing_fields`` lists what a decision will need, never invent a value. ``external_ref`` is the alert or ticket id: the same one again returns the case already opened for it (``created`` false), so a retry is safe.
+Open a new case owned by the person you act for. ``case_type`` is a slug from get_case_type; give the ``fields`` you know. A required field you do not have yet does not stop the case from opening unless the type asks for it at opening (``required_at`` "open"): ``missing_fields`` lists what a decision will need, never invent a value. ``external_ref`` is the alert or ticket id: the same one again returns the case already opened for it (``created`` false), so a retry is safe. ``alert_at`` is when the alert or the request reached you (the SLA hours count from it); ``occurred_at`` is when the thing itself happened (a sale, a login). A date set outside (a network's deadline) goes in the type's deadline field, when it has one: the case is due then.
 
 Human twin: `POST /api/investigations`
 
@@ -509,7 +509,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items/promote`
 
 ### annotate
 
-Annotate entities or items: role {"role"} on one entity (values from the case's settings.vocabularies.roles), tag {"tag"}, same_as on [keep, drop], hypothesis {"text", "status"?}, hypothesis_status {"status": open | supported | refuted} on a hypothesis id. Give the reason: the kinds in the case's agent_suggest_kinds arrive as suggestions a person confirms. Tasks: add_task; a decision: propose_decision.
+Annotate entities or items: role {"role"} on each of ``targets`` (one annotation per entity, a list back when there are several; values from the case's settings.vocabularies.roles), tag {"tag"}, same_as on [keep, drop], hypothesis {"text", "status"?}, hypothesis_status {"status": open | supported | refuted} on a hypothesis id. Give the reason: the kinds in the case's agent_suggest_kinds arrive as suggestions a person confirms. Tasks: add_task; a decision: propose_decision.
 
 Human twin: `POST /api/investigations/{investigation_id}/annotations`
 
@@ -552,7 +552,7 @@ Human twin: `GET /api/investigations/{investigation_id}/annotations`
 
 ### pin_evidence
 
-Pin a version of an item as evidence (immutable; the current one by default; a live exploration is frozen first).
+Pin a version of an item as evidence (immutable; the current one by default; a live exploration is frozen first). ``evidence`` is the number to cite it by (E1, E2…) in a brief or a rationale.
 
 Human twin: `POST /api/investigations/{investigation_id}/items/{item_id}/pin`
 
@@ -614,7 +614,7 @@ Human twin: `PATCH /api/investigations/{investigation_id}/annotations/{annotatio
 
 ### get_graph
 
-The unified case graph (identity keys and confirmed same_as applied), or one graph item's with ``item_id``. ``counts`` is the whole graph by node and edge type: read it first, a log or a statement makes thousands of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with the edges among them paged by ``edge_offset``/``edge_limit`` (50 by default, at most 5000); ``total`` is every node and ``edge_total`` every edge among the nodes of this page. ``q`` keeps the entities whose id, type or properties contain it (case-insensitive): how to find one. For one entity and its edges use get_entity.
+The unified case graph (identity keys and confirmed same_as applied), or one graph item's with ``item_id``. ``counts`` is the whole graph by node and edge type: read it first, a log or a statement makes thousands of edges. Nodes are paged by ``offset``/``limit`` (at most 5000; the most connected first), with the edges among them paged by ``edge_offset``/``edge_limit`` (50 by default, at most 5000); ``total`` is every node and ``edge_total`` every edge among the nodes of this page. ``q`` keeps the entities whose id, type or properties contain it (case-insensitive): how to find one. For one entity and its edges use get_entity.
 
 Human twin: `GET /api/investigations/{investigation_id}/graph`, `GET /api/investigations/{investigation_id}/items/{item_id}/snapshot`
 
@@ -713,7 +713,7 @@ Human twin: `POST /api/investigations/{investigation_id}/reports`, `GET /api/org
 
 ### propose_decision
 
-Propose the decision; a person records it. ``outcome`` is one of the case type's outcomes (get_case shows the catalog) or, for a type without one, ``outcome_label`` + ``closes_case``. ``targets``: the entities it is about; ``tasks``: [{"action": &lt;the type's action id&gt;} or {"title": …, "assignee_kind": "agent", "agent_name": …}]; ``evidence``: [{"item_id", "version"}] of pinned versions (pin_evidence first). The rationale cites the evidence (E1, E2…). The person sees the decision panel filled in and records it, edits it or rejects it. Refused with FIELD_REQUIRED while the case has ``missing_fields``. Where the type lets agents decide, decide_case records it instead.
+Propose the decision; a person records it. ``outcome`` is one of the case type's outcomes (get_case shows the catalog) or, for a type without one, ``outcome_label`` + ``closes_case``. ``targets``: the entities it is about; ``tasks``: [{"action": &lt;the type's action id&gt;} or {"title": …, "assignee_kind": "agent", "agent_name": …}]; ``evidence``: [{"item_id", "version"}] of pinned versions (pin_evidence first). The rationale cites the evidence (E1, E2…). The person sees the decision panel filled in and records it, edits it or rejects it. An outcome that closes the case is refused with FIELD_REQUIRED while the case has ``missing_fields``; one that keeps it open (ask for the missing document) is accepted. Where the type lets agents decide, decide_case records it instead.
 
 Human twin: `POST /api/investigations/{investigation_id}/annotations`
 

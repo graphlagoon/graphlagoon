@@ -2296,11 +2296,16 @@ class CaseTypeField(BaseModel):
     # without it); "open" refuses to create the case without it.
     required_at: Literal["open", "decision"] = "decision"
     in_queue: bool = False
+    # A date someone outside sets (a card network, a regulator, a contract): when the
+    # case has it, the case is due then, whatever the SLA hours say.
+    is_deadline: bool = False
 
     @model_validator(mode="after")
     def _enum_needs_options(self):
         if self.type == "enum" and not self.options:
             raise ValueError(f"enum field '{self.id}' needs options")
+        if self.is_deadline and self.type not in ("date", "datetime"):
+            raise ValueError(f"field '{self.id}' is a deadline, so it must be a date or a date and time")
         return self
 
 
@@ -2398,6 +2403,8 @@ class CaseTypeSpec(BaseModel):
                 raise ValueError(f"{name} ids must be unique")
         if self.outcomes and not any(o.closes_case for o in self.outcomes):
             raise ValueError("at least one outcome must close the case")
+        if sum(f.is_deadline for f in self.fields) > 1:
+            raise ValueError("only one field can be the deadline")
         return self
 
 

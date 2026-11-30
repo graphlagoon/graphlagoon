@@ -9391,6 +9391,11 @@
             "type": "boolean",
             "title": "In Queue",
             "default": false
+          },
+          "is_deadline": {
+            "type": "boolean",
+            "title": "Is Deadline",
+            "default": false
           }
         },
         "additionalProperties": false,

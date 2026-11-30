@@ -55,6 +55,8 @@ export interface Investigation {
 
 export interface CaseDeadline {
   phase: 'open' | 'analysis';
+  /** "sla" (the hours), or the id of the type's deadline field whose date it is. */
+  source?: string;
   due_at: string;
   hours_left: number;
   days_left: number;
@@ -122,6 +124,8 @@ export interface CaseTypeField {
   /** When a required field is asked for: to open the case, or (default) to decide. */
   required_at?: 'open' | 'decision';
   in_queue: boolean;
+  /** The case is due on this date field's value (a network or regulator date), not by the SLA hours. */
+  is_deadline?: boolean;
 }
 
 export interface CaseTypeStarterQuery {

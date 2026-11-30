@@ -45,6 +45,8 @@ from graphlagoon.services import (
 from graphlagoon.services import cases as service
 from graphlagoon.services.audit import AuditAction
 from graphlagoon.services.case_graph import case_graph
+from graphlagoon.services.case_items import evidence_numbers
+from graphlagoon.services.communities import label_propagation
 
 logger = logging.getLogger(__name__)
 
@@ -56,10 +58,14 @@ def _out(data: Any) -> dict:
     return {"untrusted_data": json.loads(json.dumps(data, default=str))}
 
 
-def shown_as(media_type: str) -> str:
+def shown_as(media_type: str, mapping: Optional[dict] = None) -> str:
     """How the app shows a file of this type to a person (frontend utils/itemPreview):
     what an agent that cannot see the screen is told about its upload."""
     kind = (media_type or "").lower().split(";")[0].strip()
+    if mapping and mapping.get("as") == "graph":
+        timed = bool(((mapping.get("spec") or {}).get("edge_semantics") or {}).get("time_prop"))
+        return ("nodes and edges on the case canvas" + (", and the dated edges on the case timeline" if timed else "")
+                + "; the rows also open as a table")
     if kind in ("text/html", "image/svg+xml"):
         return "a page, isolated: no network, scripts may be off; inline its styles, data and images"
     if kind == "application/pdf":
@@ -468,34 +474,6 @@ def _trace_request(graph: dict, **args):
     )
 
 
-def label_propagation(nodes: list[str], edges: list[tuple[str, str]], rounds: int = 20) -> list[list[str]]:
-    """Communities of an undirected graph by label propagation (deterministic:
-    nodes visited in sorted order, ties broken by the smallest label)."""
-    label = {n: n for n in nodes}
-    neighbours: dict[str, list[str]] = {n: [] for n in nodes}
-    for a, b in edges:
-        if a in neighbours and b in neighbours and a != b:
-            neighbours[a].append(b)
-            neighbours[b].append(a)
-    for _ in range(rounds):
-        changed = False
-        for n in sorted(nodes):
-            if not neighbours[n]:
-                continue
-            counts: dict[str, int] = {}
-            for m in neighbours[n]:
-                counts[label[m]] = counts.get(label[m], 0) + 1
-            best = min(counts, key=lambda lab: (-counts[lab], lab))
-            if best != label[n]:
-                label[n], changed = best, True
-        if not changed:
-            break
-    groups: dict[str, list[str]] = {}
-    for n in nodes:
-        groups.setdefault(label[n], []).append(n)
-    return sorted((sorted(m) for m in groups.values()), key=lambda m: (-len(m), m[0]))
-
-
 def build_server():
     """A fresh MCPServer with the case tools (one per app: the session
     manager's ``run()`` may be entered only once)."""
@@ -653,7 +631,11 @@ def build_server():
         asks for it at opening (``required_at`` "open"): ``missing_fields`` lists
         what a decision will need, never invent a value.
         ``external_ref`` is the alert or ticket id: the same one again returns
-        the case already opened for it (``created`` false), so a retry is safe."""
+        the case already opened for it (``created`` false), so a retry is safe.
+        ``alert_at`` is when the alert or the request reached you (the SLA hours
+        count from it); ``occurred_at`` is when the thing itself happened (a
+        sale, a login). A date set outside (a network's deadline) goes in the
+        type's deadline field, when it has one: the case is due then."""
         from graphlagoon.models.schemas import InvestigationCreate
 
         user = _agent(ctx)
@@ -1035,7 +1017,7 @@ def build_server():
         if item_id is not None:
             version = await _call(case_items.add_version(investigation_id, user, item_id, data, media_type))
             version = await _version_with_changes(investigation_id, user, item_id, version, mapping, anchor)
-            return _out({**version, "shown_as": shown_as(media_type)})
+            return _out({**version, "shown_as": shown_as(media_type, mapping)})
         # A mapping means a table (that is what goes on the canvas); anything else is material to read.
         kind = kind or ("table" if mapping else "document")
         subkind = subkind or ("csv" if kind == "table" else "upload")
@@ -1055,7 +1037,7 @@ def build_server():
             metadata={"item_id": str(item["id"]), "kind": f"{item['kind']}/{item['subkind']}", "title": item["title"],
                       "sha256": (item["latest"] or {}).get("sha256"), "size_bytes": len(data)},
         )
-        return _out({**await _built(investigation_id, user, item), "shown_as": shown_as(media_type)})
+        return _out({**await _built(investigation_id, user, item), "shown_as": shown_as(media_type, mapping)})
 
     @tool("list_explorations")
     async def list_explorations(ctx: Context, context_id: Optional[UUID] = None, q: Optional[str] = None,
@@ -1619,9 +1601,12 @@ def build_server():
     async def pin_evidence(ctx: Context, investigation_id: UUID, item_id: UUID,
                            version: Optional[int] = None, label: Optional[str] = None) -> dict:
         """Pin a version of an item as evidence (immutable; the current one by
-        default; a live exploration is frozen first)."""
+        default; a live exploration is frozen first). ``evidence`` is the
+        number to cite it by (E1, E2…) in a brief or a rationale."""
         user = _agent(ctx)
-        return _out(await _call(case_items.pin_version(investigation_id, user, item_id, version, label)))
+        pinned = await _call(case_items.pin_version(investigation_id, user, item_id, version, label))
+        numbers = evidence_numbers(await case_items.list_items(investigation_id, user))
+        return _out({**pinned, "evidence": numbers.get((str(item_id), pinned.get("version")))})
 
     # -- annotations and groups -----------------------------------------------------
 
@@ -1639,7 +1624,8 @@ def build_server():
     @tool("annotate")
     async def annotate(ctx: Context, investigation_id: UUID, kind: str, targets: Optional[list[str]] = None,
                        value: Optional[dict[str, Any]] = None, reason: Optional[str] = None) -> dict:
-        """Annotate entities or items: role {"role"} on one entity (values from
+        """Annotate entities or items: role {"role"} on each of ``targets`` (one
+        annotation per entity, a list back when there are several; values from
         the case's settings.vocabularies.roles), tag {"tag"}, same_as on [keep, drop],
         hypothesis {"text", "status"?}, hypothesis_status {"status": open |
         supported | refuted} on a hypothesis id. Give the reason: the kinds in
@@ -1649,6 +1635,9 @@ def build_server():
         targets = list(targets or [])
         if kind in ("role", "tag", "group", "same_as") and targets:
             targets = _resolve_targets(await _graph(investigation_id, user), targets)
+        if kind == "role" and len(targets) > 1:  # a role is per entity: one call marks ten partners
+            return _out([await _call(case_annotations.create_annotation(investigation_id, user, kind, [t], value or {}, reason))
+                         for t in targets])
         return _out(await _call(case_annotations.create_annotation(investigation_id, user, kind, targets, value or {}, reason)))
 
     @tool("group")
@@ -1694,8 +1683,10 @@ def build_server():
         {"title": …, "assignee_kind": "agent", "agent_name": …}]; ``evidence``:
         [{"item_id", "version"}] of pinned versions (pin_evidence first). The
         rationale cites the evidence (E1, E2…). The person sees the decision
-        panel filled in and records it, edits it or rejects it. Refused with
-        FIELD_REQUIRED while the case has ``missing_fields``. Where the type
+        panel filled in and records it, edits it or rejects it. An outcome that
+        closes the case is refused with FIELD_REQUIRED while the case has
+        ``missing_fields``; one that keeps it open (ask for the missing
+        document) is accepted. Where the type
         lets agents decide, decide_case records it instead."""
         user = _agent(ctx)
         ids = _resolve_targets(await _graph(investigation_id, user), list(targets)) if targets else []
@@ -1794,7 +1785,8 @@ def build_server():
         """The unified case graph (identity keys and confirmed same_as applied),
         or one graph item's with ``item_id``. ``counts`` is the whole graph by
         node and edge type: read it first, a log or a statement makes thousands
-        of edges. Nodes are paged by ``offset``/``limit`` (at most 5000), with
+        of edges. Nodes are paged by ``offset``/``limit`` (at most 5000; the most
+        connected first), with
         the edges among them paged by ``edge_offset``/``edge_limit`` (50 by default, at most
         5000); ``total`` is every node and ``edge_total`` every edge among the
         nodes of this page. ``q`` keeps the entities whose id, type or
@@ -1807,6 +1799,12 @@ def build_server():
         if q:
             needle = q.lower()
             found = [n for n in found if needle in json.dumps(_out(n)["untrusted_data"], ensure_ascii=False).lower()]
+        # The most connected first: a first page of a star holds its hub and the hub's edges.
+        degree: dict[str, int] = {}
+        for e in graph["edges"]:
+            degree[e["src"]] = degree.get(e["src"], 0) + 1
+            degree[e["dst"]] = degree.get(e["dst"], 0) + 1
+        found = sorted(found, key=lambda n: -degree.get(n["uid"], 0))
         nodes = found[offset: offset + max(1, min(limit, 5000))]
         kept = {n["uid"] for n in nodes}
         among = [e for e in graph["edges"] if e["src"] in kept and e["dst"] in kept]

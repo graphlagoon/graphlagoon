@@ -128,12 +128,18 @@ every case you read, with their due time and a link to the case.
 **New investigation** asks for a title, a type and the type's fields. A
 **required** field is needed *to decide*, not to open: a case usually starts
 from an alert, before everything is known. The case opens without it, the
-header shows it as *needed to decide*, and no decision (or agent proposal) is
-recorded until it is filled. A type can ask for a field at opening instead; the
+header shows it as *needed to decide*, and no decision that closes the case
+(nor an agent proposal of one) is recorded until it is filled. An outcome that
+keeps the case open (ask for documents, represent) can be recorded meanwhile:
+it is usually how the value arrives. A type can ask for a field at opening instead; the
 form then marks it with * and waits for it (the current-case chip in the top bar creates a General case in one
 step, or opens this form). A case can also be opened by an alerting system or an agent through
 the API with an `external_ref` (the alert id): the same ref again returns the
 case already opened, so a retry never duplicates it.
+
+A date field can be the type's **deadline** (a card network's, a regulator's):
+when the case has it, the case is due that day and the queue and the header say
+so in their tooltip; without it, the SLA hours apply.
 
 A new case copies from its type the vocabulary, the agent's suggest kinds,
 the SLA hours and the **starter queries** (as query items); from then on they

@@ -314,3 +314,14 @@ class TestTypelessColumns:
         assert "``" not in descriptor.full_table_name
         sql = transpile_cypher_to_sql("MATCH (a) RETURN a", context)
         assert "UNION" in sql
+
+
+def test_properties_inside_a_where_pattern_are_refused_not_dropped():
+    """The transpiler drops {…} on a WHERE pattern and the query returns every
+    match (agent trial, 2026-11-29): refused, with the form that works."""
+    from graphlagoon.services.cypher import transpile_cypher_to_sql
+
+    ctx = make_context(node_types=["Company", "Person"], relationship_types=["OWNS"])
+    with pytest.raises(ValueError, match="in its own MATCH"):
+        transpile_cypher_to_sql("MATCH (p)-[r]->(c) WHERE (p)-[]->(:Company {name: 'boreal'}) RETURN r", ctx)
+    assert "boreal" in transpile_cypher_to_sql("MATCH (p)-->(b:Company {name: 'boreal'}) MATCH (p)-[r]->(c) RETURN r", ctx)

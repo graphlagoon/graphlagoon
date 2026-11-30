@@ -18,6 +18,7 @@ from uuid import UUID
 
 from graphlagoon.services import case_annotations, case_items, case_types, org_library
 from graphlagoon.services import cases as service
+from graphlagoon.services.case_items import evidence_numbers
 
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z_][a-z0-9_]*(?:\.[a-z0-9_]+)*)\s*\}\}", re.IGNORECASE)
 NAME_KEYS = ("name", "display_name", "full_name", "legal_name", "title", "label")
@@ -148,11 +149,10 @@ async def context(investigation_id: UUID, user_email: str) -> dict[str, str]:
         "decision.review": _fmt(last.get("review")),
     })
 
-    pinned = sorted(
-        ((i, v) for i in items for v in i["pinned"]), key=lambda p: str(p[1].get("pinned_at") or "")
-    )
+    numbers = evidence_numbers(items)
+    pinned = sorted(((i, v) for i in items for v in i["pinned"]), key=lambda p: numbers[(str(p[0]["id"]), p[1]["version"])])
     ctx["evidence"] = _bullets(
-        [f"E{n} {i['title']} (v{v['version']}, sha256 {v['sha256']})" for n, (i, v) in enumerate(pinned, 1)],
+        [f"{numbers[(str(i['id']), v['version'])]} {i['title']} (v{v['version']}, sha256 {v['sha256']})" for i, v in pinned],
         "Nothing pinned.",
     )
     confirmed = [a for a in annotations if a["status"] == "confirmed"]

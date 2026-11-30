@@ -277,6 +277,7 @@ async def run_qsa(api: str, warehouse: str, log=print) -> dict[str, Any]:
             "full": {"nodes": body["nodes"], "edges": body["edges"]},
             "hubs": {"nodes": [n for n in body["nodes"] if n["node_id"] in {"aurora", "boreal"}], "edges": []},
         }
+        await point_credit_review_here(client, ctx["id"], log)
         titles = []
         for title, state, which in explorations(graph):
             await new_exploration(client, ctx["id"], title, graphs[which], state)
@@ -284,6 +285,23 @@ async def run_qsa(api: str, warehouse: str, log=print) -> dict[str, Any]:
         return {"context": ctx["id"], "explorations": titles}
     finally:
         await client.close()
+
+
+async def point_credit_review_here(client: SeedClient, context_id: str, log=print) -> None:
+    """The seeded Credit review type says its partner register is this context, and
+    that a company or a person is one entity across the case's material (03-plano
+    A2: a blind agent could not tell which of 66 contexts held the data)."""
+    from graphlagoon.models.schemas import CaseTypeSpec
+
+    try:
+        got = await client.request("GET", "/api/org/case-types/credit_review", ADMIN_EMAIL)
+    except SeedError:  # the investigations seed did not run: no such type
+        return
+    spec = {k: v for k, v in got.json().items() if k in CaseTypeSpec.model_fields}
+    spec["contexts"] = [{"id": context_id, "note": "Partner register: companies, their partners and administrators (SOCIO_DE carries percentual)"}]
+    spec["identity_keys"] = [{"node_type": "Company", "entity": "company"}, {"node_type": "Person", "entity": "person"}]
+    await client.request("PUT", "/api/admin/case-types/credit_review", ADMIN_EMAIL, json=spec)
+    log("case type credit_review → this context")
 
 
 def write_fixture(path: Path = FIXTURE) -> None:
