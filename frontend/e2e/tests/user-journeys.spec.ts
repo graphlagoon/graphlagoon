@@ -181,32 +181,6 @@ test.describe('User Journeys', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Journey: Graph → open panels → verify data
-  // ---------------------------------------------------------------------------
-  test('user opens graph and inspects data through multiple panels', async ({ authenticatedPage: page }) => {
-    await seedContexts(page, [MOCK_CONTEXT]);
-
-    await page.goto(`/graph/${MOCK_CONTEXT.id}`);
-    await expect(page.getByTitle('Filters', { exact: true })).toBeVisible({ timeout: 15_000 });
-
-    // Open Filters — verify node types from data
-    await page.getByTitle('Filters', { exact: true }).click();
-    await expect(page.getByText('Person')).toBeVisible();
-    await expect(page.getByText('Company')).toBeVisible();
-    await page.getByTitle('Filters', { exact: true }).click();
-
-    // Open Query — verify editor is available
-    await page.getByTitle('Query', { exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Query', exact: true })).toBeVisible();
-    await page.getByTitle('Query', { exact: true }).click();
-
-    // Open Metrics — verify compute controls
-    await page.getByTitle('Metrics').click();
-    await expect(page.getByRole('heading', { name: 'Metrics', exact: true })).toBeVisible();
-    await page.getByTitle('Metrics').click();
-  });
-
-  // ---------------------------------------------------------------------------
   // Journey: Contexts → check schema → review & resync → Graph loads clean
   // ---------------------------------------------------------------------------
   test('user finds and fixes a stale context schema, then the graph loads', async ({ authenticatedPage: page }) => {

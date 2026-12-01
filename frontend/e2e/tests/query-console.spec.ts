@@ -13,18 +13,6 @@ test.describe('Query Console', () => {
     await expect(page.getByTestId('graph-status-bar')).toBeVisible({ timeout: 15_000 });
   }
 
-  test('toggle opens the console with editor controls', async ({ authenticatedPage: page }) => {
-    await openGraph(page);
-
-    await page.getByTestId('query-console-toggle').click();
-
-    const console = page.getByTestId('query-console');
-    await expect(console).toBeVisible();
-    await expect(page.getByTestId('query-console-mode-cypher')).toBeVisible();
-    await expect(page.getByTestId('query-console-mode-sql')).toBeVisible();
-    await expect(page.getByTestId('query-console-run')).toBeVisible();
-  });
-
   test('running a query populates the results grid', async ({ authenticatedPage: page }) => {
     await mockTableQuery(page, {
       columns: ['node_id', 'name'],

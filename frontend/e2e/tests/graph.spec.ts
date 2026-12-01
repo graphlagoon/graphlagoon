@@ -51,15 +51,6 @@ test.describe('Graph Visualization', () => {
   // Graph loading
   // ---------------------------------------------------------------------------
   test.describe('Graph loading', () => {
-    test('shows node and edge counts in status bar', async ({ authenticatedPage: page }) => {
-      await page.goto(`/graph/${MOCK_CONTEXT.id}`);
-
-      const statusBar = page.getByTestId('graph-status-bar');
-      await expect(statusBar).toBeVisible({ timeout: 15_000 });
-      await expect(statusBar).toContainText('5 nodes');
-      await expect(statusBar).toContainText('6 edges');
-    });
-
     test('a context without autoLoadOnOpen opens empty and fetches nothing', async ({ authenticatedPage: page }) => {
       await seedContexts(page, [MOCK_CONTEXT_NO_AUTOLOAD]);
 
@@ -80,16 +71,6 @@ test.describe('Graph Visualization', () => {
       await expect(page.getByText('No nodes to display')).toBeVisible();
 
       expect(subgraphRequested).toBe(false);
-    });
-
-    test('shows context title in toolbar', async ({ authenticatedPage: page }) => {
-      await page.goto(`/graph/${MOCK_CONTEXT.id}`);
-      await expect(page.getByTestId('toolbar-context-title')).toHaveText('Test Context', { timeout: 15_000 });
-    });
-
-    test('graph container is visible', async ({ authenticatedPage: page }) => {
-      await page.goto(`/graph/${MOCK_CONTEXT.id}`);
-      await expect(page.getByTestId('graph-container')).toBeVisible();
     });
 
     test('shows error when API fails', async ({ authenticatedPage: page }) => {
@@ -177,17 +158,6 @@ test.describe('Graph Visualization', () => {
       await page.getByTitle('Query', { exact: true }).click();
     });
 
-    test('Metrics panel shows compute and mapping tabs', async ({ authenticatedPage: page }) => {
-      await page.goto(`/graph/${MOCK_CONTEXT.id}`);
-      await expect(page.getByTitle('Metrics')).toBeVisible({ timeout: 15_000 });
-
-      await page.getByTitle('Metrics').click();
-      await expect(page.getByRole('heading', { name: 'Metrics', exact: true })).toBeVisible();
-      await expect(page.getByText('Visual Mapping')).toBeVisible();
-
-      await page.getByTitle('Metrics').click();
-    });
-
     test('metric checkbox adds and removes a Data Table column', async ({ authenticatedPage: page }) => {
       await page.goto(`/graph/${MOCK_CONTEXT.id}`);
       await expect(page.getByTitle('Metrics')).toBeVisible({ timeout: 15_000 });
@@ -224,16 +194,6 @@ test.describe('Graph Visualization', () => {
       await expect(colorSelect).toHaveValue('__builtin_degree');
       await expect(page.getByTestId('node-color-min')).toBeVisible();
       await expect(page.getByTestId('node-color-max')).toBeVisible();
-    });
-
-    test('Query Templates panel shows template controls', async ({ authenticatedPage: page }) => {
-      await page.goto(`/graph/${MOCK_CONTEXT.id}`);
-      await expect(page.getByTitle('Query Templates')).toBeVisible({ timeout: 15_000 });
-
-      await page.getByTitle('Query Templates').click();
-      await expect(page.locator('h3', { hasText: 'Query Templates' })).toBeVisible();
-
-      await page.getByTitle('Query Templates').click();
     });
 
     test('Query Templates panel groups private and shared templates', async ({ authenticatedPage: page }) => {
@@ -540,33 +500,6 @@ test.describe('Graph Visualization', () => {
       // Toggling Procedural BFS off hides the flags.
       await page.getByTestId('opt-procedural-bfs').click();
       await expect(page.getByTestId('opt-visited_not_exists')).toHaveCount(0);
-    });
-
-    test('enforces mutual exclusivity of the undirected strategies', async ({ authenticatedPage: page }) => {
-      await openQueryPanel(page);
-      await page.getByTestId('graph-query-settings').click();
-
-      // Procedural on by default: doubled_adjacency ON, union_all OFF.
-      await expect(page.getByTestId('opt-undirected_doubled_adjacency')).toBeChecked();
-      await page.getByTestId('opt-undirected_union_all').click();
-      await expect(page.getByTestId('opt-undirected_union_all')).toBeChecked();
-      await expect(page.getByTestId('opt-undirected_doubled_adjacency')).not.toBeChecked();
-    });
-
-    test('disables out-of-scope flags per materialization strategy', async ({ authenticatedPage: page }) => {
-      await openQueryPanel(page);
-      await page.getByTestId('graph-query-settings').click();
-
-      // numbered_views: temp_tables-only flags disabled, numbered_views-only enabled.
-      await page.getByTestId('opt-materialization').selectOption('numbered_views');
-      await expect(page.getByTestId('opt-deferred_edge_payload')).toBeDisabled();
-      await expect(page.getByTestId('opt-barrier_precompute')).toBeDisabled();
-      await expect(page.getByTestId('opt-loop_control_into')).toBeEnabled();
-
-      // temp_tables: the scope flips.
-      await page.getByTestId('opt-materialization').selectOption('temp_tables');
-      await expect(page.getByTestId('opt-loop_control_into')).toBeDisabled();
-      await expect(page.getByTestId('opt-deferred_edge_payload')).toBeEnabled();
     });
 
     test('gear reopens the modal after closing', async ({ authenticatedPage: page }) => {

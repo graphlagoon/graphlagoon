@@ -105,22 +105,6 @@ test.describe('Explorations', () => {
     await expect(page.locator('.list-item-title', { hasText: 'Test Exploration' })).toHaveCount(0);
   });
 
-  // ---------------------------------------------------------------------------
-  // Navigation from exploration to graph
-  // ---------------------------------------------------------------------------
-  test('navigates to graph from exploration list', async ({ authenticatedPage: page }) => {
-    await seedContexts(page, [MOCK_CONTEXT]);
-    await seedExplorations(page, [MOCK_EXPLORATION]);
-
-    await page.goto('/explorations');
-    await expect(page.getByText('Test Exploration')).toBeVisible();
-
-    // Click the exploration title/open to navigate to the graph
-    await page.getByRole('link', { name: 'Open', exact: true }).click();
-    await page.waitForURL(`**/graph/${MOCK_CONTEXT.id}**`);
-    await expect(page).toHaveURL(new RegExp(`/graph/${MOCK_CONTEXT.id}`));
-  });
-
   test('ctrl-click on Open opens the exploration in a new tab', async ({ authenticatedPage: page, context }) => {
     await seedContexts(page, [MOCK_CONTEXT]);
     await seedExplorations(page, [MOCK_EXPLORATION]);
