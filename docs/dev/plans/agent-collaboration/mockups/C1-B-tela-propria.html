@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>C1-B · Collaboration as its own screen</title><link rel="stylesheet" href="base.css">
+<body data-modes='<span class="btn">Canvas</span><span class="btn">Dossier</span><span class="btn on">Team · 3</span>'><script src="shell.js"></script><script>
+const th=(tag,t,who,x,n,on)=>`<li style="padding:10px 12px;border-bottom:1px solid var(--border-2);${on?'background:var(--primary-subtle)':''}"><div class="row">${tag}<span class="right muted">${n}</span></div><b>${t}</b><p class="muted">${x}</p></li>`;
+document.body.insertAdjacentHTML('beforeend',top_+`<main class="ws" style="grid-template-columns:340px minmax(0,1fr) 340px"><aside><div class="bar"><span class="pill on">Open · 3</span><span class="pill">For you</span><span class="pill">Settled · 1</span></div><ul>
+${th(`<span class="tag dis">${ic('no')}Agents disagree</span>`,'Are 88-1 and 4471-0 the same owner?','','tracer, reviewer','12:34',1)}${th(`<span class="tag ask">${ic('ask')}Question for you</span>`,'Can the bank confirm the refund?','','extractor','12:41')}${th(`<span class="tag old">${ic('old')}Out of date</span>`,'Suspicion report uses an old trace','','Money trace is now v2','11:40')}</ul></aside>
+<section class="mid" style="padding:18px 24px;gap:14px"><h1 style="font-size:18px">Are 88-1 and 4471-0 the same owner?</h1><p class="muted">About the suggestion “88-1 = 4471-0” · opened by tracer</p>
+<div class="quote">${agent('tracer')} <span class="muted">12:20</span> <span class="tag ok">${ic('yes')}Yes</span><p>Both accounts were opened with the same phone, one day apart.</p></div>
+<div class="quote">${agent('reviewer')} <span class="muted">12:34</span> <span class="tag dis">${ic('no')}No</span><p>The tax ids are different, and the phone belongs to a shop that many people use.</p></div>
+<div class="box row"><b>You decide:</b><span class="btn">Same owner</span><span class="btn">Different owners</span></div><div class="row"><span class="in">Reply…</span><span class="btn">Send</span></div></section>
+<aside class="side"><section class="sec"><h2>Agents <span class="muted">3</span></h2><ul>${agents}</ul></section><section class="sec"><h2>Since your last visit</h2><ul>${since.map(s=>`<li style="padding:4px 0">${s}</li>`).join('')}</ul></section></aside></main>`+foot);
+</script></body></html>

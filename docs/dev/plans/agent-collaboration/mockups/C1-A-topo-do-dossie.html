@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>C1-A · Summary on top of the dossier</title><link rel="stylesheet" href="base.css">
+<body data-modes='<span class="btn">Canvas</span><span class="btn on">Dossier</span>'><script src="shell.js"></script><script>
+document.body.insertAdjacentHTML('beforeend',top_+`<main style="flex:1;overflow:hidden;padding:12px 24px;display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-content:start">
+<div style="display:grid;gap:14px"><section class="card"><h2>Needs you <span class="muted">3</span></h2><ul style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">${needs.join('')}</ul></section>
+<section class="card"><h2>Since your last visit <span class="muted">yesterday 18:02</span></h2><ul>${since.map(s=>`<li style="padding:4px 0" class="row"><span class="grow">${s}</span><span class="link">See history</span></li>`).join('')}</ul></section>
+<section class="card"><h2>Summary <span class="muted">built from the case and the evidence</span></h2><p>4471-0 receives 48,000.00 in fourteen transfers and forwards most of it within minutes, to 88-1 and to Exchange K.</p></section>
+<section class="card"><h2>Hypotheses</h2><p>H1 · 4471-0 is a pass-through account <span class="pill">open</span></p></section></div>
+<aside style="display:grid;gap:14px;align-content:start"><section class="card"><h2>Agents <span class="muted">3</span></h2><ul>${agents}</ul></section><section class="card" style="border:2px solid var(--primary)"><h2>Decisions</h2><p class="muted">No decision yet.</p></section></aside></main>`);
+</script></body></html>
