@@ -73,9 +73,9 @@ test.describe('REST context creation', () => {
     await page.getByTestId('datasource-option-rest:fraud-api').click();
 
     // The table half of the form is gone.
-    await expect(page.getByRole('heading', { name: 'Edge Table Columns' })).toBeHidden();
+    await expect(page.getByTestId('warehouse-table-picker')).toBeHidden();
 
-    await page.locator('input[placeholder="My Graph Context"]').fill('My fraud graph');
+    await page.getByTestId('context-name').fill('My fraud graph');
     await page.getByTestId('create-context-submit').click();
 
     await expect.poll(() => created?.datasource_type).toBe('rest');

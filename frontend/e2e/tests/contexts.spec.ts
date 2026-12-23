@@ -43,26 +43,22 @@ test.describe('Contexts', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Create context modal
+  // Creating a context
   // ---------------------------------------------------------------------------
-  test('opens create context modal with required form fields', async ({ authenticatedPage: page }) => {
+  test('the creation page asks for tables and a name', async ({ authenticatedPage: page }) => {
     await page.goto('/contexts');
     await page.getByTestId('create-context-btn').click();
-    await expect(page.getByTestId('create-context-modal')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Create Graph Context' })).toBeVisible();
-
-    await expect(page.getByText('Title *')).toBeVisible();
+    await expect(page.getByTestId('context-new')).toBeVisible();
     // The two tables are one control: the pair is picked together, and each
     // role states whether it has been chosen.
-    await expect(page.getByText('Tables *')).toBeVisible();
     await expect(page.getByTestId('picked-edge-table')).toContainText('not chosen');
     await expect(page.getByTestId('picked-node-table')).toContainText('not chosen');
   });
 
-  test('create context modal populates table dropdowns from API', async ({ authenticatedPage: page }) => {
+  test('the creation page lists the tables from the API', async ({ authenticatedPage: page }) => {
     await page.goto('/contexts');
     await page.getByTestId('create-context-btn').click();
-    await expect(page.getByTestId('create-context-modal')).toBeVisible();
+    await expect(page.getByTestId('context-new')).toBeVisible();
 
     // MOCK_DATASETS returns edge_tables: ['test_db.edges', 'test_db.relationships']
     // Tables are browsed in place, one schema at a time, and each row carries
@@ -95,7 +91,7 @@ test.describe('Contexts', () => {
         route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ id: 'ctx-nodeless', ...createdPayload }),
+          body: JSON.stringify({ ...MOCK_CONTEXT, id: 'ctx-nodeless', ...createdPayload }),
         });
       } else {
         route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -104,16 +100,16 @@ test.describe('Contexts', () => {
 
     await page.goto('/contexts');
     await page.getByTestId('create-context-btn').click();
-    await expect(page.getByTestId('create-context-modal')).toBeVisible();
+    await expect(page.getByTestId('context-new')).toBeVisible();
 
     // With no node tables in the warehouse, the checkbox comes pre-checked.
     await expect(page.getByTestId('no-node-table-checkbox')).toBeChecked();
 
-    await page.getByPlaceholder('My Graph Context').fill('Triple Store');
+    await page.getByTestId('context-name').fill('Triple Store');
     await page.getByTestId('assign-edge-test_db.triples').click();
 
     await page.getByTestId('create-context-submit').click();
-    await expect(page.getByTestId('create-context-modal')).not.toBeVisible();
+    await page.waitForURL(/\/contexts\/ctx-/);
 
     expect(createdPayload).not.toBeNull();
     expect(createdPayload!.edge_table_name).toBe('test_db.triples');
@@ -153,7 +149,7 @@ test.describe('Contexts', () => {
         route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ id: 'ctx-transacoes', ...createdPayload }),
+          body: JSON.stringify({ ...MOCK_CONTEXT, id: 'ctx-transacoes', ...createdPayload }),
         });
       } else {
         route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -162,7 +158,7 @@ test.describe('Contexts', () => {
 
     await page.goto('/contexts');
     await page.getByTestId('create-context-btn').click();
-    await page.getByPlaceholder('My Graph Context').fill('Transações');
+    await page.getByTestId('context-name').fill('Transações');
 
     const edgeButton = page.getByTestId('assign-edge-test_db.transacoes');
     await expect(edgeButton).toBeEnabled();
@@ -172,7 +168,7 @@ test.describe('Contexts', () => {
     await page.getByTestId('no-node-table-checkbox').check();
     await page.getByTestId('create-context-submit').click();
 
-    await expect(page.getByTestId('create-context-modal')).not.toBeVisible();
+    await page.waitForURL(/\/contexts\/ctx-/);
     expect(createdPayload!.edge_table_name).toBe('test_db.transacoes');
   });
 
@@ -189,7 +185,7 @@ test.describe('Contexts', () => {
         route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ id: 'ctx-manual', ...createdPayload }),
+          body: JSON.stringify({ ...MOCK_CONTEXT, id: 'ctx-manual', ...createdPayload }),
         });
       } else {
         route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -198,7 +194,7 @@ test.describe('Contexts', () => {
 
     await page.goto('/contexts');
     await page.getByTestId('create-context-btn').click();
-    await page.getByPlaceholder('My Graph Context').fill('Manual table');
+    await page.getByTestId('context-name').fill('Manual table');
 
     await page.getByTestId('table-manual').click();
     await page.getByTestId('table-manual-input').fill('prod.fraude.transacoes');
@@ -208,7 +204,7 @@ test.describe('Contexts', () => {
     await page.getByTestId('no-node-table-checkbox').check();
     await page.getByTestId('create-context-submit').click();
 
-    await expect(page.getByTestId('create-context-modal')).not.toBeVisible();
+    await page.waitForURL(/\/contexts\/ctx-/);
     expect(createdPayload!.edge_table_name).toBe('prod.fraude.transacoes');
   });
 

@@ -24,24 +24,24 @@ them apply to the **SQL warehouse** datasource only — a native graph
 database ([Neptune](./neptune.md)) or a
 [REST connection](./rest-connections.md) has no tables to begin with.
 
-| Your data | What to do in the context form | What you get |
+| Your data | What to do in **New context** | What you get |
 |---|---|---|
-| Edge table, no node table | Check **No node table** | Nodes derived from edge endpoints, type `Node` |
-| Node table without a type column | **Node Type Column → None** | Every node typed `Node` |
-| Edge table without a type column | **Relationship Type Column → None** | Every edge typed `RELATED_TO` |
+| Edge table, no node table | Tick **There is no node table** | Nodes derived from edge endpoints, type `Node` |
+| Node table without a type column | **Node type → None** | Every node typed `Node` |
+| Edge table without a type column | **Edge type → None** | Every edge typed `RELATED_TO` |
 
 The three combine freely — a bare `src`/`dst` pair table with nothing else
 is fully supported.
 
 ## No node table: nodes derived from edges
 
-Check **"No node table — derive nodes from edge endpoints (triple store)"**
+Tick **There is no node table: take the nodes from the edges**
 when creating the context. It comes pre-checked when the warehouse lists no
 node tables at all.
 
 ![Create context without a node table](/screenshots/triple-stores-nodeless-context.png)
 
-With the checkbox on, the Node Table select and the node column mapping
+With it ticked, the node table and its columns
 disappear; the backend stores the context with no node table and builds a
 **virtual node table** whenever node rows are needed — the deduplicated
 union of every `src` and `dst` value, each carrying the constant type

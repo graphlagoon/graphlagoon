@@ -1538,9 +1538,10 @@ def build_server():
         how="table" (a table source: rows from code the deployment registered,
         e.g. an internal service): ``params`` sets its ``overridable``
         parameters, the others keep the context's values; returns ``columns``
-        and ``rows`` (``row_limit`` 200 by default, 5000 at most), and
-        ``data_until`` when the data is not live: say it when you use the
-        rows. Pass one id in ``ids`` when its ``ask`` says so.
+        and ``rows`` (``row_limit`` 200 by default, 5000 at most), ``units``
+        per column when declared and, when the data is not live,
+        ``data_until`` and whether that is ``late`` (older than its author
+        promises): say so when you use the rows. Pass one id in ``ids`` when its ``ask`` says so.
         how="lookup": ``ids`` are key values; returns ``rows`` {id: [row]}.
         how="run" (an enrichment query or provider): ``ids`` are node ids;
         returns ``rows`` {id: {column: value}} for the ids it knows. Use

@@ -151,11 +151,10 @@ behind an edge, the channel from a second table, an account's activity in the la
 
 ### Which tables a query may read
 
-The context's **Enrichments and data sources** list (context form, `enrichment_tables` in the API and in YAML) is its list of **authorized tables**, plus any [providers](#enrich-from-a-provider). It may be empty or
+The context's [**Sources**](./sources.md) tab (`enrichment_tables` in the API and in YAML) is its list of **authorized tables**, plus any [providers](#enrich-from-a-provider). It may be empty or
 hold many. Being listed is what authorizes a table: a query may read only the listed tables and the context's
 own edge and node tables, nothing else. Each entry can carry a query, and can also look nodes up by key for
-the [investigation inspector](./investigations.md#enrichment-tables) (**Node lookup in the investigation
-inspector**, a different, older feature: it reads one table by a node key, with no SQL). Both parts are
+the [investigation inspector](./investigations.md#enrichment-tables) (**Look up a node's rows by a key**, a different, older feature: it reads one table by a node key, with no SQL). Both parts are
 optional, so an entry can just authorize a table for a sibling's join.
 
 | Rule | Why |
@@ -167,7 +166,7 @@ optional, so an entry can just authorize a table for a sibling's join.
 
 ### Writing the query
 
-In the context form, open an entry and **Enrich with a query**, and choose what it **enriches**: the edges or
+In the context's **Sources**, choose **Add a source → A query** (or edit an entry), and choose what it **enriches**: the edges or
 the nodes. The query reads the graph on screen from two virtual tables. A query on edges returns an `edge_id`
 column, a query on nodes a `node_id` column, one row per id. Every other column becomes a property.
 
@@ -198,7 +197,7 @@ The query may define its own CTEs, but not ones named `graph_edges` or `graph_no
 
 ### Say what each one does
 
-Every entry, a table, a query or a provider, takes an optional **What it adds and when to use it** text
+Every entry, a table, a query or a provider, takes an optional **What it answers, and when to ask** text
 (`description`, up to 1000 characters): *"KYC tier and score per account. Run before grouping by risk; slow
 above 5 000 nodes."* It is shown under the enrichment in **Your data → Context enrichments** and in the
 status-bar chip, and it is what an [AI agent](./agents-mcp.md#enrichments) reads to decide whether to run
@@ -217,20 +216,20 @@ relevant to some questions, and say so in its description.
 A **provider** is code the deployment registered in Python (see
 [Python API → Enrichment providers](./python-api.md#enrichment-providers)): it gets the same batches a query
 gets and returns new properties per edge or node id, reading whatever the server can reach, typically a
-Lakebase table. When the server has any, the **Enrichments and data sources** header shows **+ Attach provider**: pick
-the provider, what it enriches (only the targets it supports are offered), when it runs, and the same
-**Replace values** and **Send node properties** switches as a query, plus **Send edge properties** (off by
+Lakebase table. In **Sources → Add a source** it is listed with the others the server has: pick
+it, then what it adds values to (only the targets it supports are offered), when it runs (**when someone asks**, unless
+you choose **after every query and expand**), and whether it gets the properties of the nodes and of the edges (off by
 default: the provider gets ids and types only). A provider entry has no table and no SQL. When the provider
-declares the properties it writes, the form shows them (*Adds: kyc_tier, kyc_score*).
+declares the properties it writes, the list shows them (*returns kyc_tier, kyc_score*).
 
 A provider may declare **parameters** (a window in days, which source to read). The form shows one field per
-parameter with its type and limits; leave a field empty to use the provider's default. Tick **Can be changed
-when running** on the ones whoever runs the enrichment by hand may set: they then appear in **Your data →
-Context enrichments** next to **Run**, and an AI agent may pass them. Unticked, your value is the only one
+parameter with its type and limits; leave a field empty to use the provider's default. Under **Who sets it**, choose **Whoever
+asks** for the ones a run by hand may set: they then appear in **Your data →
+Context enrichments** next to **Run**, and an AI agent may pass them. With **Nobody**, your value is the only one
 ever used. An enrichment that runs after every query always uses the context's values; the run's line in
 **Your data** and in the Enrichment chip says which values it used.
 
-![A provider entry in the context form: what it adds, its parameters and which ones a run may change](/screenshots/bring-your-own-data-enrichment-provider.png)
+![A provider's settings: what it adds values to, its parameters and who sets each](/screenshots/bring-your-own-data-enrichment-provider.png)
 
 ```yaml
 enrichment_tables:
@@ -254,15 +253,15 @@ from the server still opens: the entry says *not registered on this server* and 
 
 A **table source** enriches nothing. It declares that this context may use a
 [table provider](./python-api.md#table-providers) the deployment registered: code that returns **rows about
-one node or edge** (the transactions of this account from the ledger service). When the server has any, the
-header shows **+ Attach table source**:
+one node or edge** (the transactions of this account from the ledger service). [Sources](./sources.md) has the
+whole path, from the code to the question. In **Sources → Add a source** it says *Answers with a table*:
 
 - **Name** is the context's own name for it. Right-click actions and AI agents use the source by this entry's
   name, never by the provider's.
-- **What it adds and when to use it**: your description; without one, the provider's is shown.
-- **Parameters**: your value for each (empty: the provider's default), and **Set by whoever asks** on the ones
-  a caller may give: the action's binding to the clicked item, a person in the table window, an agent. Leave it
-  unticked on a parameter that scopes the data for this context (a tenant, a region): your value is then the
+- **What it answers, and when to ask**: your description; without one, the provider's is shown.
+- **Parameters**: your value for each (empty: the provider's default), and **Whoever asks** on the ones
+  a caller may give: the action's binding to the clicked item, a person in the table window, an agent. Choose
+  **Nobody** on a parameter that scopes the data for this context (a tenant, a region): your value is then the
   only one ever used.
 
 ```yaml
@@ -276,7 +275,7 @@ enrichment_tables:
       runtime_params: [account, days]   # what an action or an agent may set
 ```
 
-![A table source in the context form: the provider under the context's own name, and what a caller may set](/screenshots/bring-your-own-data-table-source.png)
+![A table source's settings: the context's own name for it, and who sets each parameter](/screenshots/bring-your-own-data-table-source.png)
 
 The declaration is what makes the provider usable here, and it takes **Create graph contexts**, like every
 entry of this list: someone who can only edit the context cannot attach one, though they can then use a
@@ -285,11 +284,11 @@ is later removed from the server stays listed and says so; actions that use it h
 
 ### Import YAML, or ask an AI
 
-The **Enrichments and data sources** header has three helpers besides **+ Attach table** (and **+ Attach provider**, **+ Attach table source**):
+**Sources → Import or export** has three helpers:
 
 - **Import YAML** takes a list pasted or from a `.yaml` / `.json` file. Entries with the same `name` replace
-  the ones in the form; the others are added; an entry that is wrong is skipped and says why. Nothing is saved
-  until you save the context.
+  the ones the context has; the others are added; an entry that is wrong is skipped and says why. **Import and save**
+  saves at once.
 - **Export YAML** shows the current entries as YAML (and copies them), to edit, review or move to another
   context.
 - **Ask an AI** builds a prompt for any AI assistant with this context's tables, columns, properties, types and
@@ -298,7 +297,7 @@ The **Enrichments and data sources** header has three helpers besides **+ Attach
   default and limits. Describe what you want at the end; paste the YAML it answers into **Import YAML**. The prompt
   holds table and column names, no data.
 
-![The context form: Enrichments with Import YAML and Ask an AI](/screenshots/bring-your-own-data-enrichment-tables.png)
+![Sources as text: Import YAML, Export YAML and Ask an AI](/screenshots/bring-your-own-data-enrichment-tables.png)
 
 ```yaml
 enrichment_tables:
@@ -324,7 +323,7 @@ enrichment_tables:
 |---|---|
 | **Enriches: the edges / the nodes** | What the returned ids are and what gets the properties. |
 | **Runs: after every query and expand** | Runs by itself when a query, a subgraph, an expand, a precomputed graph or a saved exploration lands. An expand sends only the new edges and nodes. |
-| **Runs: only from Your data** | Runs when someone clicks **Run** in **Your data → Context enrichments**. |
+| **Runs: only from Your data** (a provider: **when someone asks**) | Runs when someone clicks **Run** in **Your data → Context enrichments**. |
 | **Replace values the edge (node) already has** | Off: a value already there wins, and the query's is ignored. On: the query's value wins. |
 | **Send node properties** | Off: `graph_nodes` holds ids and types only, so node data does not travel. |
 
@@ -368,7 +367,7 @@ enrichment_tables:
 |---|---|
 | *An enrichment failed* (toast), and the chip says *Enrichment: 1 failed* | An automatic run failed. The graph is fine; the chip's list says why and retries. A cluster program that waits for enrichment is skipped until a Retry succeeds. |
 | `ENRICHMENT_SCOPE_DENIED` when saving or running | The table is not an allowed source (or no longer is, after an administrator changed `GRAPH_LAGOON_ENRICHMENT_SOURCES` or `GRAPH_LAGOON_CATALOG_SCHEMAS`), or the query names a table that is not in the list. The message names the table and the allowed sources. Ask an administrator to allow it, list it, or change the query. |
-| `ENRICHMENT_QUERY_ORPHANED` when saving | You removed a table that a query you kept still reads (the form warns under that query first). Remove the query too, or keep the table. |
+| `ENRICHMENT_QUERY_ORPHANED` when saving | You removed a table that a query you kept still reads (the page says which). Remove the query too, or keep the table. |
 | `ENRICHMENT_RESULT_NO_KEY` | The query returned no `edge_id` column (a query on edges) or no `node_id` column (on nodes). |
 | `ENRICHMENT_QUERY_FAILED` | The warehouse refused the query (a missing column, a type error); its message is shown. |
 | `ENRICHMENT_PROVIDER_FAILED` | The provider raised an error; its message is shown when the provider wrote one for you, otherwise *The provider failed* (the server log names it). |
@@ -577,7 +576,7 @@ Whatever the way in, the item is **case material**:
 - **Not a change to the context.** Neither a case file nor an exploration's layer writes to the database the
   context reads. Other explorations of the context do not see it, and no context or exploration is created for
   a file. For data every exploration should see, add an enrichment table or an
-  [enrichment query](#enrich-from-databricks-tables) to the context (context form), or a table to
+  [enrichment query](#enrich-from-databricks-tables) to the context (**Sources**), or a table to
   the warehouse.
 - **Not a way around access rules.** A case's data follows the case's sharing; an exploration's layer follows
   the exploration's. An item taken from a context you cannot read stays restricted, and anything joined or

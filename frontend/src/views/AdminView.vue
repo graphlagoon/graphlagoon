@@ -5,6 +5,7 @@ import { useAdminStore } from '@/stores/admin';
 import { usePersistence } from '@/composables/usePersistence';
 import { useToast } from '@/composables/useToast';
 import TransferOwnershipModal from '@/components/admin/TransferOwnershipModal.vue';
+import AdminSources from '@/components/admin/AdminSources.vue';
 import GroupsPanel from '@/components/admin/GroupsPanel.vue';
 import PermissionsMatrix from '@/components/admin/PermissionsMatrix.vue';
 import PermissionInspector from '@/components/admin/PermissionInspector.vue';
@@ -53,6 +54,7 @@ const TABS: Array<{ id: AdminTab; label: string }> = [
   { id: 'agents', label: 'Agent tokens' },
   { id: 'library', label: 'Library' },
   { id: 'case-types', label: 'Case types' },
+  { id: 'sources', label: 'Sources' },
   { id: 'groups', label: 'Groups & permissions' },
   { id: 'audit', label: 'Audit' },
   { id: 'danger', label: 'Danger zone' },
@@ -776,6 +778,8 @@ function openGraph(id: string) {
     </section>
 
     <!-- Agent tokens (03-arquitetura §8.2): every user's, revocable -->
+    <AdminSources v-else-if="tab === 'sources'" class="tab-panel" />
+
     <section v-else-if="tab === 'agents'" class="tab-panel" data-testid="admin-agents">
       <div v-if="admin.loading.agents && admin.agentTokens.length === 0" class="loading"></div>
       <div v-else-if="admin.agentTokens.length === 0" class="empty-state card"><h3>No agent tokens</h3></div>

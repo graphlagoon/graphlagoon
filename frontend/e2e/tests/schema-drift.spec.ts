@@ -52,8 +52,8 @@ test.describe('Schema drift', () => {
     await page.goto('/contexts');
     // Checking is available regardless of write access — it's read-only.
     await expect(page.getByTestId('check-schema-btn')).toBeEnabled();
-    // Editing requires write access.
-    await expect(page.getByTestId('edit-context-btn')).toHaveCount(0);
+    // The page of the context is theirs to read, not to set up.
+    await expect(page.getByTestId('edit-context-btn')).toHaveText('Details');
 
     await page.getByTestId('check-schema-btn').click();
     await page.getByTestId('schema-drift-review-btn').click();

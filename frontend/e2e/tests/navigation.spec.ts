@@ -1,5 +1,6 @@
 import { test, expect, superuserTest } from '../fixtures/test-fixtures';
-import { seedAdmin } from '../helpers/api-mocks';
+import { MOCK_CONTEXT } from '../fixtures/mock-data';
+import { seedAdmin, seedContexts } from '../helpers/api-mocks';
 import { openUserMenu } from '../helpers/user-menu';
 
 test.describe('Navigation', () => {
@@ -50,31 +51,31 @@ superuserTest.describe('Navigation (superuser)', () => {
 test.describe('Escape closes modals', () => {
   // Not one of the app's 30 modal overlays handled Escape; a single
   // document-level listener now closes the top-most one.
-  test('the create-context modal closes on Escape', async ({ authenticatedPage: page }) => {
-    await page.goto('/contexts');
-    await page.getByTestId('create-context-btn').click();
-    await expect(page.getByRole('heading', { name: 'Create Graph Context' })).toBeVisible();
+  test('the settings of a context close on Escape', async ({ authenticatedPage: page }) => {
+    await seedContexts(page, [MOCK_CONTEXT]);
+    await page.goto(`/contexts/${MOCK_CONTEXT.id}`);
+    await page.getByTestId('edit-about').click();
+    await expect(page.getByTestId('context-settings-modal')).toBeVisible();
 
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('heading', { name: 'Create Graph Context' })).toHaveCount(0);
+    await expect(page.getByTestId('context-settings-modal')).toHaveCount(0);
   });
 
   test('opening a modal moves focus into it and closing gives it back', async ({ authenticatedPage: page }) => {
-    await page.goto('/contexts');
-    const trigger = page.getByTestId('create-context-btn');
+    await seedContexts(page, [MOCK_CONTEXT]);
+    await page.goto(`/contexts/${MOCK_CONTEXT.id}`);
+    const trigger = page.getByTestId('edit-about');
     await trigger.focus();
 
     await trigger.click();
-    await expect(page.getByRole('heading', { name: 'Create Graph Context' })).toBeVisible();
+    await expect(page.getByTestId('context-settings-modal')).toBeVisible();
     // Focus lands inside the dialog — it used to stay on the button behind it,
     // so Tab walked the page underneath.
-    const insideModal = await page.evaluate(
-      () => !!document.activeElement?.closest('.modal-overlay'),
-    );
-    expect(insideModal).toBe(true);
+    // (On the next frame, once the dialog has drawn its fields.)
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.modal-overlay'))).toBe(true);
 
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('heading', { name: 'Create Graph Context' })).toHaveCount(0);
+    await expect(page.getByTestId('context-settings-modal')).toHaveCount(0);
     await expect(trigger).toBeFocused();
   });
 

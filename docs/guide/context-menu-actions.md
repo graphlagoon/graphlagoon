@@ -289,7 +289,7 @@ program)*.
 
 Rows about the clicked item from **a table source of the context**: code the deployment registered (a call to
 an internal service, a read from another database, anything a query template cannot reach), which the
-context's owner declared under **Enrichments and data sources**
+context's author added under **Sources** on the context's page
 ([Declare a table source](./bring-your-own-data.md#declare-a-table-source)). The kind is offered when the
 context declares at least one; the editor lists them with their description (what each returns and when to
 use it), the columns it returns when its provider says so, and whether it has a table for nodes, edges or
@@ -318,7 +318,7 @@ menu and shows a warning in the editor.
 |---|---|
 | `TABLE_PROVIDER_FAILED` | The provider raised an error; its message is shown when it wrote one for you, otherwise *The provider failed* (the server log names it). |
 | `TABLE_PROVIDER_TIMEOUT` | The provider did not answer within its timeout. |
-| `TABLE_SOURCE_NOT_DECLARED` | The context declares no such table source: someone with *Create graph contexts* declares it in the context form. |
+| `TABLE_SOURCE_NOT_DECLARED` | The context declares no such table source: someone with *Create graph contexts* adds it in the context's **Sources**. |
 | `TABLE_PROVIDER_NOT_REGISTERED`, `TABLE_PROVIDER_TARGET`, `TABLE_PROVIDER_NOT_ALLOWED` | The source's provider is not on this server, has no table for this kind of item, or is restricted to other contexts. |
 
 The dev showcase has one in the context *Demo · Provider enrichment and a program that waits*: right-click

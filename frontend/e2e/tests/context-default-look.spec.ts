@@ -23,19 +23,19 @@ test.describe('Context default look', () => {
     await expect(page.getByTestId('graph-status-style')).toHaveCount(0);
   });
 
-  test('the context modal imports a preset as the default look', async ({ authenticatedPage: page }) => {
+  test('the page of the context imports a preset as the default look', async ({ authenticatedPage: page }) => {
     await seedContexts(page, [MOCK_CONTEXT]);
     await seedStylePresets(page, MOCK_CONTEXT.id, { vermelho: { ...RED, behaviors: { viewMode: '3d' } } });
 
-    await page.goto('/contexts');
-    await page.getByTestId('edit-context-btn').first().click();
+    await page.goto(`/contexts/${MOCK_CONTEXT.id}?tab=settings`);
+    await page.getByTestId('edit-look').click();
     await page.getByTestId('context-default-look-open-import').click();
     await page.getByTestId('context-default-look-source').selectOption('preset:vermelho');
     await page.getByTestId('context-default-look-import').click();
     await expect(page.getByTestId('context-default-look-summary')).toContainText('preset “vermelho”');
 
     const put = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith(`/graph-contexts/${MOCK_CONTEXT.id}`));
-    await page.getByTestId('create-context-submit').click();
+    await page.getByTestId('context-settings-submit').click();
     const body = (await put).postDataJSON();
     expect(body.default_behaviors).toEqual({ autoLoadOnOpen: true, look: { ...RED, source: 'preset:vermelho' } });
   });

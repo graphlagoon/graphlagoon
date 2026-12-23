@@ -136,7 +136,7 @@ answers `400 DATASOURCE_UNSUPPORTED_OPERATION`:
 | `expand_builder(ExpandRequest)` | Alt+click / context-menu / side-panel expand | contract graph |
 | `subgraph_builder(SubgraphRequest)` | `autoLoadOnOpen`, exploration fallback load | contract graph |
 | `fetch_nodes_builder(list[str])` | node fetch by id | contract graph (`edges` ignored) |
-| `discover_types_builder(SchemaDiscoveryRequest)` | Discover button in the context form | `{"node_types": [...], "relationship_types": [...]}` |
+| `discover_types_builder(SchemaDiscoveryRequest)` | types read when the context is created, and **Discover** in its settings | `{"node_types": [...], "relationship_types": [...]}` |
 
 Capabilities are **derived from what you declare** — there is no override knob
 to drift out of sync. A connection with none of them is query-only: the

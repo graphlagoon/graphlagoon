@@ -1,0 +1,36 @@
+/* The pages of a context (views/Context*View.vue, components/context). */
+.cx-page { max-width: 1240px; margin: 0 auto; padding: var(--space-5) var(--space-6) 60px; }
+.cx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.cx-head h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+.cx-head .end { margin-left: auto; display: flex; gap: var(--space-2); }
+.cx-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--space-4); border-bottom: 1px solid var(--color-border); }
+.cx-tabs button { padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--color-text-muted); font: inherit; font-size: var(--text-base); cursor: pointer; }
+.cx-tabs button[aria-selected='true'] { border-color: var(--color-primary); color: var(--color-text); font-weight: var(--font-semibold); }
+.cx-tabs button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.cx-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.cx-cols.wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.cx-stack { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.cx-card { min-width: 0; padding: 14px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); }
+.cx-card > h2, .cx-title h2 { margin: 0 0 8px; font-size: 16px; }
+.cx-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.cx-title .end { margin-left: auto; }
+.cx-card h3 { margin: 14px 0 6px; font-size: 14px; }
+.cx-muted { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+.cx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cx-link { padding: 0; border: 0; background: none; color: var(--color-primary); font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+.cx-link:hover { text-decoration: underline; }
+.cx-link:focus-visible { outline: none; border-radius: 3px; box-shadow: var(--focus-ring); }
+.cx-chip { padding: 1px 9px; border: 1px solid var(--color-border); border-radius: var(--radius-pill); font-size: 12px; overflow-wrap: anywhere; }
+.cx-state { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-bg-muted); color: var(--color-text-muted); font-size: 12px; font-weight: var(--font-semibold); }
+.cx-state svg { flex: none; }
+.cx-state.good { background: #f0fdf4; color: var(--color-success-text); }
+.cx-state.warn { background: var(--color-suggested-bg); color: var(--color-suggested-fg); }
+.cx-state.bad { background: #fef2f2; color: #b91c1c; }
+.cx-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cx-table th { color: var(--color-text-muted); font-size: 12px; text-align: left; }
+.cx-table th, .cx-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border-subtle); vertical-align: top; overflow-wrap: anywhere; }
+.cx-scroll { max-width: 100%; overflow-x: auto; }
+.cx-code { margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: #0f172a; color: #e2e8f0; font: 12px/1.5 var(--font-mono, ui-monospace, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cx-error { margin: 6px 0 0; color: #b91c1c; font-size: 13px; }
+.cx-note { padding: 8px 12px; border: 1px solid var(--color-suggested-fg); border-radius: var(--radius-md); background: var(--color-suggested-bg); font-size: 13px; }
+@media (max-width: 900px) { .cx-cols, .cx-cols.wide { grid-template-columns: minmax(0, 1fr); } .cx-page { padding-inline: var(--space-4); } }

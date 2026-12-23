@@ -21,6 +21,7 @@ additive, never a gate: a source or a column with no description is listed all t
 from __future__ import annotations
 
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from graphlagoon.services import enrichment
@@ -167,18 +168,23 @@ def _ask_with(context, entry: dict, target: Optional[dict] = None) -> dict:
     args: dict[str, Any] = {"context_id": str(context.id), "name": entry["name"]}
     known = str(target["id"]) if target else None
     table_source = entry.get("table_source")
-    if table_source:
+
+    def open_params(declared: list[dict], about: Optional[str] = None, about_text: str = "") -> dict:
         params = {}
-        for p in table_source["params"]:
+        for p in declared:
             if not p["overridable"]:
                 continue
-            if p["name"] == table_source.get("about"):
-                params[p["name"]] = known or f"<{' or '.join(table_source['targets'])} id>"
+            if p["name"] == about:
+                params[p["name"]] = about_text
             elif p["value"] is not None:
                 params[p["name"]] = p["value"]
             elif p["required"]:
                 params[p["name"]] = f"<{p['description'] or p['name']}>"
-        args["params"] = params
+        return params
+
+    if table_source:
+        args["params"] = open_params(table_source["params"], table_source.get("about"),
+                                     known or f"<{' or '.join(table_source['targets'])} id>")
     elif entry.get("lookup"):
         source = entry["lookup"].get("match_source", "node_id")
         args["ids"] = [known or ("<node id>" if source == "node_id" else f"<value of {_dump(source).get('name')}>")]
@@ -187,6 +193,8 @@ def _ask_with(context, entry: dict, target: Optional[dict] = None) -> dict:
                           "relationship_type": "<type>"}]
     else:
         args["ids"] = [known or "<node id>"]
+    if not table_source and not entry.get("lookup") and (params := open_params((entry.get("run") or {}).get("params") or [])):
+        args["params"] = params
     return {"tool": "query_source", "args": args}
 
 
@@ -560,25 +568,47 @@ async def _query_table_source(context, user_email: str, entry: dict, ids, items,
         "params": {p["id"]: p["value"] for p in result["parameters"]},
         "columns": result["columns"], "rows": result["rows"], "row_count": result["row_count"],
         "row_limit": result["row_limit"], "truncated": result["truncated"],
-        **({"data_until": result["data_until"]} if result.get("data_until") else {}),
+        **_reading_notes(entry, result),
     }
+
+
+def _reading_notes(entry: dict, result: dict) -> dict:
+    """What a caller needs to read the rows right: the units, and how old they are. ``late``
+    is said here too: whoever asks may never have seen the source's state."""
+    out: dict[str, Any] = {}
+    units = {c["name"]: c["unit"] for c in entry["table_source"]["columns"]
+             if c.get("unit") and c["name"] in result["columns"]}
+    if units:
+        out["units"] = units
+    if result.get("data_until"):
+        out["data_until"] = result["data_until"]
+        limit = (entry.get("origin") or {}).get("max_age_minutes")
+        if limit:
+            age = datetime.now(timezone.utc) - datetime.fromisoformat(result["data_until"])
+            out["late"] = age > timedelta(minutes=limit)
+    return out
 
 
 TRY_ROWS = 20
 
 
 async def try_source(warehouse, context, user_email: str, name: str, params: dict, target: Optional[dict],
-                     user_token: Optional[str] = None) -> dict:
+                     user_token: Optional[str] = None, how: Optional[str] = None) -> dict:
     """One question to ``name``, whatever its kind, as rows a person can look at. A
-    failure is part of the answer: it is what they came to see."""
+    failure is part of the answer: it is what they came to see. ``how`` picks a half of
+    an entry that is both a lookup and a query."""
     from graphlagoon.models.schemas import EnrichmentRunEdge, EnrichmentRunNode
     from graphlagoon.services import menu_action_tables as mat
 
     entry = _source(context, name)
     given = {k: v for k, v in params.items() if v not in (None, "")}
-    if "table" in entry["how"]:
+    how = how or entry["how"][0]
+    if how not in entry["how"]:
+        raise CatalogError(400, "INVALID_BODY", f"'{name}' is asked with how = {' or '.join(entry['how'])}")
+    if how == "table":
         about = entry["table_source"].get("about")
-        if target and about and about not in given:
+        opened = {p["name"] for p in entry["table_source"]["params"] if p["overridable"]}
+        if target and about in opened and about not in given:
             given[about] = target["id"]
         try:
             result = await mat.run_source(context, user_email, name, given, target, TRY_ROWS, user_token)
@@ -590,7 +620,7 @@ async def try_source(warehouse, context, user_email: str, name: str, params: dic
         return {"status": "needs_parameters", "problems": {"target": "needs a node or an edge to ask about"}}
     started = time.perf_counter()
     try:
-        if "run" in entry["how"]:
+        if how == "run":
             ident, nodes, edges = str(target["id"]), [], []
             if entry["run"]["target"] == "edges":
                 if not (target.get("src") and target.get("dst")):

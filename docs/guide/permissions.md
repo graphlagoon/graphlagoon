@@ -153,8 +153,8 @@ What follows from "membership is read on every request":
 
 ## What a blocked user sees
 
-The UI hides what you cannot do: no **Create New** button on Contexts, no
-**Save** affordance in the toolbar, no table **Discover** button without
+The UI hides what you cannot do: no **New context** button on Contexts, no
+**Save** affordance in the toolbar, no **Discover** button and no **Add a source** without
 `context.create`. The Contexts page itself never disappears — viewing is not
 gated. An empty contexts list tells a blocked user to ask an administrator
 instead of dead-ending. The backend enforces regardless of the UI: a direct

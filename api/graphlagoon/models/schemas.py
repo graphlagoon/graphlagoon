@@ -682,6 +682,8 @@ class SourceTryRequest(BaseModel):
     # The node (or, with ``src`` and ``dst``, the edge) to ask about.
     target: Optional[MenuActionTarget] = None
     parameters: dict[str, Optional[str]] = Field(default_factory=dict)
+    # Which half of an entry that is both a lookup and a query (the lookup by default).
+    how: Optional[Literal["table", "lookup", "run"]] = None
 
 
 class SourceTryResponse(BaseModel):

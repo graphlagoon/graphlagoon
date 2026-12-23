@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import type { GraphContext, DatasetsResponse, CreateGraphContextRequest } from '@/types/graph';
+import type { EnrichmentTable, GraphContext, DatasetsResponse, CreateGraphContextRequest } from '@/types/graph';
 import { api } from '@/services/api';
 import { getErrorMessage } from '@/utils/errorMessage';
 
@@ -74,6 +74,18 @@ export const useContextsStore = defineStore('contexts', () => {
     } finally {
       loading.value = false;
     }
+  }
+
+  /**
+   * Change the sources of a context, starting from the list the server has now: the whole
+   * list is saved at once, and someone (or an agent) may have changed it since this page
+   * loaded. Does not touch `loading`: the page stays on screen.
+   */
+  async function changeSources(id: string, change: (list: EnrichmentTable[]) => EnrichmentTable[]) {
+    const now = await api.getGraphContext(id);
+    const saved = await api.updateGraphContext(id, { enrichment_tables: change(now.enrichment_tables ?? []) });
+    contexts.value = contexts.value.map((c) => (c.id === id ? saved : c));
+    return saved;
   }
 
   async function deleteContext(id: string) {
@@ -153,6 +165,7 @@ export const useContextsStore = defineStore('contexts', () => {
     fetchDatasets,
     createContext,
     updateContext,
+    changeSources,
     deleteContext,
     shareContext,
     generateRandomGraph,

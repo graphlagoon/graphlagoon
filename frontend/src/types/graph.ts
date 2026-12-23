@@ -2,6 +2,7 @@ import type { ContextClusterProgramEntry } from './cluster';
 import type { ContextMenuActionConfig } from './contextMenuActions';
 import type { CustomMetricDefinition } from './customMetrics';
 import type { IsolationRule } from '@/utils/isolation';
+import type { SourceOrigin } from './contextSources';
 
 export interface Node {
   node_id: string;
@@ -219,6 +220,7 @@ export interface EnrichmentProviderInfo {
   params?: ProviderParamInfo[];
   /** The properties it writes, when its author declared them. */
   columns?: string[];
+  origin?: SourceOrigin | null;
 }
 
 /** A registered table provider (a right-click "table from a provider" action runs one). */
@@ -230,6 +232,9 @@ export interface TableProviderInfo {
   params?: ProviderParamInfo[];
   /** The columns it returns, when its author declared them. */
   columns?: string[];
+  /** The parameter that takes the item's id. */
+  about?: string | null;
+  origin?: SourceOrigin | null;
 }
 
 /**

@@ -63,7 +63,7 @@ export const MOCK_DEV_RANDOM_GRAPH = {
 export const MOCK_CONTEXT = {
   id: 'ctx-test-1',
   title: 'Test Context',
-  description: 'A test context for E2E',
+  description: 'Sample graph for the E2E suite',
   tags: ['env:test', 'team:qa'],
   datasource_type: 'sql_warehouse',
   edge_table_name: 'test_db.edges',

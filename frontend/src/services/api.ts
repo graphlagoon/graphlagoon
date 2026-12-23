@@ -1,3 +1,6 @@
+import type {
+  ContextCatalog, ContextSearch, GraphPreview, PreviewColumns, ServerSources, SourceTryResult, TryTarget,
+} from '@/types/contextSources';
 import type { CaseCollaboration, CaseThread, DecisionStory, ItemHistory, MessageHit, PostMessageRequest } from '@/types/caseTeam';
 import axios, { type AxiosInstance } from 'axios';
 import type { GraphOverlay } from '@/utils/graphOverlay';
@@ -54,6 +57,7 @@ import type {
   DatasetsResponse,
   EnrichmentLookupResult,
   EnrichmentRunResult,
+  EnrichmentTable,
   Edge,
   Node,
   GraphContext,
@@ -301,6 +305,38 @@ class ApiService {
 
   async getGraphContext(id: string): Promise<GraphContext> {
     const response = await this.client.get(`/api/graph-contexts/${id}`);
+    return response.data;
+  }
+
+  /** What a context offers to whoever asks it: its tables and its sources, with their state. */
+  async getContextCatalog(id: string): Promise<ContextCatalog> {
+    const response = await this.client.get(`/api/graph-contexts/${id}/catalog`);
+    return response.data;
+  }
+
+  /** The search an agent uses (`list_contexts`), over every context or one. */
+  async searchContexts(q: string, contextId?: string): Promise<ContextSearch> {
+    const response = await this.client.get('/api/graph-contexts/search', { params: { q, context_id: contextId } });
+    return response.data;
+  }
+
+  /** One question to a source: the name of one the context has, or an entry not saved yet. */
+  async trySource(
+    id: string, source: string | EnrichmentTable, parameters: Record<string, string>, target?: TryTarget,
+    how?: 'lookup' | 'run',
+  ): Promise<SourceTryResult> {
+    const response = await this.client.post(`/api/graph-contexts/${id}/sources/try`, { source, parameters, target, how });
+    return response.data;
+  }
+
+  /** The graph two tables would make, from a sample; the columns left out are guessed. */
+  async previewGraph(edgeTable: string, nodeTable: string | null, columns: PreviewColumns = {}): Promise<GraphPreview> {
+    const response = await this.client.post('/api/catalog/graph-preview', { edge_table: edgeTable, node_table: nodeTable, ...columns });
+    return response.data;
+  }
+
+  async getServerSources(): Promise<ServerSources> {
+    const response = await this.client.get('/api/admin/sources');
     return response.data;
   }
 

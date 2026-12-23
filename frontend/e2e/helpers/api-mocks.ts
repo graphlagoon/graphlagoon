@@ -274,6 +274,40 @@ export async function setupAPIMocks(page: Page) {
     route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
 
+  // The graph two tables would make (creating a context): src/dst over the tables asked for.
+  await page.route('**/graphlagoon/api/catalog/graph-preview', (route) => {
+    const asked = route.request().postDataJSON() as Record<string, string | null>;
+    const end = (id: string, name: string, type: string) => ({ id, name, type, found: true });
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        edge_columns: ['edge_id', 'src', 'dst', 'relationship_type', 'weight'],
+        node_columns: asked.node_table ? ['node_id', 'node_type', 'name'] : [],
+        edge_structure: {
+          src_col: asked.src_col ?? 'src', dst_col: asked.dst_col ?? 'dst',
+          edge_id_col: asked.edge_id_col ?? 'edge_id', relationship_type_col: asked.relationship_type_col ?? 'relationship_type',
+        },
+        node_structure: asked.node_table ? { node_id_col: asked.node_id_col ?? 'node_id', node_type_col: asked.node_type_col ?? 'node_type' } : null,
+        match: asked.node_table ? { src: 1, dst: 1 } : {},
+        suggestions: [],
+        edges: [
+          { src: end('n1', 'Alice', 'Person'), dst: end('n4', 'Acme Corp', 'Company'), type: 'WORKS_AT' },
+          { src: end('n1', 'Alice', 'Person'), dst: end('n2', 'Bob', 'Person'), type: 'KNOWS' },
+        ],
+        sampled: { edges: 300, nodes: asked.node_table ? 300 : 0 },
+        node_id_unique: asked.node_table ? true : null,
+        node_types: ['Company', 'Person'],
+        relationship_types: ['KNOWS', 'WORKS_AT'],
+      }),
+    });
+  });
+  await page.route(/\/graphlagoon\/api\/catalog\/schema(\?.*)?$/, (route) => {
+    const edges = /edge|triples|transacoes|relation/.test(new URL(route.request().url()).searchParams.get('table') ?? '');
+    const names = edges ? ['edge_id', 'src', 'dst', 'relationship_type', 'weight'] : ['node_id', 'node_type', 'name'];
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ table_name: 't', database: 'd', catalog: 'c', columns: names.map((name) => ({ name, data_type: 'string', nullable: true })) }) });
+  });
+
   // Schema discovery
   await page.route('**/graphlagoon/api/schema-discovery', (route) => {
     route.fulfill({
@@ -303,6 +337,9 @@ export async function seedContexts(page: Page, contexts: any[]) {
 
   // Mock individual context GET and DELETE for each context
   for (const ctx of contexts) {
+    // What the context's page asks: each source as declared, with no question asked yet
+    // (seedCatalog says otherwise).
+    await seedCatalog(page, ctx);
     const pattern = `**/graphlagoon/api/graph-contexts/${ctx.id}`;
     await page.route(pattern, (route) => {
       const method = route.request().method();
@@ -325,6 +362,29 @@ export async function seedContexts(page: Page, contexts: any[]) {
       }
     });
   }
+}
+
+/** GET /graph-contexts/{id}/catalog for a seeded context; `states` adds to a source by name. */
+export async function seedCatalog(page: Page, ctx: any, states: Record<string, object> = {}) {
+  await page.route(new RegExp(`/graphlagoon/api/graph-contexts/${ctx.id}/catalog(\\?.*)?$`), (route) => {
+    const entries = (ctx.enrichment_tables ?? []) as any[];
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        tables: [
+          { table: ctx.edge_table_name, role: 'edges', sql_queryable: true },
+          { table: ctx.node_table_name, role: 'nodes', sql_queryable: true },
+        ],
+        sources: entries.filter((t) => t.key_column || t.query || t.provider || t.table_provider).map((t) => ({
+          name: t.name, label: t.label, description: t.description ?? null, table: t.table ?? null,
+          origin: t.table ? { kind: 'database', label: t.table } : null, how: ['run'], lookup: null, run: null, table_source: null,
+          ask_with: { tool: 'query_source', args: { context_id: ctx.id, name: t.name } },
+          ...(t.table ? {} : { state: 'not_asked' }), ...states[t.name],
+        })),
+      }),
+    });
+  });
 }
 
 /**

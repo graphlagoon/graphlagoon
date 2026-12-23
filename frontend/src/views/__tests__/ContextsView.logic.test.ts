@@ -1,6 +1,6 @@
 /**
  * Tests for the pure logic functions used by ContextsView.vue and
- * GraphContextFormModal.vue.
+ * ContextSettingsModal.vue.
  *
  * These import the REAL functions from utils/contextForm.ts — previously this
  * file re-declared copies of them because the SFC didn't export them, which

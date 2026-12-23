@@ -63,11 +63,12 @@ The same variables are listed in the
 
 ## Creating a Neptune context
 
-With the endpoint set, the datasource picker in **Create Context** offers
+With the endpoint set, **Where is the graph?** in **New context** offers
 "Amazon Neptune" next to the warehouse. A Neptune context defines **no
 tables and no column mapping** — the database already knows its own shape,
-so the whole table half of the form simply is not shown. **Discover** reads
-the cluster's own label catalog to fill in node and relationship types.
+so the page asks for a name and a description only. The node and relationship
+types come from the cluster's own label catalog when you create it, and
+**Discover**, in the context's **Settings**, reads them again.
 
 ## What differs from a warehouse context
 

@@ -322,8 +322,8 @@ batch job. Chain semantics, guarantees, and six worked examples:
 
 An enrichment provider adds properties to the edges or nodes on screen after a query, like a context's
 [enrichment query](/guide/bring-your-own-data#enrich-from-databricks-tables), but computed by your code instead
-of SQL on the warehouse — typically a lookup in Lakebase. You register it; a context author picks it by name in
-the context form ([Enrich from a provider](/guide/bring-your-own-data#enrich-from-a-provider)).
+of SQL on the warehouse — typically a lookup in Lakebase. You register it; a context author picks it in
+the context's **Sources** ([Enrich from a provider](/guide/bring-your-own-data#enrich-from-a-provider)).
 
 ```python
 from graphlagoon import (
@@ -501,9 +501,18 @@ default. A required parameter with no value means your code is not called: the w
 asks for it.
 
 **`columns`** describes what you return to whoever reads it before running anything: plain names, or
-`ColumnSpec(name, type, description, unit)`. It is documentation, shown in the context form, the action editor
+`ColumnSpec(name, type, description, unit)`. It is documentation, shown in the context's **Sources**, the action editor
 and an agent's `describe_context`; nothing is checked against it and an undeclared column is returned all the
 same. An enrichment provider's `columns` takes `ColumnSpec` too (there, an undeclared key is dropped).
+
+**`about`, `origin` and `data_until`** are optional, and make a source easier to find and to trust
+([Sources](./sources.md#register-an-api)). `about="account"` names the parameter that takes the item's id: agents then
+get your source offered for an entity with no action written for it, and may pass only the id.
+`origin=Origin("api" | "topic" | "database" | "computed", "Ledger API", max_age_minutes=…)` says where it reads
+from: a name, since it is shown to everyone who reads the context (a URL is refused at startup). An enrichment
+provider takes `origin` too. Return `TableProviderResult(data_until=…)` when the data is not live; past `max_age_minutes` the
+source is shown as late. Graph Lagoon keeps how the last question to each source went (time, duration, and the code of a
+failure, never its message) and shows it on the context's page and to agents.
 
 **The framework guarantees** that the context declares a source for your provider and the caller can read
 that context, that the clicked item's kind is one you declared, that `applies_to(context)` (when given)

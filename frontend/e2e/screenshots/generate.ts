@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import {
   setupAPIMocks,
   seedAdmin,
+  seedCatalog,
   seedContexts,
   seedExplorations,
   seedGraphResponse,
@@ -374,12 +375,14 @@ function caseSnapshot(sid: string) {
 
 /** Authenticated page with mock data. Reuses the E2E mock infrastructure. */
 async function setupPage(page: Page) {
-  await page.addInitScript(() => {
+  await page.addInitScript((failedPayments) => {
     (window as any).__GRAPH_LAGOON_CONFIG__ = {
       dev_mode: true,
       database_enabled: false,
+      agents_enabled: true,
       enrichment_sources: ['main.graphs', 'main.hr', 'main.sales.orders'],
       enrichment_providers: [{
+        origin: { kind: 'database', label: 'Risk database' },
         name: 'lakebase-risk', label: 'Company risk (Lakebase)', description: 'risk_tier of each company, from the KYC table in Lakebase', targets: ['nodes'],
         columns: ['risk_tier'],
         params: [
@@ -387,7 +390,8 @@ async function setupPage(page: Page) {
           { name: 'source', type: 'str', required: false, default: 'internal', description: 'Which register to read', choices: ['bureau', 'internal'], min: null, max: null },
         ],
       }],
-      table_providers: [{
+      table_providers: [failedPayments, {
+        about: 'company', origin: { kind: 'api', label: 'Sales API' },
         name: 'orders-api', label: 'Orders (sales service)',
         description: 'Orders of one company from the sales service, newest first. Use for recent purchases; one call per click.',
         targets: ['node'], columns: ['order_id', 'placed_at', 'amount', 'status'],
@@ -409,7 +413,7 @@ async function setupPage(page: Page) {
         '[data-testid="nav-dev"], .exploration-unsaved { display: none !important; }';
       document.head.appendChild(style);
     });
-  });
+  }, FAILED_PAYMENTS);
 
   // Set up API mocks first, then seed data (later routes take precedence)
   await setupAPIMocks(page);
@@ -449,6 +453,7 @@ async function setupPage(page: Page) {
   ];
 
   await seedContexts(page, contexts);
+  await seedCatalog(page, contexts[0], demoStates());
   // Edge enrichment queries answer for most edges, so "Your data → Context enrichments" has numbers.
   await seedEnrichmentRun(page, (id, query) => {
     const n = Number(id.slice(1));
@@ -492,10 +497,47 @@ async function setupPage(page: Page) {
   await seedCaseTypes(page, [VENDOR_REVIEW]);
   // Advertise a named REST connection so the datasource picker shows the full
   // roster (rest-connections scene). Invisible everywhere else — the picker
-  // only exists inside the create-context modal.
+  // only exists on the page that creates a context.
   await enableDatasources(page, { sql_warehouse: true, neptune: false }, [
     MOCK_REST_CONNECTION,
   ]);
+}
+
+/** A source fed by a topic, as the server announces it. */
+const FAILED_PAYMENTS = {
+  name: 'failed-payments',
+  label: 'Failed payments',
+  description: 'The last declined payments of one company, with the reason. Ask it when a company has many failed payments.',
+  targets: ['node'],
+  about: 'company',
+  origin: { kind: 'topic', label: 'topic payments.declined.v1, through a table', max_age_minutes: 60 },
+  columns: ['at', 'amount', 'reason'],
+  params: [
+    { name: 'company', type: 'str', required: true, default: null, description: 'Id of the company', choices: null, min: null, max: null },
+    { name: 'days', type: 'int', required: false, default: 30, description: 'How many days back', choices: null, min: 1, max: 90 },
+  ],
+};
+
+/** How the last question to each source of the demo context went, relative to now. */
+function demoStates() {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  return {
+    failed_payments: { description: FAILED_PAYMENTS.description, origin: FAILED_PAYMENTS.origin, state: 'late', last_answer_at: ago(12), data_until: ago(195) },
+    orders: { origin: { kind: 'api', label: 'Sales API' }, state: 'answered', last_answer_at: ago(5), duration_ms: 380 },
+    company_risk: { origin: { kind: 'database', label: 'Risk database' }, state: 'last_failed', last_failure_at: ago(40), last_failure: 'ENRICHMENT_PROVIDER_TIMEOUT' },
+  };
+}
+
+async function mockSourceTry(page: Page) {
+  await page.route('**/graphlagoon/api/graph-contexts/*/sources/try', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      status: 'succeeded', problems: {}, truncated: false, error: null, duration_ms: 210,
+      data_until: new Date(Date.now() - 20 * 60_000).toISOString(), columns: ['at', 'amount', 'reason'],
+      rows: [['22 Dec 18:40', '1200.00', 'insufficient funds'], ['22 Dec 18:39', '2400.00', 'insufficient funds'], ['19 Dec 09:12', '90.00', 'expired card']],
+    }),
+  }));
 }
 
 const DEMO_ENRICHMENT_TABLES = [
@@ -520,6 +562,11 @@ const DEMO_ENRICHMENT_TABLES = [
     label: 'Company risk (Lakebase)',
     description: 'Risk tier of each company from the risk service. Run before grouping or colouring by risk.',
     provider: { name: 'lakebase-risk', target: 'nodes', run: 'manual', params: { as_of_days: 90 }, runtime_params: ['as_of_days'] },
+  },
+  {
+    name: 'failed_payments',
+    label: 'Failed payments',
+    table_provider: { name: 'failed-payments', runtime_params: ['company', 'days'] },
   },
   {
     // A table source: the context declares the provider under its own name (for actions and agents).
@@ -653,7 +700,7 @@ const SCENES: Scene[] = [
     prepare: waitForGraphSettled,
   },
   {
-    // Create-context modal for a triple-store-only warehouse: no node tables
+    // The creation page for a triple-store-only warehouse: no node tables
     // in the datasets listing, so the "No node table" checkbox is pre-checked
     // and the node column mapping is hidden.
     guide: 'triple-stores',
@@ -671,10 +718,10 @@ const SCENES: Scene[] = [
         });
       });
       await page.getByTestId('create-context-btn').click();
-      await expect(page.getByTestId('create-context-modal')).toBeVisible();
       await expect(page.getByTestId('no-node-table-checkbox')).toBeChecked();
       await page.getByTestId('assign-edge-warehouse.graph.triples').click();
-      await page.getByPlaceholder('My Graph Context').fill('Supply-chain triples');
+      await expect(page.getByTestId('preview-edges')).toBeVisible();
+      await page.getByTestId('context-name').fill('Supply-chain triples');
       await page.waitForTimeout(300);
     },
   },
@@ -709,11 +756,10 @@ const SCENES: Scene[] = [
     // The context form's Enrichments: authorized tables, a query on edges, YAML import and "Ask an AI".
     guide: 'bring-your-own-data',
     scene: 'enrichment-tables',
-    path: '/contexts',
+    path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
-      await page.getByTestId('edit-context-btn').first().click();
-      await page.getByTestId('enrichment-query-block').nth(1).scrollIntoViewIfNeeded();
-      await page.getByTestId('enrichment-section').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await page.getByTestId('sources-as-text').click();
+      await page.getByTestId('enrichment-export').click();
       await page.waitForTimeout(300);
     },
   },
@@ -721,11 +767,10 @@ const SCENES: Scene[] = [
     // A provider entry in the context form: what it adds, its parameters, and what a run may change.
     guide: 'bring-your-own-data',
     scene: 'enrichment-provider',
-    path: '/contexts',
+    path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
-      await page.getByTestId('edit-context-btn').first().click();
-      await page.getByTestId('enrichment-provider-params').first().scrollIntoViewIfNeeded();
-      await page.getByTestId('enrichment-provider').first().evaluate((el) => el.closest('[data-testid="enrichment-row"]')!.scrollIntoView({ block: 'start' }));
+      await page.getByTestId('source-edit-company_risk').click();
+      await expect(page.getByTestId('enrichment-provider-params')).toBeVisible();
       await page.waitForTimeout(300);
     },
   },
@@ -733,12 +778,92 @@ const SCENES: Scene[] = [
     // A table source in the context form: the provider under the context's own name, and what a caller may set.
     guide: 'bring-your-own-data',
     scene: 'table-source',
-    path: '/contexts',
+    path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
-      await page.getByTestId('edit-context-btn').first().click();
-      const row = page.getByTestId('enrichment-row').last();
-      await row.scrollIntoViewIfNeeded();
-      await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await page.getByTestId('source-edit-orders').click();
+      await expect(page.getByTestId('enrichment-provider-params')).toBeVisible();
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    // What is ready on the server, found by what it answers.
+    guide: 'sources',
+    scene: 'add',
+    path: '/contexts/ctx-screenshot?tab=sources',
+    prepare: async (page) => {
+      await page.getByTestId('source-add').click();
+      await page.getByTestId('source-question').fill('paid');
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    // Setting one up with a real question beside it.
+    guide: 'sources',
+    scene: 'setup',
+    path: '/contexts/ctx-screenshot?tab=sources',
+    prepare: async (page) => {
+      await mockSourceTry(page);
+      const without = { ...SCREENSHOT_CONTEXT, enrichment_tables: DEMO_ENRICHMENT_TABLES.filter((t) => t.name !== 'failed_payments') };
+      await seedContexts(page, [without]);
+      await page.reload();
+      await page.getByTestId('source-add').click();
+      await page.getByTestId('source-pick-failed-payments').click();
+      await page.getByTestId('source-try-id').fill('company-0');
+      await page.getByTestId('source-try-ask').click();
+      await expect(page.getByTestId('source-try-result')).toBeVisible();
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    // What each source answers and how it is doing: one answered, one late, one that failed.
+    guide: 'sources',
+    scene: 'list',
+    path: '/contexts/ctx-screenshot?tab=sources',
+    prepare: async (page) => {
+      await expect(page.getByTestId('source-failed_payments')).toContainText('Data is late');
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    // The search an agent runs, and its answer.
+    guide: 'sources',
+    scene: 'agents',
+    path: '/contexts/ctx-screenshot?tab=agents',
+    prepare: async (page) => {
+      await page.route('**/graphlagoon/api/graph-contexts/search?**', (route) => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ total: 1, partial: false, contexts: [{ id: 'ctx-screenshot', title: 'x', matched_sources: [{
+          name: 'failed_payments', label: 'Failed payments', answers: FAILED_PAYMENTS.description, returns: ['at', 'amount (EUR)', 'reason'],
+          origin: FAILED_PAYMENTS.origin.label, state: 'late', data_until: '2026-12-23T11:05:00+00:00',
+          ask_with: { tool: 'query_source', args: { context_id: 'ctx-screenshot', name: 'failed_payments', params: { company: '<node id>', days: 30 } } },
+        }] }] }),
+      }));
+      await page.getByTestId('agents-search').fill('declined payments of a company');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('agents-answer')).toBeVisible();
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    guide: 'getting-started',
+    scene: 'context',
+    path: '/contexts/ctx-screenshot',
+    prepare: async (page) => {
+      await expect(page.getByTestId('context-attention')).toContainText('late');
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    // The tables, how their columns were read, and real edges, before saving.
+    guide: 'getting-started',
+    scene: 'new-context',
+    path: '/contexts/new?edge_table=test_db.edges&node_table=test_db.nodes',
+    prepare: async (page) => {
+      await page.getByTestId('datasource-option-sql_warehouse').waitFor();
+      await expect(page.getByTestId('preview-edges')).toBeVisible();
+      await page.getByTestId('context-name').fill('People and companies');
+      await page.getByTestId('preview-columns').scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
     },
   },

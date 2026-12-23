@@ -118,6 +118,7 @@ export type AdminTab =
   | 'library'
   | 'case-types'
   | 'groups'
+  | 'sources'
   | 'audit'
   | 'danger';
 

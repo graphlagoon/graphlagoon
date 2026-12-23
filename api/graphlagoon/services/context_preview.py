@@ -2,17 +2,21 @@
 
 Reads a sample of each table, guesses which column is which (by name, and by whether an
 edge's ends are found among the nodes) and returns a few real edges, so whoever creates
-the context sees a swapped direction or a wrong key before saving. Everything is a
-sample: the match rates say so, and no table is scanned.
+the context sees a swapped direction or a wrong key before saving. The rows are a sample,
+and the match rates are of that sample. Finding which of its ids are nodes is one lookup
+by id in the node table, as an enrichment's lookup is.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any, Optional
 
-from graphlagoon.services.sql_identifiers import qualified_from_dotted, quote_identifier, validate_identifier_part
+from graphlagoon.services.sql_identifiers import qualified_from_dotted, quote_identifier
+
+logger = logging.getLogger(__name__)
 
 SAMPLE_ROWS = 300
 MAX_CANDIDATES = 8
@@ -144,8 +148,14 @@ async def preview(warehouse, edge_table: str, node_table: Optional[str] = None, 
         others.sort(key=lambda c: "id" not in _tokens(c))
         candidates = list(dict.fromkeys(ends + others))[:MAX_CANDIDATES]
         name = _exact(node_columns, NAME) or _by_word(node_columns, NAME)
-        found = await _find(warehouse, node_table, node, name, {v for c in candidates for v in _values(edges, c)})
-        for column in candidates:
+        checked = True
+        try:
+            found = await _find(warehouse, node_table, node, name, {v for c in candidates for v in _values(edges, c)})
+        except PreviewError as exc:
+            # The edges are worth showing even when nobody can say which ends are nodes.
+            logger.warning("graph preview: the node lookup failed: %s", exc.message)
+            checked = False
+        for column in candidates if checked else []:
             values = _values(edges, column)
             if values:
                 match[column] = round(sum(v in found for v in values) / len(values), 3)
@@ -162,7 +172,8 @@ async def preview(warehouse, edge_table: str, node_table: Optional[str] = None, 
     if edge["src_col"] and edge["dst_col"]:
         def end(value):
             hit = found.get(value) or {}
-            return {"id": value, "name": hit.get("name") or value, "type": hit.get("type"), "found": bool(hit)}
+            return {"id": value, "name": hit.get("name") or value, "type": hit.get("type"),
+                    "found": bool(hit) or not match}
 
         kinds: dict[str, list] = {}
         for row in edges:
@@ -195,13 +206,14 @@ async def _find(warehouse, node_table: str, node: dict, name: Optional[str], wan
     JSON parameter, as an enrichment's do."""
     if not wanted:
         return {}
-    key = f"CAST(n.{quote_identifier(validate_identifier_part(node['node_id_col']))} AS STRING)"
+    # Names the table itself gave, so any it may have (spaces included) is quoted, not refused.
+    key = f"CAST(n.{quote_identifier(node['node_id_col'])} AS STRING)"
     selected = [f"{key} AS id"]
     for alias, column in (("name", name), ("type", node.get("node_type_col"))):
-        selected.append(f"CAST(n.{quote_identifier(validate_identifier_part(column))} AS STRING) AS {alias}"
+        selected.append(f"any_value(CAST(n.{quote_identifier(column)} AS STRING)) AS {alias}"
                         if column else f"CAST(NULL AS STRING) AS {alias}")
     sql = (f"SELECT {', '.join(selected)} FROM {qualified_from_dotted(node_table)} n JOIN "
-           f"(SELECT explode(from_json(:gl_ids, 'array<string>')) AS v) k ON {key} = k.v LIMIT 5000")
+           f"(SELECT explode(from_json(:gl_ids, 'array<string>')) AS v) k ON {key} = k.v GROUP BY 1")
     _, rows = await _rows(warehouse, sql, [{"name": "gl_ids", "value": json.dumps(sorted(wanted)), "type": "STRING"}],
                           node_table)
     return {r["id"]: r for r in rows}

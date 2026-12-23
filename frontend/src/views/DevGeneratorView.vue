@@ -272,9 +272,8 @@ async function generateGraph() {
 function createContextFromResult() {
   if (!result.value) return;
   router.push({
-    path: '/contexts',
+    name: 'context-new',
     query: {
-      create: 'true',
       edge_table: result.value.edge_table,
       node_table: result.value.node_table,
     },

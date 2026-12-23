@@ -95,8 +95,16 @@ test.describe('Responsive layout', () => {
 
       await page.goto('/contexts');
       await page.getByTestId('create-context-btn').click();
-      await expect(page.getByRole('heading', { name: 'Create Graph Context' })).toBeVisible();
+      await page.getByTestId('assign-edge-test_db.edges').click();
+      await page.getByTestId('assign-node-test_db.nodes').click();
+      await expect(page.getByTestId('preview-edges')).toBeVisible();
       await assertNoHorizontalOverflow(page, width);
+
+      for (const tab of ['', '?tab=sources', '?tab=agents', '?tab=settings']) {
+        await page.goto(`/contexts/${MOCK_CONTEXT.id}${tab}`);
+        await expect(page.getByTestId('context-title')).toBeVisible();
+        await assertNoHorizontalOverflow(page, width);
+      }
     });
   }
 

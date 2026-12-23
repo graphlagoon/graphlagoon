@@ -25,7 +25,6 @@ from graphlagoon.services.table_providers import (  # noqa: E402
 def declines(env):  # noqa: F811
     """A source fed by a topic, added to the "Other" context, whose text says nothing about it."""
     app, context, other, *_ = env
-    source_status._last_write.clear()
     said = {"until": datetime.now(timezone.utc) - timedelta(minutes=5), "down": False}
 
     async def run(request):
@@ -63,6 +62,11 @@ async def test_an_agent_finds_a_source_by_what_it_answers_and_asks_it_at_once(de
             args = {**hit["ask_with"]["args"], "params": {**hit["ask_with"]["args"]["params"], "party": "4471"}}
             rows = await _tool(client, "query_source", **args)
             assert rows["rows"] == [["today", "no funds 4471"]] and rows["data_until"] == said["until"].isoformat(timespec="seconds")
+            assert rows["late"] is False
+            said["until"] = datetime.now(timezone.utc) - timedelta(hours=3)
+            assert (await _tool(client, "query_source", **args))["late"] is True
+            moved = await _tool(client, "query_source", context_id=str(context.id), name="tx_history", params={"account": "1"})
+            assert moved["units"] == {"amount": "BRL"} and "late" not in moved
             # The id alone is enough: the provider said which parameter takes it.
             out = await _tool(client, "query_source", context_id=str(other.id), name="card_declines", ids=["9"])
             assert out["rows"] == [["today", "no funds 9"]]
@@ -103,7 +107,6 @@ async def test_a_source_says_how_its_last_question_went(declines):
             return (await rest.get(f"/api/graph-contexts/{other.id}/catalog")).json()["sources"][0]
 
         async def ask():
-            source_status._last_write.clear()
             return await rest.post(f"/api/graph-contexts/{other.id}/sources/try",
                                    json={"source": "card_declines", "target": {"id": "4471"}})
 
@@ -176,6 +179,51 @@ async def test_a_source_is_tried_before_it_is_added_with_the_checks_of_saving(de
         assert (await rest.post(url, json={"source": entry, "target": {"id": "1"}}, headers=reader)).status_code == 403
 
 
+@pytest.mark.asyncio
+async def test_a_try_asks_as_the_source_is_set(declines):
+    """A value the context fixed is not overwritten by the item, a provider for edges is asked
+    about an edge, and an entry that is both a lookup and a query is asked for either."""
+    app, context, other, entry, _ = declines
+    url = f"/api/graph-contexts/{context.id}/sources/try"
+    fixed = {**entry, "table_provider": {"name": "declines", "params": {"party": "42"}, "runtime_params": ["days"]}}
+    both = {"name": "both", "label": "Both", "table": "main.graphs.devices", "key_column": "account_id",
+            "match_node_types": ["Conta"], "columns": ["ip"],
+            "query": {"sql": "SELECT edge_id, 1 AS x FROM graph_edges", "target": "edges"}}
+    async with mcp_lifespan(app), _rest(app) as rest:
+        r = (await rest.post(url, json={"source": fixed, "target": {"id": "7"}})).json()
+        assert r["rows"] == [["today", "no funds 42"]]
+        assert (await rest.post(url, json={"source": both, "target": {"id": "1"}})).json()["columns"] == ["ip"]
+        r = (await rest.post(url, json={"source": both, "target": {"id": "1"}, "how": "run"})).json()
+        assert "two ends" in r["problems"]["target"]
+        assert (await rest.post(url, json={"source": "kyc", "how": "table"})).status_code == 400
+
+
+def test_the_ready_call_names_what_an_enrichment_provider_needs(declines):
+    _, context, *_ = declines
+    from graphlagoon.services.enrichment_providers import EnrichmentProvider, register_enrichment_provider
+
+    async def enrich(request): ...
+
+    register_enrichment_provider(EnrichmentProvider(name="tiers", enrich=enrich, params=[
+        ParamSpec("scheme", required=True, description="Which scale"), ParamSpec("fixed", default="x")]))
+    context.enrichment_tables = [{"name": "tiers", "label": "Tiers", "provider": {
+        "name": "tiers", "target": "nodes", "runtime_params": ["scheme"]}}]
+    assert context_catalog.sources(context)[0]["ask_with"]["args"] == {
+        "context_id": str(context.id), "name": "tiers", "ids": ["<node id>"], "params": {"scheme": "<Which scale>"}}
+
+
+@pytest.mark.asyncio
+async def test_a_new_provider_under_an_old_name_starts_with_no_past(declines):
+    _, context, *_ = declines
+    until = datetime.now(timezone.utc)
+    await source_status.record(context, "s", "old", data_until=until, duration_ms=5)
+    await source_status.record(context, "s", "new", error="X")
+    row = (await source_status.statuses([context.id]))[context.id]["s"]
+    assert row["provider"] == "new" and not row.get("last_ok_at") and not row.get("data_until")
+    assert source_status.describe(row, "new", True, None)["state"] == "last_failed"
+    assert source_status.describe(row, "old", True, None)["state"] == "not_asked"
+
+
 def test_a_provider_says_where_it_reads_from_without_giving_the_address():
     async def run(request): ...
 
@@ -231,7 +279,7 @@ async def test_the_graph_is_seen_before_the_context_exists():
                                "dst": {"id": "p1", "name": "Party 1", "type": "Person", "found": True}, "type": "PIX"}
     assert (out["node_types"], out["relationship_types"], out["sampled"]) == (
         ["Company", "Person"], ["CARD", "PIX"], {"edges": 30, "nodes": 40})
-    assert all("LIMIT" in s for s in wh.seen) and len(wh.seen) == 3  # samples, never a scan
+    assert len(wh.seen) == 3 and all("LIMIT 300" in s for s in wh.seen[:2])  # two samples and one lookup
 
     # A wrong column: the edges say so, and what would fit is offered, not applied.
     out = await context_preview.preview(wh, "main.pay.transfers", "main.pay.parties", {"src_col": "payer_name"})
@@ -241,6 +289,26 @@ async def test_the_graph_is_seen_before_the_context_exists():
     # "None" is an answer for an optional column.
     out = await context_preview.preview(wh, "main.pay.transfers", "main.pay.parties", {"relationship_type_col": ""})
     assert out["edge_structure"]["relationship_type_col"] == "" and out["edges"][0]["type"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_preview_takes_any_column_name_and_survives_a_failed_lookup():
+    nodes = [{"party id": f"p{i}", "full name": f"Party {i}"} for i in range(40)]
+    wh = _Tables(EDGES, nodes, "party id")
+    out = await context_preview.preview(wh, "main.pay.transfers", "main.pay.parties")
+    assert out["node_structure"]["node_id_col"] == "party id" and out["match"]["payer_id"] == 1
+    # Repeated ids (a table with history) are counted once each, however many rows they have.
+    assert "`party id`" in wh.seen[-1] and "GROUP BY" in wh.seen[-1] and "LIMIT" not in wh.seen[-1]
+
+    class _NoLookup(_Tables):
+        async def execute_statement(self, statement, parameters=None, **kw):
+            if parameters:
+                return NS(status=NS(state="FAILED", error=NS(message="no")), manifest=None, result=None)
+            return await super().execute_statement(statement)
+
+    out = await context_preview.preview(_NoLookup(EDGES, NODES, "party_id"), "main.pay.transfers", "main.pay.parties")
+    # Nothing is claimed about the ends, and the edges are there to look at.
+    assert out["match"] == {} and len(out["edges"]) == 5 and out["edges"][0]["src"]["found"] is True
 
 
 @pytest.mark.asyncio

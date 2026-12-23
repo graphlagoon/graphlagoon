@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The Enrichments toolbar of the context form: import entries from YAML (pasted or a
+ * A context's sources as text: import entries from YAML (pasted or a
  * file), export the current ones, and ask an AI to write them from what the context declares.
  */
 import { computed, ref } from 'vue';
@@ -8,24 +8,23 @@ import { Bot, FileUp, FileDown } from 'lucide-vue-next';
 import type { EnrichmentTable } from '@/types/graph';
 import { enrichmentTablesToYaml, mergeEnrichmentTables, parseEnrichmentTablesYaml } from '@/utils/enrichmentTablesYaml';
 import { buildEnrichmentTablesSkill, type EnrichmentTablesSkillInput } from '@/utils/enrichmentTablesSkill';
+import { getErrorMessage } from '@/utils/errorMessage';
 import EnrichmentTablesSkillModal from '@/components/EnrichmentTablesSkillModal.vue';
 
 const props = defineProps<{
   /** The complete entries in the form now. */
   tables: EnrichmentTable[];
   skill: Omit<EnrichmentTablesSkillInput, 'currentYaml'>;
-  /** The server has enrichment providers registered: offer to attach one. */
-  providers?: boolean;
-  /** The server has table providers registered: offer to declare a table source. */
-  tableProviders?: boolean;
+  /** Saves the imported entries; its failure is shown here. */
+  save: (tables: EnrichmentTable[]) => Promise<unknown>;
 }>();
-const emit = defineEmits<{ import: [EnrichmentTable[]]; add: []; 'add-provider': []; 'add-table-source': [] }>();
 
 const open = ref(false);
 const text = ref('');
 const errors = ref<string[]>([]);
 const done = ref<string | null>(null);
 const asking = ref(false);
+const busy = ref(false);
 const skillText = computed(() =>
   buildEnrichmentTablesSkill({ ...props.skill, currentYaml: props.tables.length ? enrichmentTablesToYaml(props.tables) : '' }),
 );
@@ -40,7 +39,7 @@ function exportYaml() {
   text.value = props.tables.length ? enrichmentTablesToYaml(props.tables) : '';
   open.value = true;
   errors.value = [];
-  done.value = props.tables.length ? 'The current entries are below: edit them and import, or copy them.' : 'Nothing to export yet.';
+  done.value = props.tables.length ? 'These are the current entries, also copied. Edit them here and import to change them.' : 'Nothing to export yet.';
   void navigator.clipboard?.writeText(text.value).catch(() => undefined);
 }
 
@@ -51,43 +50,29 @@ async function onFile(event: Event) {
   if (file) text.value = await file.text();
 }
 
-function apply() {
+async function apply() {
   const parsed = parseEnrichmentTablesYaml(text.value);
   errors.value = parsed.errors;
   done.value = null;
   if (!parsed.tables.length) return;
   const { added, replaced } = mergeEnrichmentTables(props.tables, parsed.tables);
-  emit('import', parsed.tables);
+  busy.value = true;
+  try {
+    await props.save(parsed.tables);
+  } catch (e) {
+    errors.value = [getErrorMessage(e, 'The sources could not be saved'), ...parsed.errors];
+    return;
+  } finally {
+    busy.value = false;
+  }
   done.value =
     `${added} added, ${replaced} replaced.` +
-    (parsed.errors.length ? ` ${parsed.errors.length} skipped (below).` : '') +
-    ' Review them, then save the context.';
+    (parsed.errors.length ? ` ${parsed.errors.length} skipped (below).` : '');
 }
 </script>
 
 <template>
   <div class="tools">
-    <button type="button" class="btn btn-sm btn-outline" data-testid="enrichment-add" @click="emit('add')">+ Attach table</button>
-    <button
-      v-if="providers"
-      type="button"
-      class="btn btn-sm btn-outline"
-      title="Enrich with code the deployment registered (for example a Lakebase lookup)"
-      data-testid="enrichment-add-provider"
-      @click="emit('add-provider')"
-    >
-      + Attach provider
-    </button>
-    <button
-      v-if="tableProviders"
-      type="button"
-      class="btn btn-sm btn-outline"
-      title="Declare a table source: rows about one node or edge from code the deployment registered, for right-click actions and AI agents"
-      data-testid="enrichment-add-table-source"
-      @click="emit('add-table-source')"
-    >
-      + Attach table source
-    </button>
     <button type="button" class="btn btn-sm btn-outline" :aria-expanded="open" data-testid="enrichment-import-toggle" @click="toggle">
       <FileUp :size="14" /> Import YAML
     </button>
@@ -117,8 +102,8 @@ function apply() {
       <label class="btn btn-sm btn-outline file-btn">
         Choose a file<input type="file" accept=".yaml,.yml,.json,text/yaml" data-testid="enrichment-import-file" @change="onFile" />
       </label>
-      <button type="button" class="btn btn-sm btn-primary" :disabled="!text.trim()" data-testid="enrichment-import-apply" @click="apply">
-        Import
+      <button type="button" class="btn btn-sm btn-primary" :disabled="!text.trim() || busy" data-testid="enrichment-import-apply" @click="apply">
+        Import and save
       </button>
       <span class="muted">Entries with the same name are replaced; the others are added.</span>
     </div>
