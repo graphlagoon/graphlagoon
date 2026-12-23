@@ -1,0 +1,7 @@
+const av=(n,k)=>`<span class="av ${k}">${n[0].toUpperCase()}</span>`;
+const W={reviewer:'r',kyc:'k',tracer:'t',extractor:'e',you:'a'};
+const by=(n,t)=>`<span class="row">${av(n,W[n])}<b>${n}</b>${n==='you'?'':'<span class="muted">for you</span>'}<span class="muted">· ${t}</span></span>`;
+const D=[['doc','Shop register','D1',''],['doc','Owners of the shops','D2','<span class="tag dis">'+ic('no')+'1</span>'],['doc','Card flow','D3','<span class="tag ok">'+ic('yes')+'1</span>']];
+const fmat=sel=>`<aside class="mat"><div class="row"><span class="cap">Material</span><span class="right btn primary sm">+ Add</span></div><div class="box"><b>★ Brief</b><p class="muted">Six shops share one phone…</p></div><div><b>Documents</b> <span class="muted">3</span>${D.map(d=>it(d[0],d[1],d[2],d[3],sel)).join('')}</div></aside>`;
+const head=(on)=>top_.replaceAll('Pass-through account 4471-0','Merchant ring · six shops, one phone').replace('#4f21ac','#d9264b').replace('Money enters and leaves within minutes; find where it goes.','Four agents discuss who runs the shops.').replace('<span class="btn">Dossier</span>',`<span class="btn ${on?'':'on'}">Canvas</span><span class="btn ${on?'on':''}">Discussions · 4</span><span class="btn">Dossier</span>`);
+const team=`<section class="sec"><h2>Agents <span class="muted">4</span></h2><ul>${[['kyc','working until 14:40'],['reviewer','2 h ago'],['tracer','2 h ago'],['extractor','3 h ago']].map(([n,s])=>`<li class="row" style="padding:4px 0">${av(n,W[n])}<b>${n}</b><span class="right muted">${s}</span></li>`).join('')}</ul></section>`;
