@@ -462,7 +462,7 @@ no person on the request (local dev), keeps working.
 | `GRAPH_LAGOON_AUTH_SESSION_SECRET` | *(unset)* | Signs the session cookie. Required for the sign-in outside dev mode; in dev mode a per-process secret is generated. |
 | `GRAPH_LAGOON_AUTH_SESSION_HOURS` | `8` | Session lifetime; afterwards the person signs in again (no refresh token is kept). |
 | `GRAPH_LAGOON_AUTH_IDP_EMAIL_MUST_MATCH` | `true` | When a host's provider returns an [`ExternalIdentity`](./python-api.md#claims-from-an-identity-provider-externalidentity) with `idp_email`, it must equal the e-mail graphlagoon uses, or the request is `401 IDENTITY_MISMATCH`. |
-| `GRAPH_LAGOON_AUTH_IDP_CLAIMS_MAX_AGE_SECONDS` | `28800` | How long a user's last-seen [IdP claims](./permissions.md#groups-from-your-identity-provider) count when that user is not on the request (agent tokens, the inspector). |
+| `GRAPH_LAGOON_AUTH_IDP_CLAIMS_MAX_AGE_SECONDS` | `28800` | How long a user's last-seen [IdP claims](./permissions.md#groups-from-your-identity-provider) count when that user is not on the request (agent tokens, the inspector). See [Identity provider](./identity-provider.md). |
 
 Writes made with the session cookie must carry the header
 `X-Requested-With: graphlagoon` (the frontend does; a cross-site form
