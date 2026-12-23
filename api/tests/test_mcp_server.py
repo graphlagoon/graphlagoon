@@ -879,3 +879,38 @@ async def test_an_agent_decides_only_where_the_type_allows_and_the_decision_says
         assert seen["decided_by_agent"]["name"] == "triage-bot"
         own = await rest.post(f"/api/investigations/{escalated}/decisions/{pending['decision']['id']}/review", json={"approve": True})
         assert own.status_code in (403, 422), own.text
+
+
+@pytest.mark.asyncio
+async def test_two_agents_work_one_case_and_disagree(env):
+    """The plan's story: one makes, the other disagrees, the source moves on, the
+    first redoes it, and each finds out through my_inbox."""
+    app, _ = env
+    async with mcp_lifespan(app), _rest(app) as rest:
+        tokens = [(await rest.post("/api/agent-tokens", json={"name": n})).json()["token"] for n in ("tracer", "reviewer")]
+        async with _mcp(app, tokens[0]) as tracer, _mcp(app, tokens[1]) as reviewer:
+            cid = (await _tool(tracer, "create_case", title="Pass-through"))["id"]
+            source = await _tool(reviewer, "add_item", investigation_id=cid, kind="document", title="Statement", text="v1")
+            trace = await _tool(tracer, "add_item", investigation_id=cid, kind="document", title="Trace", text="84%",
+                                based_on=[{"item_id": source["id"]}])
+            await _tool(reviewer, "post_message", investigation_id=cid, target=trace["id"], stance="disagree",
+                        text="the refund is missing")
+            await _tool(reviewer, "add_item", investigation_id=cid, kind="document", item_id=source["id"], text="v2")
+            inbox = await _tool(tracer, "my_inbox")
+            assert [e["type"] for e in inbox["for_you"]] == ["disagreement", "outdated"]
+            blind = await reviewer.call_tool("add_item", {"investigation_id": cid, "kind": "document", "item_id": trace["id"], "text": "mine"})
+            assert blind.is_error and "EXPECTED_VERSION_REQUIRED" in blind.content[0].text
+            await _tool(tracer, "add_item", investigation_id=cid, kind="document", item_id=trace["id"], text="81%",
+                        based_on=[{"item_id": source["id"]}])
+            assert (await _tool(tracer, "my_inbox"))["for_you"] == []
+            await _tool(reviewer, "post_message", investigation_id=cid, target=trace["id"], stance="agree", text="yes")
+            read = await _tool(tracer, "read_item", investigation_id=cid, item_id=trace["id"])
+            assert [(p["agent_name"], p["stance"]) for p in read["history"]["positions"]] == [("reviewer", "agree")]
+            asked = await _tool(tracer, "post_message", investigation_id=cid, text="Same owner?", to="reviewer")
+            assert (await _tool(reviewer, "my_inbox"))["for_you"][0]["text"] == "Same owner?"
+            await _tool(tracer, "post_message", investigation_id=cid, reply_to=asked["id"], resolve=True)
+            assert (await _tool(tracer, "get_case", investigation_id=cid))["open_threads"] == 1
+            threads = await _tool(reviewer, "list_messages", investigation_id=cid, state="open")
+            assert [t["messages"][0]["stance"] for t in threads["threads"]] == ["agree"]
+            changes = await _tool(tracer, "changes_since", investigation_id=cid)
+            assert "message.posted" in {e["kind"] for e in changes["events"]}

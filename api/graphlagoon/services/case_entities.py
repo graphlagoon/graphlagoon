@@ -100,7 +100,7 @@ async def find_cases(uid: str, user_email: str) -> list[dict]:
         async with service._session() as session:
             notes = [
                 a for a in await service.list_rows(session, ANNOTATIONS, inv.id)
-                if a.status == "confirmed" and uid in (a.targets or [])
+                if a.status == "confirmed" and a.kind != "message" and uid in (a.targets or [])
             ]
         presence = await _presence(inv, user_email)
         decisions = [

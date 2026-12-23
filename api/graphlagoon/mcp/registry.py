@@ -36,13 +36,13 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     ],
     "list_cases": [("GET", "/api/investigations")],
     "create_case": [("POST", "/api/investigations")],
-    "get_case": [("GET", _CASE)],
+    "get_case": [("GET", _CASE), ("GET", f"{_CASE}/decisions/{{decision_id}}/story")],
     "update_case": [("PATCH", _CASE)],
     "get_brief": [("GET", f"{_CASE}/brief")],
     "write_brief": [("PUT", f"{_CASE}/brief")],
     "render_report": [("POST", f"{_CASE}/reports"), ("GET", "/api/org/library")],
     "list_items": [("GET", f"{_CASE}/items")],
-    "read_item": [("GET", _ITEM), ("GET", f"{_ITEM}/versions"), ("GET", f"{_ITEM}/text")],
+    "read_item": [("GET", _ITEM), ("GET", f"{_ITEM}/history"), ("GET", f"{_ITEM}/versions"), ("GET", f"{_ITEM}/text")],
     "update_item": [("PATCH", _ITEM)],
     "search_case": [("GET", f"{_CASE}/search")],
     "add_item": [("POST", f"{_CASE}/items"), ("POST", f"{_ITEM}/versions")],
@@ -75,6 +75,8 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "list_tasks": [("GET", "/api/investigations/tasks"), ("GET", f"{_CASE}/annotations")],
     "my_inbox": [("GET", "/api/investigations/inbox")],
     "claim_task": [("POST", f"{_ANNOTATION}/claim")],
+    "post_message": [("POST", f"{_CASE}/messages"), ("POST", f"{_CASE}/messages/{{message_id}}/state")],
+    "list_messages": [("GET", f"{_CASE}/messages")],
     "add_task": [("POST", f"{_CASE}/annotations")],
     "update_task": [("PATCH", _ANNOTATION)],
     "annotate": [("POST", f"{_CASE}/annotations")],
@@ -104,6 +106,8 @@ for _tool, _routes in TOOL_ROUTES.items():
 
 # (method, path) → why there is no tool.
 AGENT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
+    ("POST", f"{_ITEM}/check-sources"): f"{HUMAN_ONLY} a person says an outdated item still holds; an agent redoes it",
+    ("GET", f"{_CASE}/collaboration"): "the page's summary for a person; an agent gets the same from my_inbox and changes_since",
     ("DELETE", _CASE): f"{HUMAN_ONLY} deleting a case (05 §6)",
     ("POST", f"{_CASE}/share"): f"{HUMAN_ONLY} sharing a case with new people (05 §6)",
     ("DELETE", f"{_CASE}/share/{{email}}"): f"{HUMAN_ONLY} sharing a case (05 §6)",

@@ -3059,10 +3059,82 @@ class TaskResponse(AnnotationResponse):
     overdue: bool = False
 
 
-class InboxEntry(BaseModel):
-    investigation_id: UUID
-    case_title: str
-    type: Literal["task", "outdated", "decision_proposal", "suggestions"]
+class MessageAuthor(BaseModel):
+    author_kind: AuthorKind = "human"
+    author_email: str
+    agent_name: Optional[str] = None
+
+
+class Position(MessageAuthor):
+    """The latest stance of one author on something (on a version, for an item)."""
+
+    stance: Literal["agree", "disagree"]
+    text: str
+    item_version: Optional[int] = None
+    at: datetime
+    thread_id: str
+
+
+class CaseMessage(MessageAuthor):
+    id: str
+    text: str
+    at: datetime
+    #: `suggested`: an agent relayed what its person said; that person confirms it.
+    status: WriteStatus = "confirmed"
+    stance: Optional[Literal["agree", "disagree"]] = None
+    item_version: Optional[int] = None
+    to_kind: Optional[AuthorKind] = None
+    to: Optional[str] = None
+    relayed: bool = False
+
+
+class WaitingFor(BaseModel):
+    kind: AuthorKind
+    #: An e-mail, an agent's name, or null for any agent.
+    who: Optional[str] = None
+    since: datetime
+    answered: bool = False
+    #: When the agent it waits for was shown it.
+    read_at: Optional[datetime] = None
+
+
+class CaseThread(BaseModel):
+    id: str
+    #: An item, an annotation or an entity of the case; null for the case itself.
+    target: Optional[str] = None
+    state: Literal["open", "resolved"] = "open"
+    resolved_by: Optional[MessageAuthor] = None
+    resolved_at: Optional[datetime] = None
+    waiting_for: Optional[WaitingFor] = None
+    messages: list[CaseMessage]
+    last_at: datetime
+
+
+class MessageCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"text": "Can the bank confirm the refund?", "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11", "to": "ana@example.com"},
+        {"text": "The refund of 12 Mar is missing", "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11", "stance": "disagree"},
+    ]})
+
+    text: str = Field(min_length=1, max_length=4000)
+    target: Optional[str] = Field(default=None, max_length=512)
+    reply_to: Optional[UUID] = None
+    #: An e-mail, an agent's name, `agents` (any agent) or `person` (the one an agent acts for).
+    to: Optional[str] = Field(default=None, max_length=255)
+    stance: Optional[Literal["agree", "disagree"]] = None
+    #: An agent answering with what the person it acts for told it outside the app.
+    relayed: bool = False
+    resolve: bool = False
+
+
+class ThreadState(BaseModel):
+    state: Literal["open", "resolved"]
+
+
+class InboxNeed(BaseModel):
+    type: Literal[
+        "disagreement", "question", "relayed", "answer", "task", "decision_proposal", "outdated", "suggestions"
+    ]
     id: str
     text: Optional[str] = None
     at: Optional[datetime] = None
@@ -3070,6 +3142,49 @@ class InboxEntry(BaseModel):
     overdue: bool = False
     claimed_by: Optional[dict[str, Any]] = None
     sources: list[OutdatedSource] = Field(default_factory=list)
+    thread_id: Optional[str] = None
+    target: Optional[str] = None
+    item_id: Optional[str] = None
+    #: Who said it, and the question an answer answers.
+    from_: Optional[str] = Field(default=None, alias="from")
+    about: Optional[str] = None
+    positions: list[Position] = Field(default_factory=list)
+    #: The annotation agents disagree about.
+    annotation: Optional[dict[str, Any]] = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class InboxEntry(InboxNeed):
+    investigation_id: UUID
+    case_title: str
+
+
+class CaseAgent(BaseModel):
+    name: Optional[str] = None
+    for_: str = Field(alias="for")
+    versions: int = 0
+    last_at: datetime
+    #: The task it holds now: `{task_id, title, until}`.
+    working: Optional[dict[str, Any]] = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ItemChange(MessageAuthor):
+    item_id: str
+    title: str
+    from_version: Optional[int] = None
+    to_version: int
+    at: datetime
+
+
+class CollaborationResponse(BaseModel):
+    """``GET /api/investigations/{id}/collaboration``."""
+
+    needs_you: list[InboxNeed]
+    agents: list[CaseAgent]
+    changes: list[ItemChange]
 
 
 class InboxResponse(BaseModel):
