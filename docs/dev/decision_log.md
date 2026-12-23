@@ -14796,3 +14796,51 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 **Review fixes (same day):** an independent review found that the sync `get_current_user` path (no `AuthMiddleware`) silently dropped claims, because they were set in a worker thread and never persisted. It now answers `500 AUTH_MISCONFIGURED`. Also: one person stored under two e-mail casings now resolves to the newest persisted claims, and scalar claim values no longer cause a 500.
 **Tests:** `test_idp_claims.py` (20: normalization, cap, member validation; a bare-email provider is unchanged; role grants or denies a restricted permission, async provider; mismatch 401 and turned off; persisted, expired, never seen; no leak between requests; inspector `via idp:`), plus the related suites (permissions, admin groups, identity verification, admin registry). vitest `AdminView.logic` (`memberKindLabel`, `idpClaimError`, `idpClaimsLine`).
 **Public docs:** `permissions.md` (new "Groups from your identity provider" section, troubleshooting rows), `python-api.md` (`ExternalIdentity`), `configuration.md` (two variables). Then a step-by-step page, `identity-provider.md` (Entra app roles → `ExternalIdentity` → group → inspector → settings → troubleshooting), in the Deployment sidebar and linked from the other four pages. **Admin-area impact:** two settings classified `public` in `CONFIG_FIELD_KINDS`; two columns on `users` (no new table); dev seed's `analysts` group lists an IdP role.
+
+## [2026-12-23 12:00] - MCP over OAuth: graphlagoon as the authorization server (CIMD + DCR)
+
+**Asked (2026-12-23):** MCP clients connect only with a `glt_` token pasted from the Agents page. Support the MCP authorization flow (DCR, with other options too), with its own docs section, and answer whether it would be restricted by Entra ID.
+**Changes:**
+1. **Graphlagoon is the OAuth 2.1 authorization server for its `/mcp`.** It uses the `mcp` SDK's auth routes plus our provider (`services/mcp_oauth.py`):
+   - RFC 9728 and RFC 8414 discovery, PKCE S256, RFC 8707 `resource`, RFC 9207 `iss`;
+   - a 401 from `/mcp` carries `WWW-Authenticate: resource_metadata`;
+   - root-level discovery via `add_mcp_oauth_routes` (exported; `create_app` and `graphlagoon.main` call it).
+2. **Two kinds of registration, each with its own switch:**
+   - **CIMD:** the `client_id` is an HTTPS URL. Fetching it uses https only, no redirects, at most 64 KB, and only public addresses. Results are cached 5 min (refusals 1 min). Only public clients, with redirects on the allow-list.
+   - **DCR:** `oauth_clients`, throttled at 20 per address per hour.
+   - Settings: `GRAPH_LAGOON_MCP_OAUTH_*` (enabled, issuer, cimd, dcr, redirect hosts, access minutes, refresh days).
+3. **Consent is behind the app's normal login** (`/oauth/consent`, `routers/oauth_consent.py`):
+   - it needs `investigation.agent`, and agents are forbidden;
+   - it is bound by an HttpOnly cookie to the browser that called `/authorize`;
+   - it is shown every time, and a DCR client is marked *unverified*;
+   - approving is audited (`agent_token.oauth_grant`).
+4. **An OAuth connection is an agent token** (`kind="oauth"`, `client_id`, `resource`; migration 018, memory twin):
+   - The access token is `glt_`, short-lived. The refresh token is `glr_` and rotates with a compare-and-swap on its hash; codes are taken with a delete that checks its row count. So concurrent replays get exactly one success, which was checked live on Postgres.
+   - The token works only on `/mcp` and only for `{issuer}/mcp`: REST answers `403 AGENT_FORBIDDEN`.
+   - `tools/list` hides the author-only tools from tokens that cannot use them.
+5. **UI:**
+   - the Agents page shows the no-token command and a *via OAuth* badge;
+   - the admin area lists DCR clients, and removing one revokes its connections (audited).
+**Decisions:**
+- **Graphlagoon issues the tokens; Entra (or any first login layer) stays in front of the consent page.** Entra offers neither CIMD nor DCR, so using it as the authorization server would mean registering every client by hand. CIMD and DCR identify the program; the person is identified once, at consent. Entra roles reach the agent through the persisted claims (8 h), not through refresh.
+- **CIMD and DCR both on by default.** CIMD is what the spec prefers. DCR is deprecated in the 2026-07-28 revision but still what many clients do.
+- **Scope is fixed to user.** Case-scoped and author tokens stay manual.
+- **Not done:**
+  - an external authorization server (validating Entra or Okta JWTs);
+  - an "upstream OIDC" consent that renews IdP roles on refresh;
+  - SEP-990 (ID-JAG);
+  - pinning the CIMD connection to the checked IP (the DNS-rebinding window stays);
+  - refresh-token reuse detection that revokes the whole connection.
+- **Databricks Apps:** its proxy hides the 401 challenge, so the bridge with a pasted token stays the path there.
+**Review fixes (same day):** an independent review found four problems, all fixed:
+  - an OAuth token reached REST routes whose last segment is `mcp`;
+  - a `/.well-known/` segment inside `/api/…` skipped authentication;
+  - code and refresh replay races in DB mode;
+  - the CIMD address check missed CGNAT.
+  It also suggested throttling `/register`, now done. A live run also found that `graphlagoon.main` (a mounting host) lacked the root discovery documents, and that the metadata did not list `none` as a token auth method.
+**Tests:** `test_mcp_oauth.py` (25: discovery, the DCR→consent→token→MCP→refresh→revoke flow, single-use code, redirect allow-list, switches, browser binding, deny, permission, agent cannot approve, `invalid_target`, audience, CIMD good/bad/off, private and CGNAT addresses, path matchers, refresh CAS, refusal cache, throttle); `test_mcp_server`, `test_admin`, `test_admin_registry` updated. vitest `oauthConsent`, `OAuthConsentView`, admin store. Live end-to-end in memory and Postgres modes, with screenshots of the consent page, the Agents page and the admin tab.
+**Public docs:** new `agents-mcp-oauth.md` (how it works, CIMD vs DCR, enabling, mounting, gateway paths, clients, consent, Entra, Databricks Apps, revoke, security, troubleshooting; sidebar). `agents-mcp.md` now lists the three ways in. `configuration.md` gains seven variables. `python-api.md` covers `add_mcp_oauth_routes`. `openapi.json` regenerated. **Admin-area impact:**
+  - seven settings classified `public`;
+  - `oauth_grants` and `oauth_clients` in `CLEARABLE_TABLES`;
+  - audited `DELETE /api/admin/oauth-clients/{id}` and consent approve; deny is exempt;
+  - the *OAuth clients (DCR)* list in the Agent tokens tab.

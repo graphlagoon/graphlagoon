@@ -11,6 +11,7 @@ import type {
   AdminUser,
   AgentToken,
   AuditEntry,
+  OAuthClient,
   PermissionInspection,
   ResolverStatus,
 } from '@/types/admin';
@@ -36,6 +37,7 @@ export const useAdminStore = defineStore('admin', () => {
   const explorations = ref<Exploration[]>([]);
   const investigations = ref<Investigation[]>([]);
   const agentTokens = ref<AgentToken[]>([]);
+  const oauthClients = ref<OAuthClient[]>([]);
   const audit = ref<AuditEntry[]>([]);
   const auditTotal = ref(0);
   const auditActions = ref<string[]>([]);
@@ -103,6 +105,21 @@ export const useAdminStore = defineStore('admin', () => {
   async function fetchAgentTokens() {
     const result = await run('agents', () => api.getAdminAgentTokens(), 'Failed to load agent tokens');
     if (result) agentTokens.value = result;
+  }
+
+  async function fetchOAuthClients() {
+    const result = await run('oauthClients', () => api.getAdminOAuthClients(), 'Failed to load OAuth clients');
+    if (result) oauthClients.value = result;
+  }
+
+  /** Removing a client revokes every connection it holds, so the token list is refreshed. */
+  async function deleteOAuthClient(clientId: string): Promise<boolean> {
+    const ok = await run('oauthClients', async () => (await api.deleteAdminOAuthClient(clientId), true), 'Remove failed');
+    if (ok) {
+      oauthClients.value = oauthClients.value.filter((c) => c.client_id !== clientId);
+      await fetchAgentTokens();
+    }
+    return !!ok;
   }
 
   async function revokeAgentToken(tokenId: string): Promise<boolean> {
@@ -281,6 +298,7 @@ export const useAdminStore = defineStore('admin', () => {
     explorations,
     investigations,
     agentTokens,
+    oauthClients,
     audit,
     auditTotal,
     auditActions,
@@ -300,6 +318,8 @@ export const useAdminStore = defineStore('admin', () => {
     transferInvestigation,
     fetchAgentTokens,
     revokeAgentToken,
+    fetchOAuthClients,
+    deleteOAuthClient,
     fetchAudit,
     fetchGroups,
     saveGroup,

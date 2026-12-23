@@ -14,6 +14,7 @@ import type { Investigation } from '@/types/investigation';
 const { can } = usePermissions();
 const config = window.__GRAPH_LAGOON_CONFIG__ ?? {};
 const agentsEnabled = config.agents_enabled === true;
+const oauthEnabled = config.mcp_oauth_enabled === true;
 // The API prefix is usually relative ("/graphlagoon"); an MCP client needs the full URL.
 const mcpUrl = new URL(`${window.__GRAPH_LAGOON_API_URL__ || ''}/mcp`, window.location.origin).href;
 
@@ -29,6 +30,8 @@ const secret = computed(() => created.value?.token ?? 'glt_…');
 const command = computed(
   () => `claude mcp add --transport http graphlagoon ${mcpUrl} --header "Authorization: Bearer ${secret.value}"`,
 );
+/** With OAuth on, a client needs only the URL: it opens the browser to ask. */
+const oauthCommand = `claude mcp add --transport http graphlagoon ${mcpUrl}`;
 /** Claude Desktop and stdio-only clients go through the bridge shipped in the package. */
 const bridgeCommand = computed(
   () => `GRAPHLAGOON_AGENT_TOKEN=${secret.value} graphlagoon mcp-bridge --url ${new URL(window.__GRAPH_LAGOON_API_URL__ || '/', window.location.origin).href}`,
@@ -103,6 +106,13 @@ const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime()
     <div v-else class="cols">
       <section class="panel" data-testid="agents-connect">
         <h2>Connect an agent</h2>
+        <div v-if="oauthEnabled && can('investigation.agent')" class="oauth" data-testid="agents-oauth">
+          <strong>No token needed:</strong> add the server URL to your client; it opens this browser for you
+          to allow it.
+          <pre data-testid="agents-oauth-command">{{ oauthCommand }}</pre>
+          <button class="btn btn-outline btn-sm" @click="copy(oauthCommand)">Copy</button>
+          <div class="muted">Or create a token below, for clients without OAuth and for scripts.</div>
+        </div>
         <template v-if="can('investigation.agent')">
           <label class="field">
             <span>Token name</span>
@@ -164,6 +174,7 @@ const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime()
         <div v-for="t in activeTokens" :key="t.id" class="token" :data-testid="`token-${t.id}`">
           <div>
             <strong>{{ t.name }}</strong>
+            <span v-if="t.kind === 'oauth'" class="via" :data-testid="`token-oauth-${t.id}`">via OAuth</span>
             <div class="muted">
               {{ t.scope === 'case' ? (t.investigation_ids ?? []).map(caseTitle).join(', ') : t.scope === 'author' ? 'every case · configures' : 'every case' }}
               · expires in {{ daysLeft(t.expires_at) }} days
@@ -195,6 +206,28 @@ const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime()
 .head h1 {
   margin: 0;
   font-size: 18px;
+}
+
+.oauth {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+
+.oauth pre {
+  margin: 6px 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.via {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  background: var(--color-surface-alt, rgba(0, 0, 0, 0.06));
 }
 
 .muted {

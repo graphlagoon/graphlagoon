@@ -219,6 +219,7 @@ def create_api_router(settings: Optional[Settings] = None) -> APIRouter:
         similarity,
         investigations,
         agent_tokens,
+        oauth_consent,
         org,
         auth,
         live,
@@ -241,6 +242,7 @@ def create_api_router(settings: Optional[Settings] = None) -> APIRouter:
     router.include_router(similarity.router)
     router.include_router(investigations.router)
     router.include_router(agent_tokens.router)
+    router.include_router(oauth_consent.router)
     router.include_router(org.router)
     router.include_router(auth.router)
     router.include_router(live.router)

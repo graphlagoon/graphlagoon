@@ -398,6 +398,67 @@
         }
       }
     },
+    "/graphlagoon/api/admin/oauth-clients": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Oauth Clients",
+        "description": "MCP clients registered through DCR (CIMD clients are fetched, never stored).",
+        "operationId": "admin_list_oauth_clients",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/admin/oauth-clients/{client_id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Delete Oauth Client",
+        "description": "Remove a DCR client; every connection it holds is revoked.",
+        "operationId": "admin_delete_oauth_client",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/admin/library": {
       "get": {
         "tags": [
@@ -7602,6 +7663,177 @@
         "description": "**People only**: an agent token gets 403 `AGENT_FORBIDDEN` (token management)."
       }
     },
+    "/graphlagoon/api/oauth/requests/{request_id}": {
+      "get": {
+        "tags": [
+          "agent-tokens"
+        ],
+        "summary": "Get Request",
+        "description": "What the consent page shows: who asks, how it is identified, where the\nanswer goes.",
+        "operationId": "agent_tokens_get_request",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "graphlagoon_oauth_browser",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Graphlagoon Oauth Browser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/oauth/requests/{request_id}/approve": {
+      "post": {
+        "tags": [
+          "agent-tokens"
+        ],
+        "summary": "Approve Request",
+        "description": "Approve: the client gets an agent token that acts as you, on MCP only.",
+        "operationId": "agent_tokens_approve_request",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "graphlagoon_oauth_browser",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Graphlagoon Oauth Browser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/oauth/requests/{request_id}/deny": {
+      "post": {
+        "tags": [
+          "agent-tokens"
+        ],
+        "summary": "Deny Request",
+        "description": "Decline: the client is told access_denied.",
+        "operationId": "agent_tokens_deny_request",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "graphlagoon_oauth_browser",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Graphlagoon Oauth Browser"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/org/authoring": {
       "get": {
         "tags": [
@@ -8714,6 +8946,22 @@
             "type": "boolean",
             "title": "Active"
           },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "manual"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
           "token": {
             "type": "string",
             "title": "Token"
@@ -8795,6 +9043,22 @@
           "active": {
             "type": "boolean",
             "title": "Active"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "manual"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
           }
         },
         "type": "object",

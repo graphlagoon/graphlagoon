@@ -33,6 +33,20 @@ token.
 
 ## Connect an agent
 
+Three ways in, on the same `/mcp`:
+
+- **OAuth** (when the server has `GRAPH_LAGOON_MCP_OAUTH_ENABLED=true`): add the
+  URL to the client with no token; it opens the browser and you click
+  **Allow**. For clients that support the MCP authorization flow (Claude
+  Code, Claude.ai connectors, VS Code…). See
+  [MCP over OAuth (CIMD or DCR)](./agents-mcp-oauth.md).
+- **A pasted token** (below): for every client, for scripts and systems
+  without a person, and for tokens limited to some cases.
+- **The local bridge**, with a pasted token: for clients that only run local
+  servers and for [Databricks Apps](#on-databricks-apps-the-local-bridge).
+
+With a pasted token:
+
 1. Open **Agents** in the account menu (`/settings/agents`) and create a
    token under *Connect an agent*: a name (tasks can be assigned to an agent
    by this name), which cases it reaches (**every case I can read** or **only

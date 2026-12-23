@@ -23,6 +23,9 @@ vi.mock('@/services/api', () => ({
     putAdminPermission: vi.fn(),
     inspectAdminPermissions: vi.fn(),
     refreshAdminGroupCache: vi.fn(),
+    getAdminAgentTokens: vi.fn(),
+    getAdminOAuthClients: vi.fn(),
+    deleteAdminOAuthClient: vi.fn(),
   },
 }));
 
@@ -194,5 +197,20 @@ describe('admin store', () => {
     const store = useAdminStore();
     expect(await store.refreshGroupCache()).toBe(true);
     expect(store.resolverStatus?.cached_users).toBe(0);
+  });
+
+  it('removing an OAuth client drops it and reloads the tokens it held', async () => {
+    mocked.getAdminOAuthClients.mockResolvedValue([
+      { client_id: 'a', client_name: 'A', redirect_uris: [], created_at: null },
+      { client_id: 'b', client_name: 'B', redirect_uris: [], created_at: null },
+    ]);
+    mocked.deleteAdminOAuthClient.mockResolvedValue(undefined);
+    mocked.getAdminAgentTokens.mockResolvedValue([]);
+    const store = useAdminStore();
+    await store.fetchOAuthClients();
+    expect(await store.deleteOAuthClient('a')).toBe(true);
+    expect(mocked.deleteAdminOAuthClient).toHaveBeenCalledWith('a');
+    expect(store.oauthClients.map((c) => c.client_id)).toEqual(['b']);
+    expect(mocked.getAdminAgentTokens).toHaveBeenCalled();
   });
 });

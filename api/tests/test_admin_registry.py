@@ -117,6 +117,7 @@ def test_clear_all_keeps_audit_by_default():
 ROUTER_MODULES = (
     "admin",
     "agent_tokens",
+    "oauth_consent",
     "admin_groups",
     "auth",
     "catalog",

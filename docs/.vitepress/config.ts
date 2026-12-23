@@ -25,6 +25,7 @@ export default defineConfig({
           { text: 'Investigations', link: '/guide/investigations' },
           { text: 'Bring Your Own Data', link: '/guide/bring-your-own-data' },
           { text: 'AI Agents (MCP)', link: '/guide/agents-mcp' },
+          { text: 'MCP over OAuth (CIMD, DCR)', link: '/guide/agents-mcp-oauth' },
           { text: 'MCP Tool Reference', link: '/guide/agents-mcp-tools' },
         ],
       },

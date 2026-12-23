@@ -72,6 +72,8 @@ async def build_public_config(
         "table_providers": [p.ui_payload() for p in get_table_providers()],
         # Personal agent tokens (Bearer glt_…) and their admin list.
         "agents_enabled": settings.agents_enabled,
+        # MCP clients may connect with OAuth (browser consent) instead of a pasted token.
+        "mcp_oauth_enabled": settings.agents_enabled and settings.mcp_oauth_enabled,
         "investigation_file_max_bytes": settings.investigation_file_max_bytes,
         # How the case's HTML items run their scripts (ItemPreview's sandboxed iframe).
         "investigation_html_scripts": settings.investigation_html_scripts,

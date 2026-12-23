@@ -49,6 +49,12 @@ const router = createRouter({
       component: () => import('@/views/AgentTokensView.vue'),
     },
     {
+      // MCP over OAuth: a client asks to act for the signed-in person.
+      path: '/oauth/consent',
+      name: 'oauth-consent',
+      component: () => import('@/views/OAuthConsentView.vue'),
+    },
+    {
       path: '/dev/generator',
       name: 'dev-generator',
       component: () => import('@/views/DevGeneratorView.vue'),

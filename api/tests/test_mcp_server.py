@@ -41,7 +41,7 @@ from graphlagoon.app import create_api_router  # noqa: E402
 from graphlagoon.config import get_settings  # noqa: E402
 from graphlagoon.db.memory_store import InMemoryStore  # noqa: E402
 from graphlagoon.mcp.registry import TOOL_ROUTES  # noqa: E402
-from graphlagoon.mcp.server import mcp_lifespan, mount_mcp  # noqa: E402
+from graphlagoon.mcp.server import AUTHOR_ONLY_TOOLS, mcp_lifespan, mount_mcp  # noqa: E402
 from graphlagoon.middleware import auth  # noqa: E402
 from graphlagoon.routers import graph as graph_router  # noqa: E402
 from graphlagoon.services import investigation_storage, org_library, snapshot  # noqa: E402
@@ -132,7 +132,8 @@ async def test_agent_works_the_case_end_to_end(env):
         token = (await rest.post("/api/agent-tokens", json={"name": "claude"})).json()["token"]
         async with _mcp(app, token) as client:
             tools = {t.name: t for t in (await client.list_tools()).tools}
-            assert set(tools) == set(TOOL_ROUTES)
+            # an author-only tool is hidden from a token without the author scope
+            assert set(tools) == set(TOOL_ROUTES) - AUTHOR_ONLY_TOOLS
             assert {"list_cases", "get_brief", "read_item", "add_item", "upload_file",
                     "group", "run_analysis", "changes_since", "get_playbook", "get_case_type"} <= set(tools)
             assert not {n for n in tools if any(w in n.replace("propose_decision", "").replace("decide_case", "") for w in ("delete", "share", "decision", "export", "confirm", "reject"))}

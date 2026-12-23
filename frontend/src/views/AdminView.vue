@@ -22,7 +22,7 @@ import {
   sortUsers,
   errorText,
 } from '@/utils/adminView';
-import type { AdminTab, AgentToken, OrgAuthoring, OrgLibraryDoc } from '@/types/admin';
+import type { AdminTab, AgentToken, OAuthClient, OrgAuthoring, OrgLibraryDoc } from '@/types/admin';
 import type { CaseType, CaseTypeSpec } from '@/types/investigation';
 import CaseTypeEditor from '@/components/admin/CaseTypeEditor.vue';
 import LibraryDocEditor, { type LibraryDraft } from '@/components/admin/LibraryDocEditor.vue';
@@ -88,7 +88,7 @@ async function loadTab(id: AdminTab, force = false) {
       await Promise.all([admin.fetchInvestigations(), admin.fetchUsers({ page_size: 200 })]);
       break;
     case 'agents':
-      await admin.fetchAgentTokens();
+      await Promise.all([admin.fetchAgentTokens(), oauthEnabled ? admin.fetchOAuthClients() : Promise.resolve()]);
       break;
     case 'library':
       await Promise.all([loadLibrary(), loadAuthoring(), caseTypes.value.length ? Promise.resolve() : loadCaseTypes()]);
@@ -327,6 +327,22 @@ const filteredInvestigations = computed(() => {
       (!q || [i.title, i.owner_email, i.assignee_email ?? '', i.case_type ?? ''].join(' ').toLowerCase().includes(q)),
   );
 });
+
+/** MCP over OAuth: DCR clients are listed (and removable) only when the flow is on. */
+const oauthEnabled = window.__GRAPH_LAGOON_CONFIG__?.mcp_oauth_enabled === true;
+
+async function removeOAuthClient(client: OAuthClient) {
+  const name = client.client_name || client.client_id;
+  const ok = await confirmAction({
+    title: `Remove OAuth client “${name}”?`,
+    message: 'Every connection it holds is revoked. It can register again, and people would have to approve it again.',
+    confirmLabel: 'Remove',
+    danger: true,
+  });
+  if (!ok) return;
+  if (await admin.deleteOAuthClient(client.client_id)) toast.success(`Removed "${name}"`);
+  else toast.error(admin.error || 'Remove failed');
+}
 
 async function revokeAgentToken(token: AgentToken) {
   const ok = await confirmAction({
@@ -766,7 +782,10 @@ function openGraph(id: string) {
       <div v-else class="card" data-testid="admin-agent-tokens-list">
         <div v-for="t in admin.agentTokens" :key="t.id" class="list-item" :data-agent-token-id="t.id">
           <div class="list-item-content">
-            <div class="list-item-title">{{ t.name }}</div>
+            <div class="list-item-title">
+              {{ t.name }}
+              <span v-if="t.kind === 'oauth'" class="badge badge-secondary" :data-testid="`admin-token-oauth-${t.id}`">via OAuth</span>
+            </div>
             <div class="list-item-subtitle">
               owner <code>{{ t.owner_email }}</code>
               · {{ t.scope === 'case' ? `${(t.investigation_ids ?? []).length} case(s)` : 'every case' }}
@@ -787,6 +806,38 @@ function openGraph(id: string) {
           </div>
         </div>
       </div>
+      <template v-if="oauthEnabled">
+        <h3 class="section-heading">OAuth clients (DCR)</h3>
+        <p class="admin-subtitle">
+          MCP clients that registered themselves. Clients identified by a metadata URL (CIMD) are fetched when used and
+          never stored, so they are not listed. Removing a client revokes its connections.
+        </p>
+        <div v-if="admin.oauthClients.length === 0" class="empty-state card" data-testid="admin-oauth-clients-empty">
+          <h3>No registered clients</h3>
+        </div>
+        <div v-else class="card" data-testid="admin-oauth-clients">
+          <div v-for="c in admin.oauthClients" :key="c.client_id" class="list-item" :data-oauth-client-id="c.client_id">
+            <div class="list-item-content">
+              <div class="list-item-title">{{ c.client_name || 'Unnamed client' }}</div>
+              <div class="list-item-subtitle">
+                <code>{{ c.client_id }}</code>
+                · redirects to {{ c.redirect_uris.join(', ') || '—' }}
+                <template v-if="c.created_at"> · registered {{ formatRelative(c.created_at) }}</template>
+              </div>
+            </div>
+            <div class="list-item-actions">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-testid="admin-remove-oauth-client-btn"
+                @click="removeOAuthClient(c)"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
     </section>
 
     <!-- Org library (05 §6): playbooks agents read as org://playbooks/{slug} and MCP prompts -->
@@ -1015,6 +1066,7 @@ function openGraph(id: string) {
 .nowrap { white-space: nowrap; }
 .pager { display: flex; align-items: center; justify-content: center; gap: var(--space-3, 12px); padding-top: var(--space-3, 12px); }
 .badge-warning { background: #fef3c7; color: #92400e; }
+.section-heading { margin: var(--space-5, 20px) 0 var(--space-2, 8px); font-size: var(--text-base, 1rem); }
 .danger-zone { border: 1px solid var(--color-danger, #b91c1c); }
 .danger-zone h2 { color: var(--color-danger, #b91c1c); margin-top: 0; }
 .header-flag {

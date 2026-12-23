@@ -496,6 +496,40 @@ class AgentToken(Base):
     expires_at = Column(DateTime, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
     last_used_at = Column(DateTime, nullable=True)  # bumped at most once a minute
+    # "manual" (minted on the Agents page) or "oauth" (an MCP client the person
+    # approved on the consent page). For oauth, expires_at is the connection's
+    # end (its refresh token) and access_expires_at the current access token's.
+    kind = Column(String(10), nullable=False, default="manual", server_default="manual")
+    client_id = Column(String(512), nullable=True)
+    resource = Column(String(512), nullable=True)
+    refresh_hash = Column(String(64), nullable=True, unique=True)
+    access_expires_at = Column(DateTime, nullable=True)
+
+
+class OAuthClient(Base):
+    """An MCP client registered through Dynamic Client Registration (RFC 7591).
+    Clients identified by a metadata URL (CIMD) are fetched, never stored."""
+
+    __tablename__ = "oauth_clients"
+
+    client_id = Column(String(64), primary_key=True)
+    info = Column(JSON, nullable=False)  # OAuthClientInformationFull as JSON
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class OAuthGrant(Base):
+    """A pending authorization request (kind "request", waiting for consent) or
+    an authorization code (kind "code", single use). Short-lived."""
+
+    __tablename__ = "oauth_grants"
+
+    id = Column(String(64), primary_key=True)  # request id, or the code's sha256
+    kind = Column(String(10), nullable=False)
+    client_id = Column(String(512), nullable=False)
+    data = Column(JSON, nullable=False)
+    browser_hash = Column(String(64), nullable=True)  # binds a request to the browser that started it
+    owner_email = Column(String(255), nullable=True)  # set on approval
+    expires_at = Column(DateTime, nullable=False)
 
 
 class CaseType(Base):

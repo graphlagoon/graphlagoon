@@ -3181,6 +3181,9 @@ class AgentTokenResponse(BaseModel):
     revoked_at: Optional[datetime] = None
     last_used_at: Optional[datetime] = None
     active: bool
+    # "manual" (minted here) or "oauth" (an MCP client approved on the consent page)
+    kind: str = "manual"
+    client_id: Optional[str] = None
 
 
 class AgentTokenCreated(AgentTokenResponse):

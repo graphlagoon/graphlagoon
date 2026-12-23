@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from graphlagoon.app import create_mountable_app, add_mount_redirect
+from graphlagoon.mcp.server import add_mcp_oauth_routes
 from graphlagoon.middleware.auth import AuthMiddleware
 from graphlagoon.similarity import SimilarityEndpointSpec, SimilarityEndpointParam
 from graphlagoon.rest_demo import register_rest_demo
@@ -168,6 +169,7 @@ graphlagoon_app = create_mountable_app(
 )
 
 add_mount_redirect(app, "/graphlagoon")
+add_mcp_oauth_routes(app, "/graphlagoon")  # MCP OAuth discovery at the root; no-op while off
 app.mount("/graphlagoon", graphlagoon_app)
 
 

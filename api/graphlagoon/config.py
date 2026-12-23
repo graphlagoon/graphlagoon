@@ -255,6 +255,47 @@ class Settings(BaseSettings):
     agent_rate_limit_per_minute: int = Field(
         default=120, description="Requests per minute allowed for each agent token"
     )
+    # MCP over OAuth (docs/guide/agents-mcp-oauth.md): graphlagoon is the
+    # authorization server; the person approves on a consent page behind the
+    # app's normal login, and the client gets an agent token.
+    mcp_oauth_enabled: bool = Field(
+        default=False,
+        description="Let MCP clients connect with OAuth (browser consent) instead "
+        "of a pasted agent token. Needs agents_enabled and the 'mcp' extra.",
+    )
+    mcp_oauth_issuer_url: Optional[str] = Field(
+        default=None,
+        description="Public base URL of the app including the mount prefix, e.g. "
+        "'https://graphs.example.com/graphlagoon'. HTTPS outside dev mode; in dev "
+        "it defaults to http://localhost:{port}/graphlagoon.",
+    )
+    mcp_oauth_cimd_enabled: bool = Field(
+        default=True,
+        description="Accept Client ID Metadata Documents: a client_id that is an "
+        "HTTPS URL to the client's own JSON metadata.",
+    )
+    mcp_oauth_dcr_enabled: bool = Field(
+        default=True,
+        description="Accept Dynamic Client Registration (POST /register, RFC 7591).",
+    )
+    mcp_oauth_redirect_hosts: str = Field(
+        default="localhost,127.0.0.1",
+        description="Comma-separated hosts a client may be redirected to after "
+        "consent (any port). Add the hosts of web-based clients you allow.",
+    )
+    mcp_oauth_access_token_minutes: int = Field(
+        default=60, description="Lifetime of an OAuth access token, in minutes"
+    )
+    mcp_oauth_refresh_days: int = Field(
+        default=30,
+        description="Lifetime of an OAuth connection (its refresh token), in days; "
+        "capped by agent_token_max_days.",
+    )
+
+    @property
+    def mcp_oauth_redirect_host_list(self) -> list[str]:
+        return [h.strip().lower() for h in self.mcp_oauth_redirect_hosts.split(",") if h.strip()]
+
     agent_image_max_bytes: int = Field(
         default=2_000_000,
         description="PNG/JPEG/GIF/WebP items up to this size reach an agent as MCP image "
