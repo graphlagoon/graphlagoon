@@ -13,6 +13,7 @@ from uuid import UUID
 
 from graphlagoon.services import case_annotations, case_items, case_messages
 from graphlagoon.services import cases as service
+from graphlagoon.services.agent_identity import answers_to, same_agent
 from graphlagoon.services.cases import get_current_actor
 
 #: What stops someone first.
@@ -33,6 +34,11 @@ def _outdated(item: Any, latest: Any, by_id: dict[str, Any]) -> Optional[dict]:
     moved = ", ".join(f"{s['title']} v{s['version']} → v{s['current_version']}" for s in sources)
     return {"type": "outdated", "id": str(item.id), "text": f"{item.title} v{latest.version} rests on {moved}",
             "at": latest.created_at, "item_id": str(item.id), "sources": sources}
+
+
+def _wrote(agent: dict, row: Any) -> bool:
+    """This agent's work, or (a connection without a nickname) any of its connection's."""
+    return str(row.agent_token_id) == str(agent["token_id"]) and (not row.agent_name or answers_to(agent["name"], row.agent_name))
 
 
 def _name(row: Any) -> str:
@@ -77,7 +83,7 @@ async def entries(session, inv: Any, user_email: str) -> tuple[list[dict], list[
         if a.kind == "task" and value.get("state") == "open" and a.status == "confirmed":
             if case_annotations._is_mine(a, user_email):
                 claim = case_annotations.active_claim(value, now)
-                if not (agent and claim and claim["token_id"] != str(agent["token_id"])):
+                if not (agent and claim and not same_agent(agent, claim["token_id"], claim["name"])):
                     for_you.append(_task(a, now))
             elif agent and value.get("assignee_kind") != "agent" and value.get("assignee") == user_email:
                 for_person.append(_task(a, now))
@@ -92,7 +98,7 @@ async def entries(session, inv: Any, user_email: str) -> tuple[list[dict], list[
     disputed = _disagreements(notes, rows, versions, threads)
     for d in disputed:
         row = d.pop("row")
-        if agent and str(row.agent_token_id) == str(agent["token_id"]):
+        if agent and _wrote(agent, row):
             for_you.append(d)
         if responsible:
             persons.append(dict(d))
@@ -126,7 +132,7 @@ async def entries(session, inv: Any, user_email: str) -> tuple[list[dict], list[
         entry = _outdated(item, latest, by_id)
         if entry is None:
             continue
-        if agent and str(latest.agent_token_id) == str(agent["token_id"]):
+        if agent and _wrote(agent, latest):
             for_you.append(entry)
         elif responsible:
             persons.append(entry)

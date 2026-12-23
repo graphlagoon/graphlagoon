@@ -238,6 +238,8 @@ export interface AgentToken {
   /** "manual" (minted on the Agents page) or "oauth" (a client approved on the consent page). */
   kind?: 'manual' | 'oauth';
   client_id?: string | null;
+  /** The program behind an OAuth connection, whatever the person named the agent. */
+  program?: string | null;
 }
 
 /** A pending MCP-over-OAuth request, as the consent page shows it. */
@@ -249,6 +251,8 @@ export interface OAuthConsentRequest {
   /** Where the answer is sent (host:port of the client's redirect URI). */
   redirect_host: string;
   expires_at: string;
+  /** What to call the agent: the name it had when the person is reconnecting it, and those already taken. */
+  agent_names?: { suggested: string; in_use: string[] };
 }
 
 /** An MCP client that registered itself through DCR (admin area). */

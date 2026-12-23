@@ -14,6 +14,7 @@ from graphlagoon.models.schemas import (
     AgentTokenCreated,
     AgentTokenResponse,
 )
+from graphlagoon.services import mcp_oauth
 from graphlagoon.services import agent_tokens as service
 from graphlagoon.services import audit
 from graphlagoon.services.audit import AuditAction
@@ -42,7 +43,7 @@ router = APIRouter(
 
 @router.get("", response_model=list[AgentTokenResponse])
 async def list_agent_tokens(request: Request):
-    return await service.list_tokens(get_current_user(request))
+    return await mcp_oauth.with_programs(await service.list_tokens(get_current_user(request)))
 
 
 @router.post("", response_model=AgentTokenCreated, status_code=201)

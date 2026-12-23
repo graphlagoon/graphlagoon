@@ -3368,6 +3368,8 @@ class AgentTokenResponse(BaseModel):
     # "manual" (minted here) or "oauth" (an MCP client approved on the consent page)
     kind: str = "manual"
     client_id: Optional[str] = None
+    # The program behind an OAuth connection, whatever the person named the agent
+    program: Optional[str] = None
 
 
 class AgentTokenCreated(AgentTokenResponse):

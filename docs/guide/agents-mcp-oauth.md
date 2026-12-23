@@ -206,6 +206,12 @@ client already allowed: approving is creating a token.
   Opening the link elsewhere answers *This request was started in another
   browser* (`OAUTH_REQUEST_OTHER_BROWSER`), so a link sent by someone else
   cannot make you approve their client.
+- **Name of this agent** is what your cases call it (`extractor`, `reviewer`);
+  the client's own name if you leave it. It stays when the connection renews
+  itself, and the client is not told. When the connection ended and you connect
+  the same program again, the page offers the name it had, so that its messages
+  and tasks still find it. It warns when one of your active agents has the name.
+  Connections approved before names existed keep theirs.
 - **Allow** needs `investigation.agent`; agents cannot approve.
 - Approving is recorded in the audit log (`agent_token.oauth_grant`).
 

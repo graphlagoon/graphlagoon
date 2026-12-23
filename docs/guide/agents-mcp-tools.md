@@ -36,6 +36,10 @@ Who you act for and what is left to people: the person's ``permissions`` (you ne
 
 Human twin: `GET /api/org/agent-profile`
 
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `as_agent` | string |  |  |
+
 ## Configuration
 
 ### describe_config
@@ -81,6 +85,7 @@ Human twin: `POST /api/graph-contexts`, `PUT /api/graph-contexts/{context_id}`, 
 | `kind` | string | yes |  |
 | `document` | object | yes |  |
 | `target` | string |  | null |
+| `as_agent` | string |  |  |
 
 ## Cases
 
@@ -129,6 +134,7 @@ Human twin: `POST /api/investigations`
 | `alert_at` | string |  | null |
 | `occurred_at` | string |  | null |
 | `tags` | list of string |  | null |
+| `as_agent` | string |  |  |
 
 ### update_case
 
@@ -145,6 +151,7 @@ Human twin: `PATCH /api/investigations/{investigation_id}`
 | `status` | string |  | null |
 | `fields` | object |  | null |
 | `stage` | string |  | null |
+| `as_agent` | string |  |  |
 
 ## Brief and material
 
@@ -170,6 +177,7 @@ Human twin: `PUT /api/investigations/{investigation_id}/brief`
 | `text` | string | yes |  |
 | `expected_version` | integer |  | null |
 | `based_on` | list of object |  | null |
+| `as_agent` | string |  |  |
 
 ### list_items
 
@@ -214,6 +222,7 @@ Human twin: `PATCH /api/investigations/{investigation_id}/items/{item_id}`
 | `look` | object |  | null |
 | `mapping` | object |  | null |
 | `anchor` | object |  | null |
+| `as_agent` | string |  |  |
 
 ### search_case
 
@@ -276,6 +285,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/inve
 | `item_id` | uuid |  | null |
 | `based_on` | list of object |  | null |
 | `expected_version` | integer |  | null |
+| `as_agent` | string |  |  |
 
 ### upload_file
 
@@ -300,6 +310,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/inve
 | `anchor` | object |  | null |
 | `based_on` | list of object |  | null |
 | `expected_version` | integer |  | null |
+| `as_agent` | string |  |  |
 
 ## Explorations
 
@@ -344,6 +355,7 @@ Human twin: `POST /api/graph-contexts/{context_id}/explorations`, `POST /api/inv
 | `investigation_id` | uuid |  | null |
 | `focus_node_id` | string |  | null |
 | `look` | object |  | null |
+| `as_agent` | string |  |  |
 
 ### edit_exploration
 
@@ -364,6 +376,7 @@ Human twin: `PUT /api/explorations/{exploration_id}`, `PUT /api/explorations/{ex
 | `expected_revision` | integer |  | null |
 | `focus_node_id` | string |  | null |
 | `look` | object |  | null |
+| `as_agent` | string |  |  |
 
 ### expand_exploration
 
@@ -380,6 +393,7 @@ Human twin: `POST /api/graph-contexts/{context_id}/expand`, `PUT /api/exploratio
 | `directed` | boolean |  | `false` |
 | `edge_limit` | integer |  | `100` |
 | `expected_revision` | integer |  | null |
+| `as_agent` | string |  |  |
 
 ### query_into_exploration
 
@@ -393,6 +407,7 @@ Human twin: `POST /api/graph-contexts/{context_id}/cypher`, `PUT /api/exploratio
 | `query` | string | yes |  |
 | `mode` | string |  | `"add"` |
 | `expected_revision` | integer |  | null |
+| `as_agent` | string |  |  |
 
 ### enrich_exploration
 
@@ -410,6 +425,7 @@ Human twin: `POST /api/graph-contexts/{context_id}/enrichment/{name}/lookup`, `P
 | `expected_revision` | integer |  | null |
 | `how` | string |  | null |
 | `params` | object |  | null |
+| `as_agent` | string |  |  |
 
 ## Contexts and sources
 
@@ -479,6 +495,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items/{item_id}/run`
 | `item_id` | uuid | yes |  |
 | `parameters` | object |  | null |
 | `row_limit` | integer |  | `1000` |
+| `as_agent` | string |  |  |
 
 ### join_tables
 
@@ -492,6 +509,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items/join`
 | `item_ids` | list of uuid | yes |  |
 | `key_column` | string |  | null |
 | `title` | string |  | null |
+| `as_agent` | string |  |  |
 
 ### compare_tables
 
@@ -520,6 +538,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items/promote`
 | `item_ids` | list of uuid | yes |  |
 | `as_` | string | yes |  |
 | `options` | object |  | null |
+| `as_agent` | string |  |  |
 
 ## Annotations and evidence
 
@@ -536,6 +555,7 @@ Human twin: `POST /api/investigations/{investigation_id}/annotations`
 | `targets` | list of string |  | null |
 | `value` | object |  | null |
 | `reason` | string |  | null |
+| `as_agent` | string |  |  |
 
 ### group
 
@@ -552,6 +572,7 @@ Human twin: `POST /api/investigations/{investigation_id}/annotations`, `PATCH /a
 | `group_id` | uuid |  | null |
 | `color` | string |  | null |
 | `reason` | string |  | null |
+| `as_agent` | string |  |  |
 
 ### list_annotations
 
@@ -578,6 +599,7 @@ Human twin: `POST /api/investigations/{investigation_id}/items/{item_id}/pin`
 | `item_id` | uuid | yes |  |
 | `version` | integer |  | null |
 | `label` | string |  | null |
+| `as_agent` | string |  |  |
 
 ## Tasks and messages
 
@@ -590,6 +612,7 @@ Human twin: `GET /api/investigations/inbox`
 | Parameter | Type | Required | Default |
 |---|---|---|---|
 | `investigation_id` | uuid |  | null |
+| `as_agent` | string |  |  |
 
 ### list_messages
 
@@ -604,6 +627,7 @@ Human twin: `GET /api/investigations/{investigation_id}/messages`
 | `mine` | boolean |  | `false` |
 | `state` | string |  | null |
 | `since` | string |  | null |
+| `as_agent` | string |  |  |
 
 ### post_message
 
@@ -622,6 +646,7 @@ Human twin: `POST /api/investigations/{investigation_id}/messages`, `POST /api/i
 | `item_version` | integer |  | null |
 | `relayed` | boolean |  | `false` |
 | `resolve` | boolean |  | `false` |
+| `as_agent` | string |  |  |
 
 ### list_tasks
 
@@ -635,6 +660,7 @@ Human twin: `GET /api/investigations/tasks`, `GET /api/investigations/{investiga
 | `mine` | boolean |  | `true` |
 | `state` | string |  | `"open"` |
 | `overdue` | boolean |  | null |
+| `as_agent` | string |  |  |
 
 ### claim_task
 
@@ -647,6 +673,7 @@ Human twin: `POST /api/investigations/{investigation_id}/annotations/{annotation
 | `investigation_id` | uuid | yes |  |
 | `task_id` | uuid | yes |  |
 | `minutes` | integer |  | `30` |
+| `as_agent` | string |  |  |
 
 ### add_task
 
@@ -664,6 +691,7 @@ Human twin: `POST /api/investigations/{investigation_id}/annotations`
 | `due_at` | string |  | null |
 | `targets` | list of string |  | null |
 | `reason` | string |  | null |
+| `as_agent` | string |  |  |
 
 ### update_task
 
@@ -680,6 +708,7 @@ Human twin: `PATCH /api/investigations/{investigation_id}/annotations/{annotatio
 | `due_at` | string |  | null |
 | `note` | string |  | null |
 | `handoff` | object |  | null |
+| `as_agent` | string |  |  |
 
 ## Graph and entities
 
@@ -740,6 +769,7 @@ Human twin: `POST /api/graph-contexts/{context_id}/menu-actions/{action_id}/tabl
 | `context_id` | uuid |  | null |
 | `save` | boolean |  | `false` |
 | `title` | string |  | null |
+| `as_agent` | string |  |  |
 
 ### find_entity_cases
 
@@ -767,6 +797,7 @@ Human twin: `POST /api/investigations/{investigation_id}/analysis/trace`, `POST 
 | `params` | object |  | null |
 | `save` | boolean |  | `false` |
 | `title` | string |  | null |
+| `as_agent` | string |  |  |
 
 ## Reports and decisions
 
@@ -781,6 +812,7 @@ Human twin: `POST /api/investigations/{investigation_id}/reports`, `GET /api/org
 | `investigation_id` | uuid | yes |  |
 | `template` | string |  | null |
 | `title` | string |  | null |
+| `as_agent` | string |  |  |
 
 ### propose_decision
 
@@ -798,6 +830,7 @@ Human twin: `POST /api/investigations/{investigation_id}/annotations`
 | `targets` | list of string |  | null |
 | `tasks` | list of object |  | null |
 | `evidence` | list of object |  | null |
+| `as_agent` | string |  |  |
 
 ### decide_case
 
@@ -816,6 +849,7 @@ Human twin: `POST /api/investigations/{investigation_id}/decisions`
 | `tasks` | list of object |  | null |
 | `evidence` | list of object |  | null |
 | `reviewer_email` | string |  | null |
+| `as_agent` | string |  |  |
 
 ## Journal
 

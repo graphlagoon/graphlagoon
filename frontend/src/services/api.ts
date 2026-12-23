@@ -1152,9 +1152,10 @@ class ApiService {
     return response.data;
   }
 
-  async answerOAuthRequest(requestId: string, approve: boolean): Promise<{ redirect_to: string }> {
+  async answerOAuthRequest(requestId: string, approve: boolean, name?: string): Promise<{ redirect_to: string }> {
     const response = await this.client.post(
       `/api/oauth/requests/${encodeURIComponent(requestId)}/${approve ? 'approve' : 'deny'}`,
+      name ? { name } : undefined,
     );
     return response.data;
   }

@@ -98,9 +98,10 @@ def _request_id(response) -> str:
     return parse_qs(urlparse(location).query)["request"][0]
 
 
-async def _approve(http, request_id, email=OWNER):
+async def _approve(http, request_id, email=OWNER, name=None):
     return await http.post(
-        f"/graphlagoon/api/oauth/requests/{request_id}/approve", headers={"X-Forwarded-Email": email}
+        f"/graphlagoon/api/oauth/requests/{request_id}/approve", headers={"X-Forwarded-Email": email},
+        **({"json": {"name": name}} if name is not None else {}),
     )
 
 
@@ -118,12 +119,15 @@ async def _token(http, client_id, code, verifier):
     )
 
 
-async def _connect(http):
-    """DCR → authorize → consent → token; returns (client_id, tokens)."""
+async def _connect(http, name=None, seen=None):
+    """DCR → authorize → consent → token; returns (client_id, tokens). ``seen`` gets what the page showed."""
     client_id = (await _register(http)).json()["client_id"]
     verifier, challenge = _pkce()
     request_id = _request_id(await _authorize(http, client_id, challenge))
-    redirect = (await _approve(http, request_id)).json()["redirect_to"]
+    if seen is not None:
+        page = await http.get(f"/graphlagoon/api/oauth/requests/{request_id}", headers={"X-Forwarded-Email": OWNER})
+        seen.update(page.json()["agent_names"])
+    redirect = (await _approve(http, request_id, name=name)).json()["redirect_to"]
     code = parse_qs(urlparse(redirect).query)["code"][0]
     tokens = (await _token(http, client_id, code, verifier)).json()
     return client_id, tokens
@@ -566,3 +570,53 @@ async def test_mounted_at_viz_beside_the_hosts_own_mcp(host):
             headers={"Authorization": f"Bearer {tokens['access_token']}", "Accept": "application/json, text/event-stream"},
         )
         assert ok.status_code == 200 and "list_cases" in ok.text
+
+
+async def _refresh(http, client_id, tokens):
+    r = await http.post("/graphlagoon/token", data={
+        "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": client_id})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def _me(app, token, **args):
+    async with _mcp(app, token) as client:
+        result = await client.call_tool("whoami", args)
+        return json.loads(result.content[0].text)["untrusted_data"]["agent"]["name"]
+
+
+async def _agents(http):
+    listed = (await http.get("/graphlagoon/api/agent-tokens", headers={"X-Forwarded-Email": OWNER})).json()
+    return {t["id"]: (t["name"], t["program"]) for t in listed if t["active"]}
+
+
+@pytest.mark.asyncio
+async def test_a_dcr_client_without_a_name_is_what_it_always_was(app):
+    """The page sent no body before names existed, and an old open tab still does."""
+    async with mcp_lifespan(app), _http(app) as http:
+        seen = {}
+        client_id, tokens = await _connect(http, seen=seen)
+        assert seen == {"suggested": "Claude Code", "in_use": []}
+        assert await _me(app, tokens["access_token"]) == "Claude Code"
+        assert await _me(app, (await _refresh(http, client_id, tokens))["access_token"]) == "Claude Code"
+        assert list((await _agents(http)).values()) == [("Claude Code", "Claude Code")]
+
+
+@pytest.mark.asyncio
+async def test_two_dcr_connections_of_one_program_are_two_agents(app):
+    async with mcp_lifespan(app), _http(app) as http:
+        a_id, a = await _connect(http, name="  extractor ")
+        seen = {}
+        b_id, b = await _connect(http, name="reviewer", seen=seen)
+        assert seen == {"suggested": "Claude Code", "in_use": ["extractor"]}
+        assert await _me(app, a["access_token"]) == "extractor" and await _me(app, b["access_token"]) == "reviewer"
+        renewed = await _refresh(http, a_id, a)  # the name lives on the connection, not on the secret
+        assert await _me(app, renewed["access_token"]) == "extractor"
+        agents = await _agents(http)
+        assert sorted(agents.values()) == [("extractor", "Claude Code"), ("reviewer", "Claude Code")]
+        # Its connection ended; the program registers anew (another client_id) and is offered its name back.
+        gone = next(i for i, (n, _) in agents.items() if n == "extractor")
+        await http.delete(f"/graphlagoon/api/agent-tokens/{gone}", headers={"X-Forwarded-Email": OWNER})
+        seen = {}
+        await _connect(http, seen=seen)
+        assert seen == {"suggested": "extractor", "in_use": ["reviewer"]}

@@ -919,3 +919,51 @@ async def test_two_agents_work_one_case_and_disagree(env):
             assert (await _tool(tracer, "list_messages", investigation_id=cid, since=soon.isoformat()))["threads"]
             changes = await _tool(tracer, "changes_since", investigation_id=cid)
             assert "message.posted" in {e["kind"] for e in changes["events"]}
+
+
+@pytest.mark.asyncio
+async def test_several_agents_on_one_connection_tell_themselves_apart(env):
+    app, _ = env
+    async with mcp_lifespan(app), _rest(app) as rest:
+        token = (await rest.post("/api/agent-tokens", json={"name": "Claude Code"})).json()["token"]
+        async with _mcp(app, token) as client:
+            tools = {t.name: t.input_schema for t in (await client.list_tools()).tools}
+            assert "as_agent" in tools["add_item"]["properties"] and "as_agent" in tools["my_inbox"]["properties"]
+            assert "as_agent" not in tools["get_graph"]["properties"] and "as_agent" not in tools["add_item"].get("required", [])
+            cid = (await _tool(client, "create_case", title="Shared", as_agent="extractor"))["id"]
+            await _tool(client, "get_graph", investigation_id=cid, as_agent="extractor")  # taken everywhere
+            args = {"investigation_id": cid, "kind": "document"}
+            item = await _tool(client, "add_item", **args, title="Trace", text="v1", as_agent="extractor")
+            assert item["agent_name"] == "Claude Code / extractor"
+
+            async def fails(tool, **a):
+                r = await client.call_tool(tool, a)
+                return r.is_error and r.content[0].text
+
+            # One does not write over the other unseen, though the token is the same; nor does the bare connection.
+            for who in ({"as_agent": "reviewer"}, {}):
+                assert "EXPECTED_VERSION_REQUIRED" in await fails("add_item", **args, item_id=item["id"], text="x", **who)
+            await _tool(client, "add_item", **args, item_id=item["id"], text="v2", as_agent="extractor")
+
+            task = (await rest.post(f"/api/investigations/{cid}/annotations", json={
+                "kind": "task", "value": {"title": "Redo", "assignee_kind": "agent"}})).json()["id"]
+            await _tool(client, "claim_task", investigation_id=cid, task_id=task, as_agent="extractor")
+            assert "TASK_CLAIMED" in await fails("claim_task", investigation_id=cid, task_id=task, as_agent="reviewer")
+
+            # Addressed by the nickname alone; only that one sees it, and the bare connection as a safety net.
+            await _tool(client, "add_item", investigation_id=cid, kind="note", text="reading", as_agent="reviewer")
+            asked = await _tool(client, "post_message", investigation_id=cid, text="Same owner?", to="reviewer", as_agent="extractor")
+            inbox = lambda **who: _tool(client, "my_inbox", **who)  # noqa: E731
+            texts = lambda found: [e["text"] for e in found["for_you"] if e["type"] in ("question", "answer")]  # noqa: E731
+            assert texts(await inbox(as_agent="tracer")) == []
+            assert texts(await inbox()) == ["Same owner?"] == texts(await inbox(as_agent="reviewer"))
+            answered = await _tool(client, "post_message", investigation_id=cid, text="No", reply_to=asked["id"], as_agent="reviewer")
+            assert answered["waiting_for"]["who"] == "Claude Code / extractor"
+            assert texts(await inbox(as_agent="extractor")) == ["No"] and texts(await inbox(as_agent="reviewer")) == []
+            assert "THREAD_NOT_YOURS" in await fails("post_message", investigation_id=cid, reply_to=asked["id"], resolve=True, as_agent="reviewer")
+            await _tool(client, "post_message", investigation_id=cid, reply_to=asked["id"], resolve=True, as_agent="extractor")
+
+            for bad in ("a / b", "x" * 41, "<b>", 7):
+                assert "INVALID_ARGUMENT" in await fails("whoami", as_agent=bad)
+            page = (await rest.get(f"/api/investigations/{cid}/collaboration")).json()
+            assert {a["name"] for a in page["agents"]} == {"Claude Code / extractor", "Claude Code / reviewer"}

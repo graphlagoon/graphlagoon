@@ -21,6 +21,7 @@ from uuid import UUID
 from graphlagoon.middleware.auth import get_current_actor
 from graphlagoon.services import investigation_storage as storage
 from graphlagoon.services import text_extract
+from graphlagoon.services.agent_identity import same_agent
 from graphlagoon.services.cases import (
     InvestigationError,
     _session,
@@ -414,7 +415,7 @@ async def _check_expected(session, item: Any, expected: Optional[int], needed: b
         return
     latest = await version_row(session, item.investigation_id, item, None) if item.current_version else None
     agent = get_current_actor()
-    if expected is None and agent and latest.agent_token_id and str(latest.agent_token_id) == str(agent["token_id"]):
+    if expected is None and same_agent(agent, latest.agent_token_id, latest.agent_name):
         return
     who = "" if latest is None else f" by {f'agent {latest.agent_name} for ' if latest.agent_name else ''}{latest.created_by}"
     if expected is None:

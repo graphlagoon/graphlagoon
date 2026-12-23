@@ -214,16 +214,18 @@ async def take_grant(grant_id: str, kind: str) -> Optional[Any]:
 # ---------------------------------------------------------------------------
 
 
-async def approve(request_id: str, owner_email: str) -> str:
+async def approve(request_id: str, owner_email: str, agent_name: Optional[str] = None) -> str:
     """Turns a pending request into a code for ``owner_email``; returns the
-    client's redirect URL carrying it."""
+    client's redirect URL carrying it. ``agent_name``: what the person calls this
+    agent (the client's own name otherwise); the client never sees it."""
     from mcp.server.auth.provider import construct_redirect_uri
 
     grant = await take_grant(request_id, "request")
     if grant is None:
         raise LookupError(request_id)
     code = secrets.token_urlsafe(32)
-    await _put_grant(_sha(code), "code", grant.client_id, grant.data, CODE_TTL, owner_email=owner_email)
+    data = {**grant.data, **({"agent_name": agent_name} if agent_name else {})}
+    await _put_grant(_sha(code), "code", grant.client_id, data, CODE_TTL, owner_email=owner_email)
     return construct_redirect_uri(
         grant.data["redirect_uri"], code=code, state=grant.data.get("state"), iss=issuer_identifier()
     )
@@ -407,6 +409,35 @@ def client_label(client) -> str:
     return name or "MCP client"
 
 
+async def label_of(client_id: str) -> Optional[str]:
+    """The program behind a connection, whatever the person named it; never fetches."""
+    if is_cimd_client_id(client_id):
+        return urlparse(client_id).hostname
+    client = await _stored_client(client_id)
+    return client_label(client) if client is not None else None
+
+
+async def with_programs(tokens: list[dict]) -> list[dict]:
+    labels = {c: await label_of(c) for c in {t["client_id"] for t in tokens if t["client_id"]}}
+    return [{**t, "program": labels.get(t["client_id"])} for t in tokens]
+
+
+async def agent_names(owner_email: str, client_id: str, label: str) -> dict:
+    """What the consent page offers as this agent's name. ``in_use``: the person's active agents.
+    ``suggested``: the name they gave this program before, when that connection ended (they are
+    reconnecting it: the same name keeps its messages and tasks), else the program's own."""
+    tokens = await agent_tokens.list_tokens(owner_email)  # newest first
+    in_use = sorted({t["name"] for t in tokens if t["active"]})
+    suggested = label[:100]
+    for t in tokens:
+        if t["kind"] != "oauth" or t["name"] in in_use:
+            continue
+        if t["client_id"] == client_id or await label_of(t["client_id"]) == label:
+            suggested = t["name"]
+            break
+    return {"suggested": suggested, "in_use": in_use}
+
+
 # ---------------------------------------------------------------------------
 # The provider the SDK routes call
 # ---------------------------------------------------------------------------
@@ -508,7 +539,7 @@ class GraphlagoonOAuthProvider:
         settings = get_settings()
         token, access, refresh = await agent_tokens.create_oauth_connection(
             grant.owner_email,
-            grant.data["client_label"],
+            grant.data.get("agent_name") or grant.data["client_label"],
             grant.client_id,
             grant.data["resource"],
             settings.mcp_oauth_access_token_minutes,

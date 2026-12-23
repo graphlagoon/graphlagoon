@@ -24,6 +24,7 @@ from typing import Any, Optional
 from uuid import UUID
 
 from graphlagoon.services import cases as service
+from graphlagoon.services.agent_identity import SEPARATOR, answers_to
 from graphlagoon.services.cases import InvestigationError, get_current_actor
 
 KIND = "message"
@@ -76,13 +77,17 @@ def _waiting_for(root: Any, replies: list) -> Optional[dict]:
         if r.status != "confirmed":
             continue
         speaker = _key(r)
-        addressed = turn is not None and turn[0] == speaker[0] and turn[1] in (None, speaker[1]) and (
-            speaker[0] == "human" or turn[2] in (None, speaker[2])
-        )
+        if speaker[0] == "human":
+            addressed = turn is not None and turn[:2] == speaker
+        else:
+            addressed = turn is not None and turn[0] == "agent" and turn[2] in (None, speaker[2]) and (
+                turn[1] is None or answers_to(speaker[1], turn[1]))
+        from_asker = speaker == asker or (  # the connection carrying on a thread one of its agents opened
+            speaker[0] == asker[0] == "agent" and speaker[2] == asker[2] and answers_to(speaker[1], asker[1]))
         may_answer = turn is None or addressed or (speaker[0] == "human" and turn[0] == "agent")
-        if named(r) and (may_answer or speaker == asker or speaker[0] == "human"):
+        if named(r) and (may_answer or from_asker or speaker[0] == "human"):
             turn, since, answered = named(r), r, True
-        elif speaker == asker:
+        elif from_asker:
             if turn == back:  # they were answered and came back: the question is with the other again
                 turn, since, answered = named(root), r, True
         elif may_answer:
@@ -90,7 +95,7 @@ def _waiting_for(root: Any, replies: list) -> Optional[dict]:
     if turn is None:
         return None
     kind, who, owner = turn
-    read = [x["at"] for x in (since.value or {}).get("read_by") or [] if who in (None, x["name"]) and owner in (None, x["for"])]
+    read = [x["at"] for x in (since.value or {}).get("read_by") or [] if (who is None or answers_to(x["name"], who)) and owner in (None, x["for"])]
     return {"kind": kind, "who": who, "for": owner, "since": since.created_at, "answered": answered,
             "message_id": str(since.id), "read_at": read[0] if read else None}
 
@@ -143,7 +148,7 @@ def is_for(waiting: Optional[dict], user_email: str, agent: Optional[dict]) -> b
     if waiting is None:
         return False
     if agent:
-        return waiting["kind"] == "agent" and waiting["who"] in (None, agent["name"]) and waiting["for"] in (None, user_email)
+        return waiting["kind"] == "agent" and (waiting["who"] is None or answers_to(agent["name"], waiting["who"])) and waiting["for"] in (None, user_email)
     return waiting["kind"] == "human" and waiting["who"] == user_email
 
 
@@ -195,7 +200,7 @@ async def list_threads(
 
         def wrote(t: dict) -> bool:
             return any(
-                (m["agent_name"], m["author_email"]) == (agent["name"], user_email) if agent else m["author_kind"] == "human" and m["author_email"] == user_email
+                (m["author_email"] == user_email and answers_to(agent["name"], m["agent_name"])) if agent else m["author_kind"] == "human" and m["author_email"] == user_email
                 for m in t["messages"]
             )
 
@@ -223,8 +228,12 @@ async def _recipient(session, inv: Any, to: Optional[str], user_email: str) -> d
         to = user_email
     if "@" not in to:
         # Several people may have an agent of this name: the sender's own first, else the only one on the case.
-        owners = {e.actor_email for e in await service._list_events(session, inv.id) if e.agent_name == to}
+        known = {(e.agent_name, e.actor_email) for e in await service._list_events(session, inv.id) if answers_to(e.agent_name, to)}
+        owners = {o for _, o in known}
         owner = user_email if user_email in owners else next(iter(owners)) if len(owners) == 1 else None
+        names = {n for n, o in known if o == owner}
+        if len(names) == 1 and next(iter(names)).endswith(SEPARATOR + to):  # a nickname alone: which one is known
+            to = next(iter(names))
         return {"to_kind": "agent", "to": to[:100], **({"to_for": owner} if owner else {})}
     email = service.nominal_email(to)
     await service.group_shares_if_needed(email, inv.shares)
@@ -366,7 +375,7 @@ async def _target_of(session, root: Any) -> tuple[list[str], Optional[int]]:
 
 def _may_resolve(root: Any, user_email: str) -> None:
     agent = get_current_actor()
-    if agent and (root.agent_name, root.author_email) != (agent["name"], user_email):
+    if agent and not (root.author_email == user_email and answers_to(agent["name"], root.agent_name)):
         raise InvestigationError(403, "THREAD_NOT_YOURS", "An agent closes only the threads it opened; answer it instead")
 
 

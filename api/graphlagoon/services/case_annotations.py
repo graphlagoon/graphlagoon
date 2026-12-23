@@ -31,6 +31,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 from uuid import UUID
 
+from graphlagoon.services.agent_identity import answers_to, same_agent
 from graphlagoon.services.cases import (
     InvestigationError,
     _session,
@@ -148,7 +149,7 @@ def _refuse_others_words(row: Any, user_email: str) -> None:
 def _refuse_if_claimed(row: Any) -> None:
     """An agent leaves alone a task another agent is on; a person moves it anyway."""
     actor, claim = get_current_actor(), active_claim(row.value or {})
-    if actor and claim and claim["token_id"] != str(actor["token_id"]):
+    if actor and claim and not same_agent(actor, claim["token_id"], claim["name"]):
         raise InvestigationError(
             409, "TASK_CLAIMED", f"agent {claim['name']} is on this task until {claim['until'][:16]}; pick another one"
         )
@@ -189,9 +190,9 @@ def _agent_may_edit_task(row: Any) -> bool:
     if not actor:
         return True
     value = row.value or {}
-    if row.author_kind == "agent" and str(row.agent_token_id) == str(actor["token_id"]):
+    if row.author_kind == "agent" and same_agent(actor, row.agent_token_id, row.agent_name):
         return True
-    return value.get("assignee_kind") == "agent" and value.get("agent_name") in (None, "", actor.get("name"))
+    return value.get("assignee_kind") == "agent" and (not value.get("agent_name") or answers_to(actor.get("name"), value["agent_name"]))
 
 
 def serialize(a: Any) -> dict:
@@ -541,7 +542,7 @@ def _is_mine(task: Any, user_email: str) -> bool:
     value = task.value or {}
     actor = get_current_actor()
     if actor:
-        return value.get("assignee_kind") == "agent" and value.get("agent_name") in (None, "", actor.get("name"))
+        return value.get("assignee_kind") == "agent" and (not value.get("agent_name") or answers_to(actor.get("name"), value["agent_name"]))
     return value.get("assignee_kind", "human") == "human" and value.get("assignee") == user_email
 
 

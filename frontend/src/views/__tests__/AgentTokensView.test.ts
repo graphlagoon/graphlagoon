@@ -54,3 +54,15 @@ describe('AgentTokensView revoke', () => {
     expect(queryByTestId('token-t2')).toBeNull()
   })
 })
+
+describe('AgentTokensView names', () => {
+  it('warns when an active agent has the name, and shows the program behind a named connection', async () => {
+    vi.mocked(api.getAgentTokens).mockResolvedValue([TOKEN, { ...OAUTH, name: 'reviewer', program: 'Claude Code' }] as any)
+    const { getByTestId, queryByTestId } = render(AgentTokensView)
+    await flushPromises()
+    expect(getByTestId('token-name-taken')).toBeTruthy() // the form starts as "Claude Code"
+    await fireEvent.update(getByTestId('token-name'), 'extractor')
+    expect(queryByTestId('token-name-taken')).toBeNull()
+    expect(getByTestId('token-oauth-t2').textContent).toBe('via OAuth · Claude Code')
+  })
+})

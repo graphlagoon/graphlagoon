@@ -22,6 +22,7 @@ Resources: ``case://{id}/brief|items|items/{item}|graph|changes``,
 import json
 import logging
 from contextlib import nullcontext
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Any, Optional
 from uuid import UUID
@@ -33,6 +34,7 @@ from graphlagoon.config import get_settings
 from graphlagoon.mcp.registry import DESTRUCTIVE_TOOLS, READ_ONLY_TOOLS, human_equivalent
 from graphlagoon.middleware import auth
 from graphlagoon.services import (
+    agent_identity,
     audit,
     case_annotations,
     case_messages,
@@ -108,6 +110,11 @@ async def _call(awaitable):
         raise _tool_error(exc.code, exc.message) from exc
 
 
+#: ``as_agent`` of the current call (see ``services/agent_identity``).
+_nickname: ContextVar[Optional[str]] = ContextVar("graphlagoon_agent_nickname", default=None)
+AS_AGENT = {"type": "string", "description": "Your nickname, when several of you share this connection; the same on every call"}
+
+
 def _is_uuid(value: str) -> bool:
     try:
         UUID(value)
@@ -122,7 +129,7 @@ def _agent(ctx) -> str:
     actor = getattr(request.state, "actor", None) if request is not None else None
     if not actor:
         raise _tool_error("AGENT_TOKEN_REQUIRED", "Connect with an agent token")
-    auth._current_actor.set(actor)
+    auth._current_actor.set(agent_identity.with_nickname(actor, _nickname.get()))
     return actor["owner_email"]
 
 
@@ -252,6 +259,15 @@ def teach_argument_errors(server) -> None:
 
     async def call_tool(name, arguments, context, convert_result=False):
         tool = manager.get_tool(name)
+        # Every tool takes ``as_agent`` (only those where it matters say so): an agent told to
+        # send it on each call is not refused by a read.
+        arguments = dict(arguments or {})
+        nickname = arguments.pop("as_agent", None)
+        try:
+            agent_identity.with_nickname({"name": ""}, nickname)
+        except (ValueError, AttributeError) as exc:
+            raise ToolError(f"INVALID_ARGUMENT: {name}: {exc}") from exc
+        _nickname.set(nickname)
         if tool is not None:
             known = [k for k in (tool.parameters or {}).get("properties") or {}]
             unknown = [a for a in (arguments or {}) if a not in known]
@@ -532,6 +548,8 @@ def build_server():
             "agents may be on the same case: claim_task before starting a task, say what you built on (based_on), "
             "ask or disagree with post_message when it helps, "
             "and write over a version only after reading it (expected_version). "
+            "Several of you on this one connection (subagents, parallel sessions)? Each sends its own as_agent on every "
+            "call, a short name such as 'extractor': without it you are all one agent here. "
             "whoami says who you act for, what that person may do and what is left to people. "
             "Configuration: describe_config and validate_config (a dry run) for any token; apply_config "
             "only with an author-scoped token, and its contexts stay private, its code off and its case "
@@ -549,7 +567,15 @@ def build_server():
             destructive_hint=False if read_only else name in DESTRUCTIVE_TOOLS,
             open_world_hint=False,
         )
-        return server.tool(name=name, annotations=hints, meta={"human_equivalent": human_equivalent(name)}, **kwargs)
+        register = server.tool(name=name, annotations=hints, meta={"human_equivalent": human_equivalent(name)}, **kwargs)
+
+        def add(fn):
+            out = register(fn)
+            if not read_only or name in ("whoami", "my_inbox", "list_tasks", "list_messages"):
+                server._tool_manager.get_tool(name).parameters.setdefault("properties", {})["as_agent"] = dict(AS_AGENT)
+            return out
+
+        return add
 
     # -- cases ----------------------------------------------------------------
 
