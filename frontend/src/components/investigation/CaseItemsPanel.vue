@@ -18,6 +18,7 @@ import { useItemViewerStore } from '@/stores/itemViewer';
 import { useAuthStore } from '@/stores/auth';
 import { usePermissions } from '@/composables/usePermissions';
 import { useToast } from '@/composables/useToast';
+import { confirmAction } from '@/composables/useConfirm';
 import { useAddToCase } from '@/composables/useAddToCase';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { formatRelative } from '@/utils/format';
@@ -240,8 +241,15 @@ function saveDraft() {
   }, 'Failed to add');
 }
 
-/** Removing is undone from the toast or from "Removed" (the versions and pins stay). */
-function remove(item: CaseItem) {
+/** Asked first (the × sits beside the title); still undone from the toast or from "Removed". */
+async function remove(item: CaseItem) {
+  const ok = await confirmAction({
+    title: `Remove “${item.title}” from the case?`,
+    message: `It leaves the material${isGraphItem(item) ? ' and the canvas' : ''}. Its versions and pins stay in the record, and "Removed" brings it back.`,
+    confirmLabel: 'Remove',
+    danger: true,
+  });
+  if (!ok) return;
   run(item.id, async () => {
     await store.removeItem(item.id);
     const pins = item.pinned.length ? ` (its ${item.pinned.length} pinned version${item.pinned.length === 1 ? '' : 's'} stay in the record)` : '';

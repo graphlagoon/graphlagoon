@@ -53,7 +53,8 @@ With a pasted token:
    these cases**) and a validity (at most
    `GRAPH_LAGOON_AGENT_TOKEN_MAX_DAYS`, default 90 days). The token (`glt_…`)
    is shown **once**, inside two ready-to-paste commands; only its hash is
-   stored. The list shows each token's last activity; revoke it there.
+   stored. The list shows each token's last activity; revoke it there (it asks
+   first: a revoked token cannot be turned back on).
 2. Add the app to your client.
 
 **Claude Code** talks to the app's `/mcp` endpoint directly (Streamable

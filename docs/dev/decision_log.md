@@ -14845,3 +14845,17 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
   - audited `DELETE /api/admin/oauth-clients/{id}` and consent approve; deny is exempt;
   - the *OAuth clients (DCR)* list in the Agent tokens tab.
 **Mounted elsewhere (same day):** asked where everything lands when a host mounts the app at `/viz` next to its own `/mcp`. The dev-mode default issuer was fixed at `/graphlagoon`; it now follows `mount_prefix`. `mount_mcp(public_prefix=…)` and `add_mcp_oauth_routes` both set it, so call order does not matter. A warning is logged when the issuer's path differs from the mount. Test: `test_mounted_at_viz_beside_the_hosts_own_mcp` (the host's `/mcp` is untouched, root and mount discovery agree, the full flow under `/viz`). Docs: a `/viz` path table and "The host already has its own `/mcp`" in `agents-mcp-oauth.md`.
+
+## [2026-12-23 13:00] - Confirmation before removing case material, revoking an agent token and removing from "Your data"
+**Context:** the user found removing too easy: the **×** beside each item of a case's material removes at a click, and three other server-backed removals had no safety net at all.
+**Changes:**
+- `CaseItemsPanel` **×** now asks (`confirmAction`, danger) and *keeps* the Undo toast and **Removed**.
+- A note's *delete* in `SelectionInspector` (node and edge) asks.
+- *Revoke* on the Agents page asks; the OAuth text says the client must be approved again.
+- *Remove* / *Remove all* in "Your data" (enrichment, import, drawn by hand) ask; nothing there can be undone.
+**Decisions:**
+- **Reverses item 5 of the 2026-10 case-workspace UX entry ("Undo instead of 'are you sure?'") for case items only.** The × is a small target next to the title, an investigator scans the list with the mouse there, and the item may hold the case's evidence; a misclick that lands in the toast for 8 s was judged too easy. Undo stays as the second net. Client-side deletes (label rules, clusters, metrics) keep Undo without a confirmation (ux-review #27).
+- "Your data" asks rather than offering Undo: restoring an import or an enrichment would mean holding its rows client-side, and drawn nodes are gone for good.
+- Context-menu action *Delete* was left out (not asked for).
+**Gates:** 2.4b no new permission (same actions, only a dialog). **Public docs:** `investigations.md`, `agents-mcp.md`, `agents-mcp-oauth.md`, `bring-your-own-data.md` say each removal asks first. **No admin-area impact.**
+**Tests:** vitest `CaseItemsPanel` (cancel keeps the item; accept removes with Undo), new `views/__tests__/AgentTokensView.test.ts` (cancel keeps; accept revokes; OAuth wording); e2e `investigations`, `investigation-ux` accept the dialog; `your-data` cancels then accepts an enrichment removal. e2e ran with `CHOKIDAR_USEPOLLING=1`: the machine was out of inotify instances (Vite EMFILE).

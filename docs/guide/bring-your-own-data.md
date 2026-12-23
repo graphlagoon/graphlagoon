@@ -558,7 +558,8 @@ snapshot stays exactly what the context returned.
   with the exploration.
 
 **Your data** lists what the layer holds (each enrichment file, each import, the nodes drawn by hand), with
-**Remove** for each.
+**Remove** for each. Removing asks first: it cannot be undone, and getting it back means importing the file
+again (or drawing again).
 
 ## What happens next in a case
 

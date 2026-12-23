@@ -12,6 +12,7 @@ import { useInvestigationStore } from '@/stores/investigation';
 import { useGraphStore } from '@/stores/graph';
 import { useAuthStore } from '@/stores/auth';
 import { useToast } from '@/composables/useToast';
+import { confirmAction } from '@/composables/useConfirm';
 import { caseNodeLabel, shortId } from '@/utils/caseLabels';
 import { formatDate } from '@/utils/format';
 import { decisionAuthor } from '@/utils/decisionAuthor';
@@ -55,6 +56,16 @@ const auth = useAuthStore();
 const toast = useToast();
 
 const actionError = ref<string | null>(null);
+async function deleteNote(note: CaseItem) {
+  const ok = await confirmAction({
+    title: 'Delete this note?',
+    message: `“${(note.description ?? note.title).slice(0, 80)}” leaves this entity; "Removed" in the case items brings it back.`,
+    confirmLabel: 'Delete',
+    danger: true,
+  });
+  if (ok) await run(() => store.removeItem(note.id), 'Failed to delete note');
+}
+
 async function run(action: () => Promise<unknown>, fallback: string) {
   actionError.value = null;
   try {
@@ -468,7 +479,7 @@ const formatTime = (iso: string) => formatDate(iso);
           <p>{{ n.description ?? n.title }}</p>
           <div class="muted">
             {{ n.author_kind === 'agent' ? 'agent · ' : '' }}{{ n.author_email }} · {{ n.created_at ? formatTime(n.created_at) : '' }}
-            <button v-if="canEdit && n.author_email === auth.email" class="link-btn" @click="run(() => store.removeItem(n.id), 'Failed to delete note')">delete</button>
+            <button v-if="canEdit && n.author_email === auth.email" class="link-btn" @click="deleteNote(n)">delete</button>
           </div>
         </div>
         <p v-if="!selectedNotes.length" class="muted">No notes on this entity yet.</p>
@@ -529,7 +540,7 @@ const formatTime = (iso: string) => formatDate(iso);
           <p>{{ n.description ?? n.title }}</p>
           <div class="muted">
             {{ n.author_kind === 'agent' ? 'agent · ' : '' }}{{ n.author_email }} · {{ n.created_at ? formatTime(n.created_at) : '' }}
-            <button v-if="canEdit && n.author_email === auth.email" class="link-btn" @click="run(() => store.removeItem(n.id), 'Failed to delete note')">delete</button>
+            <button v-if="canEdit && n.author_email === auth.email" class="link-btn" @click="deleteNote(n)">delete</button>
           </div>
         </div>
         <p v-if="!edgeNotes.length" class="muted">No notes on this edge yet.</p>

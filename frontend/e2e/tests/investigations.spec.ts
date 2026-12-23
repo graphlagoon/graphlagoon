@@ -153,6 +153,7 @@ test.describe('Investigations', () => {
 
     // remove the item
     await page.getByTestId('item-remove-item-1').click();
+    await page.getByTestId('confirm-dialog-accept').click();
     await expect(page.getByTestId('items-empty')).toBeVisible();
     await expect(page.getByTestId('workspace-status')).toContainText('0 sources');
 

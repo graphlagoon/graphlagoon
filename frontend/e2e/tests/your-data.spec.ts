@@ -75,6 +75,19 @@ test.describe('Your data on an exploration', () => {
     expect(puts[1].nodes[0]).toMatchObject({ type: 'Phone', properties: { label: '+1 415 555 0100', carrier: 'Acme' } });
     expect(puts[1].nodes[0].id).toMatch(/^sketch:/);
     expect(puts[1].enrichments).toHaveLength(1);
+
+    // Removing from the layer cannot be undone: it asks, and Cancel keeps it.
+    await page.getByTestId('toolbar-your-data').click();
+    await page.getByTestId('your-data-layer-enrichment').getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByTestId('confirm-dialog')).toContainText('Remove enrichment “risk”?');
+    await page.getByTestId('confirm-dialog-cancel').click();
+    await expect(page.getByTestId('your-data-layer-enrichment')).toBeVisible();
+    expect(puts).toHaveLength(2);
+    await page.getByTestId('your-data-layer-enrichment').getByRole('button', { name: 'Remove' }).click();
+    await page.getByTestId('confirm-dialog-accept').click();
+    await expect.poll(() => puts.length).toBe(3);
+    expect(puts[2].enrichments).toHaveLength(0);
+    await expect(page.getByTestId('your-data-layer-enrichment')).toHaveCount(0);
   });
 
   test('pasted rows join by a property, ignoring case, without touching a setting', async ({ authenticatedPage: page }) => {

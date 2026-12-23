@@ -11,6 +11,7 @@ import { api } from '@/services/api';
 import { useGraphStore } from '@/stores/graph';
 import { useSketch } from '@/composables/useSketch';
 import { useToast } from '@/composables/useToast';
+import { confirmAction } from '@/composables/useConfirm';
 import MappingStep from '@/components/investigation/MappingStep.vue';
 import EnrichmentSkillModal from '@/components/EnrichmentSkillModal.vue';
 import DatabricksEnrichmentTab from '@/components/DatabricksEnrichmentTab.vue';
@@ -348,9 +349,23 @@ const layer = computed(() => {
   };
 });
 
+/** Removing from the layer cannot be undone (the file would be imported again): asked first. */
+const askRemove = (title: string, message: string) => confirmAction({ title, message, confirmLabel: 'Remove', danger: true });
+
+async function removeEnrichment(f: { id: string; spec: { name: string } }) {
+  if (!(await askRemove(`Remove enrichment “${f.spec.name}”?`, 'Its properties leave the canvas. To get them back, enrich from the file again.'))) return;
+  await run(() => graph.removeOverlayEnrichment(f.id), `${f.spec.name} removed`);
+}
+
+async function removeImport(i: { id: string; title: string; node_ids: string[]; edge_ids: string[] }) {
+  if (!(await askRemove(`Remove import “${i.title}”?`, `Its ${i.node_ids.length} nodes and ${i.edge_ids.length} edges leave the canvas. To get them back, import the file again.`))) return;
+  await run(() => graph.removeOverlayImport(i.id), `${i.title} removed`);
+}
+
 async function removeDrawn() {
   const o = graph.overlay;
   if (!o) return;
+  if (!(await askRemove('Remove everything drawn by hand?', `${layer.value.drawnNodes} nodes and ${layer.value.drawnEdges} edges leave the canvas, and they cannot be brought back.`))) return;
   const imported = new Set(o.imports.flatMap((i) => i.node_ids));
   await run(
     () => graph.removeOverlayElements(o.nodes.filter((n) => !imported.has(n.id)).map((n) => n.id), o.edges.filter((e) => e.id.startsWith('sketch:')).map((e) => e.id)),
@@ -601,11 +616,11 @@ function drawNode() {
           <ul>
             <li v-for="f in layer.enrichments" :key="f.id" data-testid="your-data-layer-enrichment">
               <span>Enrichment <strong>{{ f.spec.name }}</strong> · {{ f.filename }} · {{ f.spec.target ?? 'nodes' }} by {{ f.spec.key_column ?? 'endpoints' }}</span>
-              <button class="btn btn-sm btn-outline" :disabled="busy" @click="run(() => graph.removeOverlayEnrichment(f.id), `${f.spec.name} removed`)">Remove</button>
+              <button class="btn btn-sm btn-outline" :disabled="busy" @click="removeEnrichment(f)">Remove</button>
             </li>
             <li v-for="i in layer.imports" :key="i.id" data-testid="your-data-layer-import">
               <span>Import <strong>{{ i.title }}</strong> · {{ i.node_ids.length }} nodes, {{ i.edge_ids.length }} edges</span>
-              <button class="btn btn-sm btn-outline" :disabled="busy" @click="run(() => graph.removeOverlayImport(i.id), `${i.title} removed`)">Remove</button>
+              <button class="btn btn-sm btn-outline" :disabled="busy" @click="removeImport(i)">Remove</button>
             </li>
             <li v-if="layer.drawnNodes || layer.drawnEdges" data-testid="your-data-layer-drawn">
               <span>Drawn by hand · {{ layer.drawnNodes }} nodes, {{ layer.drawnEdges }} edges</span>

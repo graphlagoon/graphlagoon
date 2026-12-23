@@ -237,7 +237,8 @@ with a pasted token there.
 ## Revoke
 
 - **The person**: *Revoke* on the Agents page ends the connection (access and
-  refresh token).
+  refresh token), after a confirmation: to connect again, the client asks and
+  you approve it again.
 - **An administrator**: the admin area's *Agent tokens* tab lists every token,
   OAuth connections included. *OAuth clients (DCR)* lists the registered
   clients; removing one revokes every connection it holds
