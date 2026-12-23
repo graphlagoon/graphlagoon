@@ -477,3 +477,92 @@ async def test_registrations_are_throttled_per_address(app):
         codes = [(await _register(http)).status_code for _ in range(_RegisterThrottle.REGISTER_PER_HOUR + 1)]
     assert codes[:-1] == [201] * _RegisterThrottle.REGISTER_PER_HOUR
     assert codes[-1] == 429
+
+
+# ---------------------------------------------------------------------------
+# Mounted inside another app at /viz, next to the host's own /mcp
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def host(monkeypatch):
+    """A host with its own /mcp at the root that mounts graphlagoon at /viz;
+    no issuer URL set, so the dev default must follow the mount."""
+    from graphlagoon.app import create_mountable_app
+    from graphlagoon.mcp.server import add_mcp_oauth_routes
+
+    monkeypatch.setenv("GRAPH_LAGOON_DEV_MODE", "true")
+    monkeypatch.setenv("GRAPH_LAGOON_AGENTS_ENABLED", "true")
+    monkeypatch.setenv("GRAPH_LAGOON_MCP_OAUTH_ENABLED", "true")
+    monkeypatch.delenv("GRAPH_LAGOON_MCP_OAUTH_ISSUER_URL", raising=False)
+    monkeypatch.setenv("GRAPH_LAGOON_PORT", "8000")
+    get_settings.cache_clear()
+    InMemoryStore.reset()
+    host = FastAPI()
+
+    @host.post("/mcp")
+    async def host_mcp():
+        return {"host": True}
+
+    add_mcp_oauth_routes(host, "/viz")
+    sub = create_mountable_app(mount_prefix="/viz", include_frontend=False)
+    host.mount("/viz", sub)
+    yield host, sub
+    mcp_oauth.set_public_prefix("/graphlagoon")
+    InMemoryStore.reset()
+    get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_mounted_at_viz_beside_the_hosts_own_mcp(host):
+    host_app, sub = host
+    viz = "http://localhost:8000/viz"
+    async with mcp_lifespan(sub), _http(host_app) as http:
+        # the host's /mcp is untouched by graphlagoon's auth
+        assert (await http.post("/mcp")).json() == {"host": True}
+
+        # graphlagoon's /viz/mcp challenges, pointing under /viz
+        r = await http.post("/viz/mcp", json={})
+        assert r.status_code == 401
+        assert f'resource_metadata="{viz}/.well-known/oauth-protected-resource"' in r.headers["www-authenticate"]
+
+        # discovery at the host root (path-inserted) and under the mount agree
+        root = (await http.get("/.well-known/oauth-protected-resource/viz/mcp")).json()
+        under = (await http.get("/viz/.well-known/oauth-protected-resource/mcp")).json()
+        assert root == under and root["resource"] == f"{viz}/mcp"
+        meta = (await http.get("/.well-known/oauth-authorization-server/viz")).json()
+        assert meta["issuer"] == viz and meta["token_endpoint"] == f"{viz}/token"
+
+        # the whole flow under /viz
+        client_id = (
+            await http.post(
+                "/viz/register",
+                json={"redirect_uris": [REDIRECT], "token_endpoint_auth_method": "none", "client_name": "C"},
+            )
+        ).json()["client_id"]
+        verifier, challenge = _pkce()
+        r = await http.get(
+            "/viz/authorize",
+            params={"response_type": "code", "client_id": client_id, "redirect_uri": REDIRECT,
+                    "code_challenge": challenge, "code_challenge_method": "S256", "state": "s"},
+        )
+        assert r.status_code == 302 and r.headers["location"].startswith(f"{viz}/oauth/consent?request=")
+        assert "Path=/viz" in r.headers["set-cookie"]
+        request_id = parse_qs(urlparse(r.headers["location"]).query)["request"][0]
+        redirect = (
+            await http.post(f"/viz/api/oauth/requests/{request_id}/approve", headers={"X-Forwarded-Email": OWNER})
+        ).json()["redirect_to"]
+        code = parse_qs(urlparse(redirect).query)["code"][0]
+        tokens = (
+            await http.post(
+                "/viz/token",
+                data={"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT,
+                      "client_id": client_id, "code_verifier": verifier},
+            )
+        ).json()
+        ok = await http.post(
+            "/viz/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={"Authorization": f"Bearer {tokens['access_token']}", "Accept": "application/json, text/event-stream"},
+        )
+        assert ok.status_code == 200 and "list_cases" in ok.text

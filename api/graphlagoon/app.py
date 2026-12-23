@@ -726,7 +726,7 @@ def create_mountable_app(
     # API routers
     api_router = create_api_router(settings)
     app.include_router(api_router)
-    mount_mcp(app, settings=settings)
+    mount_mcp(app, settings=settings, public_prefix=mount_prefix)
 
     # Frontend router
     if include_frontend and TEMPLATES_DIR.exists():

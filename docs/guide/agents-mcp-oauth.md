@@ -87,7 +87,10 @@ GRAPH_LAGOON_MCP_OAUTH_REDIRECT_HOSTS=localhost,127.0.0.1,claude.ai
   prefix**: the URL in front of `/mcp`, `/authorize` and `/token` as the
   client sees it. Every token is issued for `{issuer}/mcp` and works only
   there. It must be HTTPS outside dev mode, or the app does not start. In dev
-  mode it defaults to `http://localhost:{port}/graphlagoon`.
+  mode it defaults to `http://localhost:{port}` plus the mount prefix
+  (`/graphlagoon`, or the `mount_prefix` you gave `create_mountable_app`).
+  When the issuer's path differs from the mount, the app logs a warning:
+  that is right only if a gateway rewrites one into the other.
 - **Redirect hosts.** After consent the browser is sent back to the client's
   `redirect_uri`. Only hosts in `GRAPH_LAGOON_MCP_OAUTH_REDIRECT_HOSTS` are
   accepted, on any port: plain `http` only for `localhost` and `127.0.0.1`
@@ -118,6 +121,39 @@ app.mount("/graphlagoon", create_mountable_app(mount_prefix="/graphlagoon"))
 
 `create_app(...)` adds them itself; the bundled `graphlagoon.main:app` is a
 host like this one and calls `add_mcp_oauth_routes`.
+
+Everything follows the mount. Mounted at `/viz` (`mount_prefix="/viz"`,
+`add_mcp_oauth_routes(app, "/viz")`, issuer `https://host/viz`):
+
+| What | Where |
+|---|---|
+| MCP endpoint (what you give the client) | `/viz/mcp` |
+| OAuth endpoints | `/viz/authorize`, `/viz/token`, `/viz/register`, `/viz/revoke` |
+| Discovery under the mount | `/viz/.well-known/oauth-protected-resource[/mcp]`, `/viz/.well-known/oauth-authorization-server` |
+| Discovery at the host root | `/.well-known/oauth-protected-resource/viz/mcp`, `/.well-known/oauth-authorization-server/viz` |
+| Consent page and its API | `/viz/oauth/consent`, `/viz/api/oauth/…` |
+
+### The host already has its own `/mcp`
+
+Nothing collides: the host's server stays at `/mcp`, Graph Lagoon's at
+`/viz/mcp`, and the discovery documents differ by path, as RFC 9728 and RFC
+8414 intend for several servers on one host
+(`/.well-known/oauth-protected-resource/mcp` for the host's,
+`/.well-known/oauth-protected-resource/viz/mcp` for Graph Lagoon's).
+
+- **Two servers, two connections.** A client adds each URL separately and
+  the person approves each once. They share the same login in front (Entra
+  ID, say) but get different tokens.
+- **Auth stays apart.** Graph Lagoon's `AuthMiddleware` runs only inside the
+  mount; it never sees the host's routes. Its tokens are issued for
+  `{issuer}/mcp` and Graph Lagoon accepts only tokens it issued, so a token
+  from either server is refused by the other (the host's server should check
+  the audience too, as the MCP spec requires).
+- **Watch the host's own middleware.** If the host requires a login on every
+  path, exempt the Graph Lagoon paths in the table below, or clients never see
+  the `401` that starts the flow.
+- **One server for both** (the host's MCP exposing Graph Lagoon's tools, or
+  one authorization server for both) is not supported.
 
 ### Paths your gateway must let through
 

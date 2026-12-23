@@ -2309,9 +2309,11 @@ class _AgentEndpoint:
         await self.manager.handle_request(scope, receive, send)
 
 
-def mount_mcp(app, prefix: str = "", settings=None) -> None:
+def mount_mcp(app, prefix: str = "", settings=None, public_prefix: Optional[str] = None) -> None:
     """Add ``{prefix}/mcp`` to ``app`` when agents are enabled and the ``mcp``
-    extra is installed; enter ``mcp_lifespan(app)`` in the app's lifespan."""
+    extra is installed; enter ``mcp_lifespan(app)`` in the app's lifespan.
+    ``public_prefix`` is where clients reach ``app`` (the ``mount_prefix`` of a
+    mounted app; ``prefix`` when omitted): the default OAuth issuer uses it."""
     settings = settings or get_settings()
     if not settings.agents_enabled:
         return
@@ -2336,6 +2338,9 @@ def mount_mcp(app, prefix: str = "", settings=None) -> None:
     )
     app.state.mcp_session_manager = server.session_manager
     if settings.mcp_oauth_enabled:
+        from graphlagoon.services import mcp_oauth
+
+        mcp_oauth.set_public_prefix(prefix if public_prefix is None else public_prefix)
         mount_mcp_oauth(app, prefix, settings)
 
 
@@ -2463,6 +2468,18 @@ def add_mcp_oauth_routes(app, mount_path: str, settings=None) -> None:
     if not (settings.agents_enabled and settings.mcp_oauth_enabled):
         return
     mount = "/" + mount_path.strip("/") if mount_path.strip("/") else ""
+    from urllib.parse import urlparse
+
+    from graphlagoon.services import mcp_oauth
+
+    mcp_oauth.set_public_prefix(mount)  # the dev default issuer, whichever runs first
+    issuer_path = urlparse(mcp_oauth.issuer_url(settings)).path.rstrip("/")
+    if issuer_path != mount:
+        logger.warning(
+            "MCP OAuth: graphlagoon is mounted at %r but the issuer URL %r has path %r; clients "
+            "will be sent to the issuer's paths (fine only if a gateway rewrites them to the mount)",
+            mount or "/", mcp_oauth.issuer_url(settings), issuer_path or "/",
+        )
     docs = oauth_documents(settings)
     for path, doc in (
         (f"/.well-known/oauth-protected-resource{mount}{MCP_PATH}", docs["protected_resource"]),
