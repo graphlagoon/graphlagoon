@@ -18,8 +18,7 @@ export const useCaseTeamStore = defineStore('caseTeam', () => {
   const threads = ref<CaseThread[]>([]);
   const summary = ref<CaseCollaboration>(EMPTY);
   const error = ref<string | null>(null);
-  /** The thread the Messages tab shows, and whether the Origin view covers the canvas. */
-  const openThreadId = ref<string | null>(null);
+  /** Whether the Origin view covers the canvas. */
   const originOpen = ref(false);
 
   const caseId = computed(() => investigation.current?.id ?? null);
@@ -50,7 +49,6 @@ export const useCaseTeamStore = defineStore('caseTeam', () => {
     threads.value = [];
     summary.value = EMPTY;
     error.value = null;
-    openThreadId.value = null;
     originOpen.value = false;
   });
   watch([caseId, lastEventId, () => lastVisit(caseId.value)], () => void refresh(), { immediate: true });
@@ -81,5 +79,5 @@ export const useCaseTeamStore = defineStore('caseTeam', () => {
   /** The open task that asks an agent to redo an item, when someone already asked. */
   const redoTask = (itemId: string) => investigation.tasks.find((t) => t.value.state === 'open' && t.targets.includes(itemId)) ?? null;
 
-  return { threads, summary, error, needs, openThreads, disputed, openThreadId, originOpen, lastEventId, refresh, post, setState, stillValid, redoTask };
+  return { threads, summary, error, needs, openThreads, disputed, originOpen, lastEventId, refresh, post, setState, stillValid, redoTask };
 });

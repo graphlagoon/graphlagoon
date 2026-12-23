@@ -1779,14 +1779,14 @@ export async function seedInvestigations(
         journal(id, `message.${body.state === 'resolved' ? 'resolved' : 'reopened'}`, { annotation_id: t.id, value: { text: t.messages[0].text } });
         return route.fulfill(json(t));
       }
-      const said = { id: `msg-${Date.now()}`, text: body.text, at: now(), status: 'confirmed', stance: body.stance ?? null, to: body.to ?? null, relayed: false, ...me };
+      const said = { id: `msg-${Date.now()}`, text: body.text, at: now(), status: 'confirmed', stance: body.stance ?? null, to: body.to ?? null, relayed: false, parent: body.reply_to ?? null, ...me };
       let t = list.find((x) => x.id === body.reply_to);
       if (t) {
         t.messages.push(said);
         const asked = t.messages[0];
         t.waiting_for = { kind: asked.author_kind, who: asked.agent_name ?? asked.author_email, since: said.at, answered: true, read_at: null };
       } else {
-        t = { id: said.id, target: body.target ?? null, state: 'open', waiting_for: null, messages: [said], last_at: said.at };
+        t = { id: said.id, title: body.title ?? null, target: body.target ?? null, state: 'open', waiting_for: null, messages: [said], last_at: said.at };
         list.unshift(t);
       }
       const needs = team[id]?.collaboration?.needs_you;

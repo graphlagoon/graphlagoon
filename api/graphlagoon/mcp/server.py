@@ -1898,11 +1898,14 @@ def build_server():
     @tool("post_message")
     async def post_message(ctx: Context, investigation_id: UUID, text: Optional[str] = None, target: Optional[str] = None,
                            reply_to: Optional[UUID] = None, to: Optional[str] = None, stance: Optional[str] = None,
-                           item_version: Optional[int] = None, relayed: bool = False, resolve: bool = False) -> dict:
+                           item_version: Optional[int] = None, relayed: bool = False, resolve: bool = False,
+                           title: Optional[str] = None) -> dict:
         """Ask, answer or take a position; optional, when it helps. ``to``: "person"
         (the one you act for), an e-mail, an agent's name, or "agents" (any).
-        ``target``: the item, annotation or entity it is about. ``reply_to``
-        answers a thread. ``stance`` agree | disagree says what you think of the
+        ``target``: the item, annotation or entity it is about. ``title``: a new
+        thread's subject, under 60 characters, the question itself when it is one
+        ("Do shops 2 and 4 have one owner?"): people read the list by it.
+        ``reply_to`` answers a message: give the id of the very one you answer. ``stance`` agree | disagree says what you think of the
         target as it is now, with the reason in ``text``: say it when you
         checked it, with the ``item_version`` you read when it is about an item
         (ITEM_CHANGED: there is a newer one, look at that); it is information, a
@@ -1920,7 +1923,7 @@ def build_server():
             return _out(await _call(case_messages.change_state(investigation_id, user, reply_to, "resolved")))
         if target and not reply_to and not _is_uuid(target):
             target = resolve_uid(await _graph(investigation_id, user), target)
-        return _out(await _call(case_messages.post(investigation_id, user, text, target, reply_to, to, stance, item_version, relayed, resolve)))
+        return _out(await _call(case_messages.post(investigation_id, user, text, target, reply_to, to, stance, item_version, relayed, resolve, title)))
 
     @tool("claim_task")
     async def claim_task(ctx: Context, investigation_id: UUID, task_id: UUID, minutes: int = 30) -> dict:

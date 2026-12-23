@@ -82,7 +82,7 @@ async function redo(n: CaseNeed) {
             <div v-if="n.annotation" class="position"><AuthorTag :author="n.annotation" /> suggested it<template v-if="n.annotation.reason">: {{ n.annotation.reason }}</template></div>
             <div v-for="(p, i) in n.positions" :key="i" class="position"><AuthorTag :author="p" /> <StanceTag :stance="p.stance" /> {{ p.text }}</div>
             <div class="ct-row">
-              <button class="btn btn-outline btn-sm" data-testid="need-open" @click="n.item_id ? emit('select-item', n.item_id) : emit('open-thread', n.thread_id!)">{{ n.item_id ? 'Open it' : 'Compare them' }}</button>
+              <button class="btn btn-outline btn-sm" data-testid="need-open" @click="emit('open-thread', n.thread_id!)">Read both sides</button>
             </div>
           </template>
           <template v-else-if="n.type === 'question' || n.type === 'answer' || n.type === 'relayed'">

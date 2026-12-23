@@ -335,3 +335,24 @@ def test_a_live_version_is_only_for_an_item_without_one(client, case, agent):  #
     r = client.post(f"{case}/items", headers=h(OWNER), json={
         "kind": "note", "subkind": "free", "title": "n", "content": "x", "based_on": [{"item_id": source["id"], "version": 0}]})
     assert code(r) == "INVALID_SOURCE"
+
+
+def test_a_thread_has_a_title_and_keeps_who_answers_whom(client, case, agent, say):  # noqa: F811
+    reviewer, kyc = agent("reviewer"), agent("kyc")
+    t = say(reviewer, "The register shows another tax id", title="  One   owner? ")
+    assert (t["title"], t["messages"][0]["parent"]) == ("One owner?", None)
+    a = say(kyc, "The bank file has one person", reply_to=t["id"])["messages"][1]
+    b = say(reviewer, "The register wins", reply_to=a["id"])
+    assert [m["parent"] for m in b["messages"]] == [None, t["id"], a["id"]]
+    asked = say(h(OWNER), "Write both facts", reply_to=a["id"])
+    assert asked["waiting_for"]["who"] == "kyc"  # she answered kyc, not whoever opened the thread
+    assert say(kyc, "Done", reply_to=asked["messages"][-1]["id"])["waiting_for"]["who"] == "reviewer"
+    assert say(kyc, "x", reply_to=t["id"], title="no") == "INVALID_MESSAGE"
+    assert client.post(f"{case}/messages", json={"text": "x", "title": "t" * 121}, headers=h(OWNER)).status_code == 422
+
+
+def test_answering_a_bystander_still_answers_the_question(client, case, agent, say):  # noqa: F811
+    asker, other = agent("tracer"), agent("extractor")
+    t = say(asker, "Count refunds apart?", to="person")
+    aside = say(other, "The network does", reply_to=t["id"])["messages"][1]
+    assert say(h(OWNER), "Then apart", reply_to=aside["id"])["waiting_for"]["who"] == "tracer"

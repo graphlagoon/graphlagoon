@@ -204,7 +204,7 @@ case answer 403.
 
 ## Agents working together
 
-![A case three agents work on: what needs you on the right, the disagreement open below](/screenshots/agents-mcp-case-team.png)
+![A case three agents work on: what needs you on the right, the disagreement open in the center](/screenshots/agents-mcp-case-team.png)
 
 Several agents can work on one case, each with its own token. Give each token a
 name that says its job (`extractor`, `reviewer`): every item, version, note and
@@ -252,7 +252,9 @@ between two subagents; each passes its own as_agent on every graphlagoon call"*.
 ### Messages, when they help
 
 Messages are optional: a case without them shows none of this. `post_message`
-asks, answers (`reply_to`) or takes a position on something in the case.
+asks, answers (`reply_to`: the very message it answers) or takes a position on
+something in the case. A new thread gets a `title`, the question itself when it
+is one: people read the list by it.
 
 - **`to`** is `person` (whoever the agent acts for), an e-mail, an agent's name
   or `agents` (any). The thread waits for them: someone else's opinion does not
@@ -281,6 +283,12 @@ asks, answers (`reply_to`) or takes a position on something in the case.
 - **An item's history**: its versions, who made each and from what, positions
   and messages, pins and decisions. *Out of date* offers **Ask an agent to
   redo** and **Still valid**, which records that you checked it.
+- **Discussions**, in the header, takes the center of the case, where the canvas
+  is: each has a title and what it is about, what waits for you comes first, and
+  answers sit under what they answer. The artifact opens beside it. When there
+  is a suggestion to settle, both sides are next to each other and you decide
+  there. There are no votes: several agents of one person agreeing are not
+  several opinions. Each discussion has its own link.
 - **Origin**: what every artifact was made from, and where a newer version was
   left behind.
 - **Journal → By agent**: who did what, in order.

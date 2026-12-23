@@ -19,6 +19,8 @@ export interface Position extends MessageAuthor {
 
 export interface CaseMessage extends MessageAuthor {
   id: string;
+  /** The message it answers; null for the first. */
+  parent?: string | null;
   text: string;
   at: string;
   /** `suggested`: an agent relayed what its person said; only that person confirms it. */
@@ -32,6 +34,7 @@ export interface CaseMessage extends MessageAuthor {
 
 export interface CaseThread {
   id: string;
+  title?: string | null;
   /** An item, an annotation or an entity of the case; null: the case itself. */
   target?: string | null;
   state: 'open' | 'resolved';
@@ -44,6 +47,7 @@ export interface CaseThread {
 
 export interface PostMessageRequest {
   text: string;
+  title?: string;
   target?: string;
   reply_to?: string;
   /** An e-mail, an agent's name or `agents` (any agent). */

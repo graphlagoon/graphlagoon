@@ -5,12 +5,13 @@ A message is an annotation of kind ``message`` (journaled, exported, live like t
 others) with its own rules, so it is written only here:
 
   targets = [] (the case) | [one item, annotation or entity id]
-  value = {text, reply_to?, to_kind?: human|agent, to?: e-mail | agent name (None: any agent),
+  value = {text, title? (the root's), reply_to? (the root), parent? (the message answered, when not the root), to_kind?: human|agent, to?: e-mail | agent name (None: any agent),
            to_for?: the person that agent acts for,
            stance?: agree|disagree, item_version?, relayed?, read_by?: [{name, for, at}],
            state: open|resolved, resolved_by?, resolved_at? (the root's)}
 
-- One level of replies: answering an answer answers its root. A reply takes the root's target.
+- ``reply_to`` is always the thread's root, whose target a reply takes; ``parent`` keeps which
+  message it answers, so that people read who is talking to whom.
 - The text never changes. A stance holds for the version it was given on.
 - A position is information: it never confirms a suggestion nor reviews a decision.
 - ``relayed``: what the person an agent acts for said outside the app; it is ``suggested``
@@ -31,6 +32,7 @@ KIND = "message"
 TABLE = "case_annotations"
 STANCES = ("agree", "disagree")
 MAX_TEXT = 4000
+MAX_TITLE = 120
 #: Two agents answering each other in a loop stop here.
 MAX_THREAD = 200
 
@@ -54,7 +56,7 @@ def _key(row: Any) -> tuple:
 def _message(row: Any) -> dict:
     value = row.value or {}
     return {
-        "id": str(row.id), "text": value.get("text", ""), "at": row.created_at, "status": row.status,
+        "id": str(row.id), "parent": value.get("parent") or value.get("reply_to"), "text": value.get("text", ""), "at": row.created_at, "status": row.status,
         "stance": value.get("stance"), "item_version": value.get("item_version"),
         "to_kind": value.get("to_kind"), "to": value.get("to"), "relayed": bool(value.get("relayed")), **author(row),
     }
@@ -73,6 +75,7 @@ def _waiting_for(root: Any, replies: list) -> Optional[dict]:
     asker = _key(root)
     back = ("agent", root.agent_name, root.author_email) if asker[0] == "agent" else ("human", root.author_email, None)
     turn, since, answered = named(root), root, False
+    by_id = {str(r.id): r for r in replies}
     for r in replies:
         if r.status != "confirmed":
             continue
@@ -87,6 +90,12 @@ def _waiting_for(root: Any, replies: list) -> Optional[dict]:
         may_answer = turn is None or addressed or (speaker[0] == "human" and turn[0] == "agent")
         if named(r) and (may_answer or from_asker or speaker[0] == "human"):
             turn, since, answered = named(r), r, True
+        elif not addressed and (spoken_to := by_id.get((r.value or {}).get("parent") or "")) is not None \
+                and _key(spoken_to) != speaker and (may_answer or from_asker or speaker[0] == "human"):
+            # An answer to someone in particular: their turn (unless it answers what was asked of the speaker).
+            who = _key(spoken_to)
+            turn = ("agent", spoken_to.agent_name, spoken_to.author_email) if who[0] == "agent" else ("human", who[1], None)
+            since, answered = r, True
         elif from_asker:
             if turn == back:  # they were answered and came back: the question is with the other again
                 turn, since, answered = named(root), r, True
@@ -120,6 +129,7 @@ def threads_of(rows: list) -> list[dict]:
         answers = replies.get(str(root.id), [])
         out.append({
             "id": str(root.id),
+            "title": value.get("title"),
             "target": (root.targets or [None])[0],
             "state": value.get("state", "open"),
             "resolved_by": value.get("resolved_by"),
@@ -294,11 +304,14 @@ async def post(
     item_version: Optional[int] = None,
     relayed: bool = False,
     resolve: bool = False,
+    title: Optional[str] = None,
 ) -> dict:
     """The thread the message is in, with it."""
-    text = (text or "").strip()
+    text, title = (text or "").strip(), " ".join((title or "").split())
     if not text or len(text) > MAX_TEXT:
         raise _invalid(f"A message has a text of at most {MAX_TEXT} characters")
+    if len(title) > MAX_TITLE or (title and reply_to):
+        raise _invalid(f"A title is for a new thread, at most {MAX_TITLE} characters")
     if stance is not None and stance not in STANCES:
         raise _invalid(f"stance is one of {STANCES}")
     agent = get_current_actor()
@@ -328,7 +341,7 @@ async def post(
                 raise InvestigationError(409, "EXPECTED_VERSION_REQUIRED", f"Say which version you read (item_version): the item is at version {version}")
         if root is not None and sum(r.kind == KIND and (r.value or {}).get("reply_to") == str(root.id) for r in rows) >= MAX_THREAD - 1:
             raise InvestigationError(409, "THREAD_FULL", f"A thread holds {MAX_THREAD} messages: ask a person to settle it")
-        value = {"text": text, **await _recipient(session, inv, to, user_email)}
+        value = {"text": text, **({"title": title} if title else {}), **await _recipient(session, inv, to, user_email)}
         if stance:
             value["stance"] = stance
         if version:
@@ -340,6 +353,8 @@ async def post(
             value["state"] = "resolved" if starts_settled({"stance": stance, "to_kind": value.get("to_kind")}) else "open"
         else:
             value["reply_to"] = str(root.id)
+            if reply_to != root.id:
+                value["parent"] = str(reply_to)
         row = await service.add_row(
             session, TABLE, investigation_id=investigation_id, kind=KIND, targets=targets, value=value, reason=None,
             status="suggested" if relayed else "confirmed", created_at=datetime.now(), **service.author_fields(user_email),

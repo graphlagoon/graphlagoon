@@ -2,7 +2,7 @@
 import { beginVisit } from '@/utils/caseVisit';
 /**
  * Bottom strip of the case (05 §3): Dated edges (swimlanes over every dated
- * edge; the brush becomes the time-window chip), Messages (only once someone wrote one), Journal (newest first, or one lane per agent; older pages on
+ * edge; the brush becomes the time-window chip), Journal (newest first, or one lane per agent; older pages on
  * request; person / agent / system filter and a text search; a click goes to the item or
  * the entity), Tasks (06 §1), Suggestions (confirm in bulk per tool, one request) and,
  * when an analysis is active, its result. The tab ids stay (`timeline`, `activity`).
@@ -24,17 +24,16 @@ import SwimlaneTimeline from '@/components/investigation/SwimlaneTimeline.vue';
 import AnalysisResultPanel from '@/components/investigation/AnalysisResultPanel.vue';
 import CaseTasksPanel from '@/components/investigation/CaseTasksPanel.vue';
 import AgentLanes from '@/components/investigation/team/AgentLanes.vue';
-import CaseMessagesPanel from '@/components/investigation/team/CaseMessagesPanel.vue';
-import { useCaseTeamStore } from '@/stores/caseTeam';
 import type { TraceView } from '@/components/investigation/TraceResultPanel.vue';
 import type { CaseItem, InvestigationEvent } from '@/types/investigation';
 
-export type TimelineTab = 'timeline' | 'activity' | 'messages' | 'tasks' | 'suggestions' | 'result';
+export type TimelineTab = 'timeline' | 'activity' | 'tasks' | 'suggestions' | 'result';
 
 const props = defineProps<{ tab: TimelineTab; activeItem: CaseItem | null; canEdit: boolean; traceView: TraceView; collapsed: boolean }>();
 const emit = defineEmits<{
   'update:tab': [tab: TimelineTab];
   'update:collapsed': [on: boolean];
+  'open-thread': [id: string];
   'select-item': [item: CaseItem];
   'focus-entity': [id: string];
   'close-analysis': [];
@@ -46,7 +45,6 @@ const store = useInvestigationStore();
 const filters = useCaseFilters();
 const { nameOf } = useCaseAnalyses();
 const toast = useToast();
-const team = useCaseTeamStore();
 function pickItem(id: string) {
   const item = store.items.find((i) => i.id === id);
   if (item) emit('select-item', item);
@@ -57,10 +55,6 @@ function subjectOf(target: string): string {
   if (item) return item.title;
   const note = store.annotations.find((a) => a.id === target);
   return note ? describeAnnotation(note.kind, note as unknown as Record<string, unknown>, nameOf) : nameOf(target);
-}
-function openThread(id: string) {
-  team.openThreadId = id;
-  emit('update:tab', 'messages');
 }
 
 const flows = computed<TraceFlow[]>(() =>
@@ -211,7 +205,6 @@ watch(
 const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
   { id: 'timeline', label: `Dated edges${flows.value.length ? ` · ${flows.value.length}` : ''}` },
   { id: 'activity', label: `Journal · ${shown.value.length}${store.eventsMore ? '+' : ''}` },
-  ...(team.threads.length ? [{ id: 'messages' as const, label: `Messages · ${team.openThreads.length} open` }] : []),
   { id: 'tasks', label: `Tasks · ${store.tasks.filter((t) => t.value.state === 'open').length}` },
   { id: 'suggestions', label: `● ${store.suggestions.length} suggestion${store.suggestions.length === 1 ? '' : 's'}` },
   ...(props.activeItem ? [{ id: 'result' as const, label: `Result · ${props.activeItem.title}` }] : []),
@@ -249,7 +242,7 @@ const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
           </button>
           <input v-model="query" class="kind search" placeholder="Search the journal…" aria-label="Search the journal" data-testid="activity-search" />
         </div>
-        <AgentLanes v-if="byAgent" :events="journal" :name-of="subjectOf" @select-item="pickItem" @open-thread="openThread" />
+        <AgentLanes v-if="byAgent" :events="journal" :name-of="subjectOf" @select-item="pickItem" @open-thread="emit('open-thread', $event)" />
         <template v-for="e in byAgent ? [] : journal" :key="e.id">
           <div
             class="journal-row"
@@ -275,8 +268,6 @@ const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
           {{ loadingOlder ? 'Loading…' : 'Load older events' }}
         </button>
       </div>
-
-      <CaseMessagesPanel v-else-if="tab === 'messages'" @select-item="pickItem" @focus-entity="emit('focus-entity', $event)" />
 
       <CaseTasksPanel v-else-if="tab === 'tasks'" />
 

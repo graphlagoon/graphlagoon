@@ -927,7 +927,7 @@ async def seed_team(client, rng, stats) -> dict:
         "state": "done", "handoff": {"done": "traced first in, first out", "uncertain": "whether 88-1 is the same owner"}}})
     await add_item(extractor, url, stats, **markdown, title="Suspicion report", based_on=[{"item_id": trace["id"]}],
                    content="# Suspicion report\n\n91% of the money leaves the account within minutes, most of it to 88-1.\n")
-    objection = await say(reviewer, "The refund of 12 Mar is missing: 3,200.00", target=trace["id"], stance="disagree", item_version=1)
+    objection = await say(reviewer, "The refund of 12 Mar is missing: 3,200.00", target=trace["id"], stance="disagree", item_version=1, title="Is the refund of 12 Mar missing?")
     statement = await rewrite(extractor, statement, "# Statement 4471-0\n\n- 14 transfers in: 48,000.00\n- to 88-1: 24,500.00\n"
                               "- to Exchange K: 19,100.00\n- 12 Mar, refund: 3,200.00\n", [])
     await say(extractor, "Added in the new version of the statement", reply_to=objection["id"])
@@ -937,8 +937,8 @@ async def seed_team(client, rng, stats) -> dict:
         await say(who, "The totals match the statement", target=trace["id"], stance="agree", item_version=2)
     accounts = uids_of(await graph_nodes(client, url, owner), ["4471-0", "88-1"])
     same = await annotate(tracer, url, stats, "same_as", accounts[:2], {}, "opened with the same phone, one day apart")
-    await say(reviewer, "The tax ids differ, and the phone belongs to a shop many people use", target=same["id"], stance="disagree")
-    await say(extractor, "Can the bank confirm the refund of 12 Mar?", target=statement["id"], to="person")
+    await say(reviewer, "The tax ids differ, and the phone belongs to a shop many people use", target=same["id"], stance="disagree", title="Do 4471-0 and 88-1 have one owner?")
+    await say(extractor, "Can the bank confirm the refund of 12 Mar?", target=statement["id"], to="person", title="Refund of 12 Mar")
     await extractor.request("POST", f"{url}/annotations/{await task('Get the owner file of 88-1')}/claim", json={"minutes": 240})
     await finish(client, url, owner, "analysis", stats)
     return case
