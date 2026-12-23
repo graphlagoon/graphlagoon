@@ -784,7 +784,7 @@ function openGraph(id: string) {
           <div class="list-item-content">
             <div class="list-item-title">
               {{ t.name }}
-              <span v-if="t.kind === 'oauth'" class="badge badge-secondary" :data-testid="`admin-token-oauth-${t.id}`">via OAuth</span>
+              <span v-if="t.kind === 'oauth'" class="badge badge-secondary" :data-testid="`admin-token-oauth-${t.id}`">via OAuth{{ t.program && t.program !== t.name ? ` · ${t.program}` : '' }}</span>
             </div>
             <div class="list-item-subtitle">
               owner <code>{{ t.owner_email }}</code>

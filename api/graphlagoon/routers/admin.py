@@ -44,6 +44,7 @@ from graphlagoon.models.schemas import (
     TransferOwnershipResponse,
 )
 from graphlagoon.models.schemas import CASE_TYPE_SLUG, CaseTypeResponse, CaseTypeSpec
+from graphlagoon.services import mcp_oauth
 from graphlagoon.services.cases import InvestigationError
 from graphlagoon.routers.admin_registry import CONFIG_FIELD_KINDS
 from graphlagoon.routers.agent_tokens import require_agents_enabled
@@ -506,7 +507,7 @@ async def transfer_investigation(
 async def list_all_agent_tokens():
     from graphlagoon.services import agent_tokens
 
-    return await agent_tokens.list_tokens()
+    return await mcp_oauth.with_programs(await agent_tokens.list_tokens())
 
 
 @router.delete(

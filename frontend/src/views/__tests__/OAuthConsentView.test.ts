@@ -35,7 +35,7 @@ describe('OAuthConsentView', () => {
     expect((await findByTestId('oauth-client')).textContent).toBe('Claude Code');
     expect(getByTestId('oauth-registration').textContent).toContain('Unverified');
     await fireEvent.click(getByTestId('oauth-approve'));
-    expect(answerOAuthRequest).toHaveBeenCalledWith('req-1', true);
+    expect(answerOAuthRequest).toHaveBeenCalledWith('req-1', true, 'Claude Code');
     await waitFor(() => expect(assign).toHaveBeenCalledWith('http://127.0.0.1:33418/cb?code=c&state=s'));
   });
 
@@ -43,7 +43,21 @@ describe('OAuthConsentView', () => {
     answerOAuthRequest.mockResolvedValue({ redirect_to: 'http://127.0.0.1:33418/cb?error=access_denied' });
     const { findByTestId } = render(OAuthConsentView);
     await fireEvent.click(await findByTestId('oauth-deny'));
-    expect(answerOAuthRequest).toHaveBeenCalledWith('req-1', false);
+    expect(answerOAuthRequest).toHaveBeenCalledWith('req-1', false, undefined);
+  });
+
+  it('names the agent: offers the earlier name, warns about one in use, and sends what the person chose', async () => {
+    answerOAuthRequest.mockResolvedValue({ redirect_to: 'http://127.0.0.1:33418/cb?code=c' });
+    getOAuthRequest.mockResolvedValue({ client_label: 'Claude Code', client_id: 'abc', registration: 'dcr', redirect_host: 'x', expires_at: '', agent_names: { suggested: 'extractor', in_use: ['Reviewer'] } });
+    const { findByTestId, getByTestId, queryByTestId } = render(OAuthConsentView);
+    const name = (await findByTestId('oauth-agent-name')) as HTMLInputElement;
+    expect(name.value).toBe('extractor');
+    expect(queryByTestId('oauth-name-taken')).toBeNull();
+    await fireEvent.update(name, 'reviewer');
+    expect(getByTestId('oauth-name-taken').textContent).toContain('already have an agent called “reviewer”');
+    await fireEvent.update(name, ' tracer ');
+    await fireEvent.click(getByTestId('oauth-approve'));
+    expect(answerOAuthRequest).toHaveBeenCalledWith('req-1', true, 'tracer');
   });
 
   it('says why a request cannot be answered here', async () => {

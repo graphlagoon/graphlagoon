@@ -26,6 +26,8 @@ const form = ref({ name: 'Claude Code', scope: 'user' as 'user' | 'case' | 'auth
 const created = ref<{ name: string; token: string } | null>(null);
 
 const activeTokens = computed(() => tokens.value.filter((t) => t.active));
+/** Two active agents with one name cannot be told apart on a case. */
+const nameTaken = computed(() => activeTokens.value.some((t) => t.name.toLowerCase() === form.value.name.trim().toLowerCase()));
 const secret = computed(() => created.value?.token ?? 'glt_…');
 /** Claude Code talks Streamable HTTP to /mcp directly. */
 const command = computed(
@@ -127,6 +129,7 @@ const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime()
           <label class="field">
             <span>Token name</span>
             <input v-model="form.name" data-testid="token-name" />
+            <span v-if="nameTaken" class="muted" data-testid="token-name-taken">You already have an agent with this name. For another one, choose a name that says its job, such as “reviewer”: cases tell agents apart by it.</span>
           </label>
           <div class="field">
             <span>Cases</span>
@@ -184,7 +187,7 @@ const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime()
         <div v-for="t in activeTokens" :key="t.id" class="token" :data-testid="`token-${t.id}`">
           <div>
             <strong>{{ t.name }}</strong>
-            <span v-if="t.kind === 'oauth'" class="via" :data-testid="`token-oauth-${t.id}`">via OAuth</span>
+            <span v-if="t.kind === 'oauth'" class="via" :data-testid="`token-oauth-${t.id}`">via OAuth{{ t.program && t.program !== t.name ? ` · ${t.program}` : '' }}</span>
             <div class="muted">
               {{ t.scope === 'case' ? (t.investigation_ids ?? []).map(caseTitle).join(', ') : t.scope === 'author' ? 'every case · configures' : 'every case' }}
               · expires in {{ daysLeft(t.expires_at) }} days

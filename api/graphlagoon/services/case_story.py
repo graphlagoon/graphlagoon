@@ -109,12 +109,12 @@ async def collaboration(investigation_id: UUID, user_email: str, since: Optional
         for a in notes:
             claim = case_annotations.active_claim(a.value or {}, now) if a.kind == "task" else None
             if claim:
-                working[claim["token_id"]] = {"task_id": str(a.id), "title": a.value["title"], "until": claim["until"]}
+                working[(claim["token_id"], claim["name"])] = {"task_id": str(a.id), "title": a.value["title"], "until": claim["until"]}
         agents: dict[str, dict] = {}
         for e in events:
             if e.actor_kind != "agent":
                 continue
-            token = str(e.agent_token_id)
+            token = (str(e.agent_token_id), e.agent_name)
             row = agents.setdefault(token, {"name": e.agent_name, "for": e.actor_email, "versions": 0, "working": working.get(token)})
             row["last_at"] = e.created_at
             row["versions"] += e.kind == "item.version_added"
@@ -235,7 +235,7 @@ async def decision_story(investigation_id: UUID, user_email: str, decision_id: s
             if e.created_at > when and (e.payload or {}).get("id") != decision_id:
                 continue
             kind = e.actor_kind or "human"
-            row = people.setdefault((kind, str(e.agent_token_id or e.actor_email)), {
+            row = people.setdefault((kind, str(e.agent_token_id or e.actor_email), e.agent_name), {
                 "author_kind": kind, "author_email": e.actor_email, "agent_name": e.agent_name,
                 "versions": 0, "messages": 0, "reviewed": 0, "decisions": 0})
             row["versions"] += e.kind == "item.version_added"

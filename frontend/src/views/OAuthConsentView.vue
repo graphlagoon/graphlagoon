@@ -17,6 +17,9 @@ const request = ref<OAuthConsentRequest | null>(null);
 const error = ref<string | null>(null);
 const busy = ref(false);
 const loading = ref(true);
+/** What this agent is called on the cases; two agents with one name cannot be told apart there. */
+const name = ref('');
+const taken = computed(() => (request.value?.agent_names?.in_use ?? []).some((n) => n.toLowerCase() === name.value.trim().toLowerCase()));
 
 function fail(e: unknown, fallback: string) {
   const details = extractErrorDetails(e, fallback);
@@ -27,6 +30,7 @@ onMounted(async () => {
   try {
     if (!requestId.value) throw new Error('This page needs a connection request.');
     request.value = await api.getOAuthRequest(requestId.value);
+    name.value = request.value.agent_names?.suggested ?? request.value.client_label;
   } catch (e) {
     fail(e, 'Failed to load the request');
   } finally {
@@ -37,7 +41,7 @@ onMounted(async () => {
 async function answer(approve: boolean) {
   busy.value = true;
   try {
-    const { redirect_to } = await api.answerOAuthRequest(requestId.value, approve);
+    const { redirect_to } = await api.answerOAuthRequest(requestId.value, approve, approve ? name.value.trim() : undefined);
     window.location.assign(redirect_to);
   } catch (e) {
     fail(e, approve ? 'Failed to approve' : 'Failed to decline');
@@ -64,6 +68,15 @@ async function answer(approve: boolean) {
         >
           {{ registrationNote(request) }}
         </p>
+        <label class="name">
+          Name of this agent on your cases
+          <input v-model="name" class="form-control" maxlength="100" data-testid="oauth-agent-name" @keydown.enter.prevent="answer(true)" />
+        </label>
+        <p v-if="taken" class="note warn" data-testid="oauth-name-taken">
+          You already have an agent called “{{ name.trim() }}”. Keep the name if this is the same agent coming back;
+          for another one, choose a name that says its job, such as “reviewer”.
+        </p>
+        <p v-else class="muted">Other agents and people address it by this name. It cannot be changed later.</p>
         <p class="muted">
           After you answer, your browser returns to <code>{{ request.redirect_host }}</code>. You can disconnect
           it any time on the Agents page.
@@ -100,6 +113,14 @@ async function answer(approve: boolean) {
 h1 {
   margin: 0 0 12px;
   font-size: 18px;
+}
+
+.name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0 4px;
+  font-weight: 600;
 }
 
 .note {

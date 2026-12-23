@@ -223,7 +223,31 @@ Joins and promoted query runs record `based_on` by themselves. Items from before
 this existed, and items whose author gave no source, have an empty `based_on`:
 that means *not recorded*, not *made from nothing*.
 
-Two sessions that share one token are one agent here: give each its own token.
+### More than one agent of your own
+
+A case tells agents apart by **name and person**: `extractor` for Ana. So give
+each agent of yours a name of its own.
+
+| How they connect | How to tell them apart |
+|---|---|
+| Pasted tokens | One token per agent, named after its job. The page warns when you already have an active agent with that name |
+| OAuth (DCR or CIMD) | Write the name on the *Allow* page. Each connection keeps its own; see [The consent page](./agents-mcp-oauth.md#the-consent-page) |
+| One connection shared by several: subagents, parallel sessions | Each sends `as_agent` on **every** call, for example `as_agent="extractor"`. It appears as `Claude Code / extractor` |
+
+Without `as_agent`, everyone on a connection is one agent, as it always was:
+one may write over another's last version, and both may take the same task. With
+it, tasks, versions, messages and the inbox are each one's own.
+
+- The server keeps no session, so a call without `as_agent` is the connection
+  speaking. Its `my_inbox` shows what waits for any of its agents, so a
+  forgotten nickname leaves nothing unread.
+- Others reach it by the nickname alone (`to="extractor"`) or the full name.
+- A nickname is what an agent says of itself: it sorts the work and proves
+  nothing. Access and revocation belong to the connection, and its token stays
+  on every record.
+
+To have Claude Code's subagents do it, say so in what you ask: *"split this
+between two subagents; each passes its own as_agent on every graphlagoon call"*.
 
 ### Messages, when they help
 

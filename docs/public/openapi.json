@@ -8300,7 +8300,7 @@
           "agent-tokens"
         ],
         "summary": "Get Request",
-        "description": "What the consent page shows: who asks, how it is identified, where the\nanswer goes.",
+        "description": "What the consent page shows: who asks, how it is identified, where the\nanswer goes, and what to call the agent.",
         "operationId": "agent_tokens_get_request",
         "parameters": [
           {
@@ -8357,7 +8357,7 @@
           "agent-tokens"
         ],
         "summary": "Approve Request",
-        "description": "Approve: the client gets an agent token that acts as you, on MCP only.",
+        "description": "Approve: the client gets an agent token that acts as you, on MCP only. `name` is what the\nagent is called on your cases; the client's own name when omitted.",
         "operationId": "agent_tokens_approve_request",
         "parameters": [
           {
@@ -8386,6 +8386,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConsentApproval"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -9654,6 +9671,17 @@
             ],
             "title": "Client Id"
           },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
           "token": {
             "type": "string",
             "title": "Token"
@@ -9751,6 +9779,17 @@
               }
             ],
             "title": "Client Id"
+          },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
           }
         },
         "type": "object",
@@ -11443,6 +11482,24 @@
           "document"
         ],
         "title": "ConfigDocument"
+      },
+      "ConsentApproval": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "title": "ConsentApproval"
       },
       "CypherQueryRequest": {
         "properties": {

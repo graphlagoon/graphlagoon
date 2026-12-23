@@ -14907,3 +14907,18 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 **Tests:** pytest `test_case_messages.py`, `test_case_collaboration.py`, `test_mcp_server.py`; vitest `caseTeam`, `team/`; e2e `investigation-team.spec.ts`. The dev seed has the case (`--cases 0` seeds only it).
 **Gates:** 2.4b no new permission: writing messages needs write access to the case, like notes. **Public docs:** `agents-mcp.md`, `investigations.md`, two screenshots, tool reference, `openapi.json`. **Admin-area impact:** message, thread-state and check-sources routes are journaled (audit-exempt registry).
 **Known limitations:** agents are not woken by a message; an agent may ignore `my_inbox`; people have no read marks; 390 px was not designed.
+
+## [2026-12-23 19:40] - Feature Implemented: several agents of one person tell themselves apart
+
+**Asked:** can one MCP user have more than one agent on a case, how are they told apart, and does that break the DCR setup in use?
+**Feature:** a name for the agent on the OAuth *Allow* page; a warning when a name is taken (there and on the Agents page); `as_agent`, a nickname sent on each call, for subagents and sessions that share one connection (`Claude Code / extractor`).
+**Decisions:**
+1. **The name is chosen on our page and stored on the connection.** Nothing in the protocol changes (registration, code, token, refresh), so DCR and CIMD clients notice nothing. Approving without a body, as before, gives the client's own name.
+2. **`as_agent` goes on every call** because the MCP transport is stateless: there is no session to remember an introduction in. Every tool accepts it; only the ones where it matters declare it.
+3. **The nickname is stored inside `agent_name`:** no migration, and the decision hash already covers it. The token id stays beside it: the nickname is self-declared and grants nothing.
+4. **One rule** in `services/agent_identity`: *same agent* (strict: token and full name) for writing over a version and for claims; *answers to* (loose) for addresses, where a connection without a nickname answers for all its own.
+5. **Active connections are not renamed:** messages and tasks are addressed by name. Reconnecting offers the earlier name instead.
+6. The lists show the program behind a named OAuth connection, since a DCR client is unverified and its name is no longer what is displayed.
+**Tests:** pytest `test_agent_identity.py`, `test_mcp_oauth.py` (the whole DCR flow with and without a name, two connections of one program, refresh, reconnect), `test_mcp_server.py` (two nicknames on one token); vitest `OAuthConsentView`, `AgentTokensView`.
+**Gates:** 2.4b no new permission. **Public docs:** `agents-mcp.md`, `agents-mcp-oauth.md`, tool reference, `openapi.json`. **No admin-area impact** (the existing token list also shows the program).
+**Known limitations:** an agent may forget `as_agent`; REST has no nickname.

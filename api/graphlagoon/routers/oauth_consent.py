@@ -9,6 +9,7 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator
 
 from graphlagoon.config import get_settings
 from graphlagoon.middleware.auth import get_current_user
@@ -51,13 +52,23 @@ async def _pending(request_id: str, browser: Optional[str]):
     return grant
 
 
+class ConsentApproval(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def _trimmed(cls, value: Optional[str]) -> Optional[str]:
+        return (value or "").strip() or None
+
+
 @router.get("/requests/{request_id}")
 async def get_request(
     request_id: str,
+    request: Request,
     graphlagoon_oauth_browser: Optional[str] = Cookie(default=None),
 ):
     """What the consent page shows: who asks, how it is identified, where the
-    answer goes."""
+    answer goes, and what to call the agent."""
     grant = await _pending(request_id, graphlagoon_oauth_browser)
     data = grant.data
     return {
@@ -66,6 +77,7 @@ async def get_request(
         "registration": data["registration"],  # "cimd": its URL vouches for it; "dcr": unverified
         "redirect_host": urlparse(data["redirect_uri"]).netloc,
         "expires_at": grant.expires_at,
+        "agent_names": await mcp_oauth.agent_names(get_current_user(request), grant.client_id, data["client_label"]),
     }
 
 
@@ -73,12 +85,14 @@ async def get_request(
 async def approve_request(
     request_id: str,
     request: Request,
+    body: Optional[ConsentApproval] = None,
     graphlagoon_oauth_browser: Optional[str] = Cookie(default=None),
     user_email: str = Depends(require_permission("investigation.agent")),
 ):
-    """Approve: the client gets an agent token that acts as you, on MCP only."""
+    """Approve: the client gets an agent token that acts as you, on MCP only. `name` is what the
+    agent is called on your cases; the client's own name when omitted."""
     grant = await _pending(request_id, graphlagoon_oauth_browser)
-    redirect_to = await mcp_oauth.approve(request_id, get_current_user(request))
+    redirect_to = await mcp_oauth.approve(request_id, get_current_user(request), body.name if body else None)
     await audit.record(
         user_email,
         AuditAction.AGENT_TOKEN_OAUTH_GRANT,
@@ -87,6 +101,7 @@ async def approve_request(
             "client_id": grant.client_id,
             "client_label": grant.data["client_label"],
             "registration": grant.data["registration"],
+            **({"name": body.name} if body and body.name else {}),
         },
     )
     return {"redirect_to": redirect_to}
