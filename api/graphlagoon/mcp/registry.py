@@ -29,6 +29,7 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "whoami": [("GET", "/api/org/agent-profile")],
     # Configuration (phase 3): the schema and the dry run for any token; apply for author tokens only.
     "describe_config": [("GET", "/api/org/config-schema/{kind}")],
+    "get_guide": [("GET", "/api/org/agent-guides"), ("GET", "/api/org/agent-guides/{topic}")],
     "validate_config": [("POST", "/api/org/config/validate")],
     "apply_config": [
         ("POST", "/api/graph-contexts"), ("PUT", "/api/graph-contexts/{context_id}"), ("POST", "/api/org/drafts"),

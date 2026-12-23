@@ -266,6 +266,28 @@ What an author agent's write becomes:
 Every write is in the audit log: `context.create` / `context.update` with
 the agent's token, `draft.write`, and `draft.publish` by the superuser.
 
+### Guides: the syntax the schema leaves open
+
+The JSON Schema says a look has `nodeTypeIcons` and `textFormat`, not which
+icon names exist or how a label template is written. `get_guide(topic)` gives
+an agent the same reference the **Ask an AI** buttons give a person, without
+a graph's metadata (the agent reads that with `describe_context`):
+
+| Topic | What it covers |
+|---|---|
+| `labels` | label templates: placeholders, modifiers, dates, conditionals, tooltips (`textFormat`) |
+| `look` | a look's keys: colors and icons per type, `textFormat`, layout, sizing, property visibility |
+| `icons` | every icon name the canvas draws; any other name draws nothing |
+| `cluster-programs` | the JavaScript a cluster program runs, its inputs, output and parameters |
+| `custom-metrics` | the JavaScript a custom metric runs per node or edge, with examples |
+| `context-menu-actions` | the six kinds of right-click action and their fields |
+| `enrichment-tables` | enrichment entries: lookups, queries over `graph_edges`/`graph_nodes`, providers, table sources |
+
+Any token reads them: they explain how to write an exploration's `look` as
+much as a context. They are also MCP resources (`guide://labels`, …) and REST
+(`GET /api/org/agent-guides`, `GET /api/org/agent-guides/{topic}`). The text is
+generated from the prompts behind **Ask an AI**, so both say the same thing.
+
 ## Explorations
 
 An agent works on an [exploration](./explorations.md) itself, with or without

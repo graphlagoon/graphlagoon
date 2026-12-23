@@ -153,7 +153,104 @@ understand, **then** write the JSON.`
 
 ${intro}
 ${adaptSection}
-## Where a template goes
+${labelTemplateReference()}## This graph's metadata (use these real values)
+
+**Node types (${nodeTypes.length}):**
+${bulletList(nodeTypes, 'no nodes loaded yet')}
+
+**Edge / relationship types (${edgeTypes.length}):**
+${bulletList(edgeTypes, 'no edges loaded yet')}
+
+**Node properties (available as \`{prop:<name>}\` on nodes):**
+${propertyList(nodeProperties, 'none declared')}
+
+**Edge properties (available as \`{prop:<name>}\` on edges):**
+${propertyList(edgeProperties, 'none declared')}
+
+**Node metrics (session-computed, available as \`{metric:<name>}\` on nodes):**
+${metricList(nodeMetrics, 'none computed in this session')}
+
+**Edge metrics (session-computed, available as \`{metric:<name>}\` on edges):**
+${metricList(edgeMetrics, 'none computed in this session')}
+
+## The JSON to answer with
+
+\`\`\`json
+{
+  "defaults": {
+    "nodeTemplate": "{prop:name|truncate:24:...}",
+    "nodeTooltipTemplate": "{prop:name}{br}{node_type}"
+  },
+  "rules": [
+    {
+      "name": "Company labels",
+      "target": "node",
+      "types": ["Company"],
+      "template": "{prop:name|truncate:18:...}{br}{prop:revenue|currency:USD}",
+      "priority": 20
+    },
+    {
+      "name": "Account ids",
+      "target": "node",
+      "types": ["Account", "Wallet"],
+      "template": "Acct {node_id|split:_:0}",
+      "priority": 20
+    },
+    {
+      "name": "Recent transactions",
+      "target": "edge",
+      "types": ["PAID"],
+      "template": "{prop:amount|currency:USD} {if:prop:created|daysAgo:<7|NEW|}",
+      "priority": 30
+    },
+    {
+      "name": "Company tooltip",
+      "target": "node",
+      "types": ["Company"],
+      "template": "{prop:name}{br}Revenue: {prop:revenue|currency:USD}{br}Since {date:prop:created|MM/YYYY}",
+      "priority": 20,
+      "surface": "tooltip"
+    }
+  ]
+}
+\`\`\`
+
+What this example does: every node shows its name; a Company shows its name
+with the revenue on a second line; Account and Wallet ids like \`12321_ROOT\`
+lose their suffix (extraction); PAID edges show the amount and a \`NEW\` badge
+when recent; hovering a Company shows three lines.
+
+Rules of the JSON:
+- \`defaults\` keys are \`nodeTemplate\`, \`edgeTemplate\`, \`nodeTooltipTemplate\`
+  and \`edgeTooltipTemplate\`. **Leave out the ones that should not change** —
+  an omitted default keeps its current value. An empty tooltip (\`""\`) means
+  "show the label".
+- \`rules\` is a list: **one rule per type, or per group of types sharing a
+  template**, for every type that needs something different from the default.
+  Rules already in the panel under other names are kept.
+- A template with a syntax error makes the whole import fail, naming the rule.
+- Inside JSON strings, write a backslash as \`\\\\\` and a double quote as \`\\"\`.
+
+${howToHelp}
+
+## When you write the templates
+
+Answer with **one \`json\` code block** in the shape above — nothing I have to
+retype. Then briefly explain, in one or two sentences per rule, what it renders
+for a typical item. Only use types, properties and metrics that exist in the
+metadata above.
+
+${adapting ? 'Start by showing me the mapping table.' : 'Start by asking me your first question.'}
+`
+}
+
+/**
+ * The label-template reference (where a template goes, the full syntax), with
+ * no graph metadata and no interview: shared by the "Ask an AI" prompt above
+ * and the MCP guide agents read (agentGuides.ts).
+ */
+export function labelTemplateReference(): string {
+  return `## Where a template goes
 
 There are three places a template can live:
 
@@ -310,93 +407,5 @@ Branch values may themselves contain placeholders:
   Other characters — emoji, other scripts — are drawn as \`?\`. Use a word like
   \`NEW\` instead of an emoji badge.
 
-## This graph's metadata (use these real values)
-
-**Node types (${nodeTypes.length}):**
-${bulletList(nodeTypes, 'no nodes loaded yet')}
-
-**Edge / relationship types (${edgeTypes.length}):**
-${bulletList(edgeTypes, 'no edges loaded yet')}
-
-**Node properties (available as \`{prop:<name>}\` on nodes):**
-${propertyList(nodeProperties, 'none declared')}
-
-**Edge properties (available as \`{prop:<name>}\` on edges):**
-${propertyList(edgeProperties, 'none declared')}
-
-**Node metrics (session-computed, available as \`{metric:<name>}\` on nodes):**
-${metricList(nodeMetrics, 'none computed in this session')}
-
-**Edge metrics (session-computed, available as \`{metric:<name>}\` on edges):**
-${metricList(edgeMetrics, 'none computed in this session')}
-
-## The JSON to answer with
-
-\`\`\`json
-{
-  "defaults": {
-    "nodeTemplate": "{prop:name|truncate:24:...}",
-    "nodeTooltipTemplate": "{prop:name}{br}{node_type}"
-  },
-  "rules": [
-    {
-      "name": "Company labels",
-      "target": "node",
-      "types": ["Company"],
-      "template": "{prop:name|truncate:18:...}{br}{prop:revenue|currency:USD}",
-      "priority": 20
-    },
-    {
-      "name": "Account ids",
-      "target": "node",
-      "types": ["Account", "Wallet"],
-      "template": "Acct {node_id|split:_:0}",
-      "priority": 20
-    },
-    {
-      "name": "Recent transactions",
-      "target": "edge",
-      "types": ["PAID"],
-      "template": "{prop:amount|currency:USD} {if:prop:created|daysAgo:<7|NEW|}",
-      "priority": 30
-    },
-    {
-      "name": "Company tooltip",
-      "target": "node",
-      "types": ["Company"],
-      "template": "{prop:name}{br}Revenue: {prop:revenue|currency:USD}{br}Since {date:prop:created|MM/YYYY}",
-      "priority": 20,
-      "surface": "tooltip"
-    }
-  ]
-}
-\`\`\`
-
-What this example does: every node shows its name; a Company shows its name
-with the revenue on a second line; Account and Wallet ids like \`12321_ROOT\`
-lose their suffix (extraction); PAID edges show the amount and a \`NEW\` badge
-when recent; hovering a Company shows three lines.
-
-Rules of the JSON:
-- \`defaults\` keys are \`nodeTemplate\`, \`edgeTemplate\`, \`nodeTooltipTemplate\`
-  and \`edgeTooltipTemplate\`. **Leave out the ones that should not change** —
-  an omitted default keeps its current value. An empty tooltip (\`""\`) means
-  "show the label".
-- \`rules\` is a list: **one rule per type, or per group of types sharing a
-  template**, for every type that needs something different from the default.
-  Rules already in the panel under other names are kept.
-- A template with a syntax error makes the whole import fail, naming the rule.
-- Inside JSON strings, write a backslash as \`\\\\\` and a double quote as \`\\"\`.
-
-${howToHelp}
-
-## When you write the templates
-
-Answer with **one \`json\` code block** in the shape above — nothing I have to
-retype. Then briefly explain, in one or two sentences per rule, what it renders
-for a typical item. Only use types, properties and metrics that exist in the
-metadata above.
-
-${adapting ? 'Start by showing me the mapping table.' : 'Start by asking me your first question.'}
 `
 }

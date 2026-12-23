@@ -8,12 +8,12 @@ outline: [2, 3]
 
 ::: v-pre
 
-Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (50 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
+Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (51 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
 
 | Group | Tools |
 |---|---|
 | Orientation | [`whoami`](#whoami) |
-| Configuration | [`describe_config`](#describe-config), [`validate_config`](#validate-config), [`apply_config`](#apply-config) |
+| Configuration | [`describe_config`](#describe-config), [`get_guide`](#get-guide), [`validate_config`](#validate-config), [`apply_config`](#apply-config) |
 | Cases | [`list_cases`](#list-cases), [`get_case`](#get-case), [`create_case`](#create-case), [`update_case`](#update-case) |
 | Brief and material | [`get_brief`](#get-brief), [`write_brief`](#write-brief), [`list_items`](#list-items), [`read_item`](#read-item), [`update_item`](#update-item), [`search_case`](#search-case) |
 | Adding material | [`add_item`](#add-item), [`upload_file`](#upload-file) |
@@ -40,13 +40,23 @@ Human twin: `GET /api/org/agent-profile`
 
 ### describe_config
 
-The JSON Schema of a configuration ``kind`` you may write with an author token: "context" (a graph context: tables, types, description, enrichments and sources, right-click actions, default look), "case_type" or "library_doc" (playbook, template, mapping), and what apply_config does with one. Read an existing one first: list_contexts / describe_context, get_case_type, get_playbook.
+The JSON Schema of a configuration ``kind`` you may write with an author token: "context" (a graph context: tables, types, description, enrichments and sources, right-click actions, default look), "case_type" or "library_doc" (playbook, template, mapping), and what apply_config does with one. Read an existing one first: list_contexts / describe_context, get_case_type, get_playbook. The schema leaves the look, programs, metrics, actions and enrichments open: get_guide has their syntax.
 
 Human twin: `GET /api/org/config-schema/{kind}`
 
 | Parameter | Type | Required | Default |
 |---|---|---|---|
 | `kind` | string | yes |  |
+
+### get_guide
+
+How to write what a look and a context hold: "labels" (label templates: placeholders, modifiers, dates, conditionals), "look" (colors, icons, textFormat, layout, sizing), "icons" (every icon name the canvas draws), "cluster-programs", "custom-metrics", "context-menu-actions", "enrichment-tables". Without ``topic``: the list with one line each. Read the guide before writing a ``look`` (create_exploration, edit_exploration) or a context document (validate_config, apply_config). Also the guide://{topic} resources.
+
+Human twin: `GET /api/org/agent-guides`, `GET /api/org/agent-guides/{topic}`
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `topic` | string |  | null |
 
 ### validate_config
 
@@ -314,7 +324,7 @@ Human twin: `GET /api/explorations/{exploration_id}`, `GET /api/explorations/{ex
 
 ### create_exploration
 
-A new exploration in a readable context, saved with its graph: ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its answer is the graph (Cypher returns the relationship variable alone: MATCH (a)-[r]-&gt;(b) WHERE … RETURN r; the nodes at its ends come along); ``nodes`` [{id, type, properties}] and ``edges`` [{id?, source, target, type, properties}] are added on top (or are the whole graph without a query). With neither it opens on the context's default view. ``investigation_id`` also attaches it to that case as a live reference. ``focus_node_id`` is the node the page opens on. ``look`` is how it is drawn: the keys of a style preset — ``nodeTypeColors`` and ``edgeTypeColors`` {type: "#rrggbb"}, ``nodeTypeIcons`` / ``edgeTypeIcons`` {type: icon name}, ``textFormat`` {defaults: {nodeTemplate, edgeTemplate}, rules: [...]} for the labels, ``aesthetics``, ``layout_algorithm``, ``layout_mode_config``, ``behaviors``, ``property_visibility`` (see a person's exploration through get_exploration for the shapes). Returns ``url`` for the person to open.
+A new exploration in a readable context, saved with its graph: ``graph_query`` (Cypher, or SQL on a SQL context) runs now and its answer is the graph (Cypher returns the relationship variable alone: MATCH (a)-[r]-&gt;(b) WHERE … RETURN r; the nodes at its ends come along); ``nodes`` [{id, type, properties}] and ``edges`` [{id?, source, target, type, properties}] are added on top (or are the whole graph without a query). With neither it opens on the context's default view. ``investigation_id`` also attaches it to that case as a live reference. ``focus_node_id`` is the node the page opens on. ``look`` is how it is drawn: the keys of a style preset — ``nodeTypeColors`` and ``edgeTypeColors`` {type: "#rrggbb"}, ``nodeTypeIcons`` / ``edgeTypeIcons`` {type: icon name}, ``textFormat`` {defaults: {nodeTemplate, edgeTemplate}, rules: [...]} for the labels, ``aesthetics``, ``layout_algorithm``, ``layout_mode_config``, ``behaviors``, ``property_visibility`` (the shapes and the valid icon names: get_guide("look"); label syntax: get_guide("labels")). Returns ``url`` for the person to open.
 
 Human twin: `POST /api/graph-contexts/{context_id}/explorations`, `POST /api/investigations/{investigation_id}/items`
 
@@ -331,7 +341,7 @@ Human twin: `POST /api/graph-contexts/{context_id}/explorations`, `POST /api/inv
 
 ### edit_exploration
 
-Change an exploration's graph in place, in one atomic batch, in this order: ``replace`` (drop every node and edge, the person's layer too: a brand-new graph under the same id) → ``remove_node_ids`` (deleted, with their edges; for good, from the saved graph and the layer) → ``remove_edge_ids`` → ``add_nodes`` [{id, type, properties}] (an id already there gets the type and properties given) → ``add_edges`` [{id?, source, target, type, properties}] (both ends must exist after the batch) → ``set_properties`` [{id, kind: node|edge, properties, unset: [keys]}]. Ids match exactly, else case-insensitively. Give the ``revision`` you read as ``expected_revision`` to be refused (EXPLORATION_CHANGED) instead of overwriting a newer save. A page with the exploration open picks the change up within seconds. ``focus_node_id`` sets the node the page opens on ("" clears it). ``look`` changes how it is drawn — the same keys as in create_exploration (colors, icons, ``textFormat`` for the labels, layout, behaviors, …): only the keys given change, a key given as null goes back to its default; the graph may stay as it is. A case showing the exploration takes the new look at its next refresh.
+Change an exploration's graph in place, in one atomic batch, in this order: ``replace`` (drop every node and edge, the person's layer too: a brand-new graph under the same id) → ``remove_node_ids`` (deleted, with their edges; for good, from the saved graph and the layer) → ``remove_edge_ids`` → ``add_nodes`` [{id, type, properties}] (an id already there gets the type and properties given) → ``add_edges`` [{id?, source, target, type, properties}] (both ends must exist after the batch) → ``set_properties`` [{id, kind: node|edge, properties, unset: [keys]}]. Ids match exactly, else case-insensitively. Give the ``revision`` you read as ``expected_revision`` to be refused (EXPLORATION_CHANGED) instead of overwriting a newer save. A page with the exploration open picks the change up within seconds. ``focus_node_id`` sets the node the page opens on ("" clears it). ``look`` changes how it is drawn — the same keys as in create_exploration (colors, icons, ``textFormat`` for the labels, layout, behaviors, …; see get_guide("look")): only the keys given change, a key given as null goes back to its default; the graph may stay as it is. A case showing the exploration takes the new look at its next refresh.
 
 Human twin: `PUT /api/explorations/{exploration_id}`, `PUT /api/explorations/{exploration_id}/overlay`, `POST /api/explorations/{exploration_id}/remove`
 
@@ -790,6 +800,7 @@ Human twin: `GET /api/org/library`, `GET /api/org/library/{slug}`
 | `case://{investigation_id}/items/{item_id}` | The text of an item's latest version (markdown, csv, json, extracted PDF/DOCX); never its bytes. |
 | `case://{investigation_id}/graph{?offset,limit}` | The unified case graph, nodes paged by offset/limit (default 500). |
 | `case://{investigation_id}/changes{?since}` | Events, items and annotations since an ISO timestamp. |
+| `guide://{topic}` | How to write label templates, looks, icons, cluster programs, custom metrics, right-click actions and enrichments (get_guide lists the topics). |
 | `org://playbooks/{slug}` | A playbook of the org library (markdown); {investigation_id} is a placeholder. |
 | `org://case-types/{slug}` | A case type of the org: vocabularies, decisions, actions, fields, SLA, notice. |
 

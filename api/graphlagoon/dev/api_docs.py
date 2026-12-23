@@ -28,7 +28,7 @@ OPENAPI_FILE = ROOT / "docs/public/openapi.json"
 # The groups of docs/guide/agents-mcp.md; a tool in none of them fails the check.
 GROUPS: list[tuple[str, list[str]]] = [
     ("Orientation", ["whoami"]),
-    ("Configuration", ["describe_config", "validate_config", "apply_config"]),
+    ("Configuration", ["describe_config", "get_guide", "validate_config", "apply_config"]),
     ("Cases", ["list_cases", "get_case", "create_case", "update_case"]),
     ("Brief and material", ["get_brief", "write_brief", "list_items", "read_item", "update_item", "search_case"]),
     ("Adding material", ["add_item", "upload_file"]),

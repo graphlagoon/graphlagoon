@@ -521,6 +521,8 @@ def build_server():
             "Configuration: describe_config and validate_config (a dry run) for any token; apply_config "
             "only with an author-scoped token, and its contexts stay private, its code off and its case "
             "types and library docs drafts until a person acts. "
+            "Before writing a look (colors, icons, labels, layout) or a context's programs, metrics, "
+            "right-click actions or enrichments, read get_guide(topic): the syntax and the valid names. "
             + org_library.READER_NOTES
         ),
     )
@@ -556,7 +558,9 @@ def build_server():
         enrichments and sources, right-click actions, default look),
         "case_type" or "library_doc" (playbook, template, mapping), and what
         apply_config does with one. Read an existing one first: list_contexts /
-        describe_context, get_case_type, get_playbook."""
+        describe_context, get_case_type, get_playbook. The schema leaves the
+        look, programs, metrics, actions and enrichments open: get_guide has
+        their syntax."""
         from graphlagoon.services import config_authoring
 
         _agent(ctx)
@@ -564,6 +568,27 @@ def build_server():
             return _out(config_authoring.describe(kind))
         except config_authoring.AuthoringError as exc:
             raise _tool_error(exc.code, exc.message) from exc
+
+    @tool("get_guide")
+    async def get_guide(ctx: Context, topic: Optional[str] = None) -> dict:
+        """How to write what a look and a context hold: "labels" (label
+        templates: placeholders, modifiers, dates, conditionals), "look"
+        (colors, icons, textFormat, layout, sizing), "icons" (every icon name
+        the canvas draws), "cluster-programs", "custom-metrics",
+        "context-menu-actions", "enrichment-tables". Without ``topic``: the
+        list with one line each. Read the guide before writing a ``look``
+        (create_exploration, edit_exploration) or a context document
+        (validate_config, apply_config). Also the guide://{topic} resources."""
+        from graphlagoon.services import agent_guides
+
+        _agent(ctx)
+        if not topic:
+            return _out({"guides": agent_guides.list_guides()})
+        guide = agent_guides.get_guide(topic)
+        if guide is None:
+            topics = ", ".join(g["topic"] for g in agent_guides.list_guides())
+            raise _tool_error("GUIDE_NOT_FOUND", f"No guide '{topic}'. Topics: {topics}")
+        return _out(guide)
 
     @tool("validate_config")
     async def validate_config(ctx: Context, kind: str, document: dict[str, Any], target: Optional[str] = None) -> dict:
@@ -1137,8 +1162,8 @@ def build_server():
         and ``edgeTypeColors`` {type: "#rrggbb"}, ``nodeTypeIcons`` / ``edgeTypeIcons``
         {type: icon name}, ``textFormat`` {defaults: {nodeTemplate, edgeTemplate},
         rules: [...]} for the labels, ``aesthetics``, ``layout_algorithm``,
-        ``layout_mode_config``, ``behaviors``, ``property_visibility`` (see a
-        person's exploration through get_exploration for the shapes).
+        ``layout_mode_config``, ``behaviors``, ``property_visibility`` (the shapes
+        and the valid icon names: get_guide("look"); label syntax: get_guide("labels")).
         Returns ``url`` for the person to open."""
         from graphlagoon.models.schemas import ExplorationCreate, ExplorationState, GraphSnapshot
         from graphlagoon.routers import explorations as explorations_router
@@ -1211,7 +1236,8 @@ def build_server():
         the exploration open picks the change up within seconds.
         ``focus_node_id`` sets the node the page opens on ("" clears it).
         ``look`` changes how it is drawn — the same keys as in create_exploration
-        (colors, icons, ``textFormat`` for the labels, layout, behaviors, …): only
+        (colors, icons, ``textFormat`` for the labels, layout, behaviors, …; see
+        get_guide("look")): only
         the keys given change, a key given as null goes back to its default; the
         graph may stay as it is. A case showing the exploration takes the new look
         at its next refresh."""
@@ -2234,6 +2260,17 @@ def build_server():
                      description="Events, items and annotations since an ISO timestamp.")
     async def changes_resource(investigation_id: str, ctx: Context, since: str = "") -> str:
         return json.dumps(await changes_since(ctx, UUID(investigation_id), since or None))
+
+    @server.resource("guide://{topic}", mime_type="text/markdown",
+                     description="How to write label templates, looks, icons, cluster programs, custom metrics, "
+                     "right-click actions and enrichments (get_guide lists the topics).")
+    async def guide_resource(topic: str) -> str:
+        from graphlagoon.services import agent_guides
+
+        guide = agent_guides.get_guide(topic)
+        if guide is None:
+            raise _tool_error("GUIDE_NOT_FOUND", f"No guide '{topic}'")
+        return guide["markdown"]
 
     @server.resource("org://playbooks/{slug}", mime_type="text/markdown",
                      description="A playbook of the org library (markdown); {investigation_id} is a placeholder.")

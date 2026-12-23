@@ -233,7 +233,47 @@ array (no prose around it) so I can paste it into the Import JSON box.`
 ${intro}
 ${adaptSection}
 
-## What an action can do (the six kinds)
+${contextMenuActionReference(tableSources, graphViewUrl, explorationParam)}## This graph's metadata (use these real values)
+
+**Node types (${nodeTypes.length}):**
+${bulletList(nodeTypes, 'no nodes loaded yet')}
+
+**Edge / relationship types (${edgeTypes.length}):**
+${bulletList(edgeTypes, 'no edges loaded yet')}
+
+**Node properties (available as \`{prop:<name>}\` on nodes):**
+${propertyList(nodeProperties, 'none declared')}
+
+**Edge properties (available as \`{prop:<name>}\` on edges):**
+${propertyList(edgeProperties, 'none declared')}
+
+**Node metrics (session-computed, available as \`{metric:<name>}\` on nodes):**
+${metricList(nodeMetrics, 'none computed in this session')}
+
+**Edge metrics (session-computed, available as \`{metric:<name>}\` on edges):**
+${metricList(edgeMetrics, 'none computed in this session')}
+
+**Query templates in this context (for \`run-query-template\`):**
+${templateList(queryTemplates)}
+
+**Table sources of this context (for \`run-table-provider\`; this is the complete list):**
+${tableSourceList(tableSources)}
+
+${howToHelp}
+`
+}
+
+/**
+ * What an action can do, the JSON shape, its field rules and the template
+ * placeholders, with no graph metadata and no interview: shared by the "Ask
+ * an AI" prompt above and the MCP guide agents read (agentGuides.ts).
+ */
+export function contextMenuActionReference(
+  tableSources: TableSourceInfo[],
+  graphViewUrl: string,
+  explorationParam: string,
+): string {
+  return `## What an action can do (the six kinds)
 
 1. \`open-url\` — build a URL from the clicked item's properties and open it in
    a new tab or the current tab. Example: open a PubMed search for a gene node.
@@ -451,32 +491,5 @@ Field rules:
 - Conditionals: \`{if:prop:x>10|High|Low}\` or \`{if:metric:PageRank>0.5|hub|leaf}\`
   — useful in \`copy-text\`.
 
-## This graph's metadata (use these real values)
-
-**Node types (${nodeTypes.length}):**
-${bulletList(nodeTypes, 'no nodes loaded yet')}
-
-**Edge / relationship types (${edgeTypes.length}):**
-${bulletList(edgeTypes, 'no edges loaded yet')}
-
-**Node properties (available as \`{prop:<name>}\` on nodes):**
-${propertyList(nodeProperties, 'none declared')}
-
-**Edge properties (available as \`{prop:<name>}\` on edges):**
-${propertyList(edgeProperties, 'none declared')}
-
-**Node metrics (session-computed, available as \`{metric:<name>}\` on nodes):**
-${metricList(nodeMetrics, 'none computed in this session')}
-
-**Edge metrics (session-computed, available as \`{metric:<name>}\` on edges):**
-${metricList(edgeMetrics, 'none computed in this session')}
-
-**Query templates in this context (for \`run-query-template\`):**
-${templateList(queryTemplates)}
-
-**Table sources of this context (for \`run-table-provider\`; this is the complete list):**
-${tableSourceList(tableSources)}
-
-${howToHelp}
 `
 }

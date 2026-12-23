@@ -18,6 +18,7 @@
 
 import { bulletList, propertyList, type SkillProperty } from './clusterProgramSkill'
 import type { PortableSourceSchema } from '@/types/portable'
+import { ICON_CATEGORIES } from './IconAtlas'
 
 export type { SkillProperty }
 
@@ -45,12 +46,18 @@ export interface StylePresetSkillInput {
 }
 
 /** Render the metric ids a preset may reference in `visual_mapping`. */
-export function metricIdsSection(customMetrics: StylePresetSkillInput['customMetrics']): string {
+export function metricIdsSection(customMetrics: StylePresetSkillInput['customMetrics'] | null): string {
   const numeric = (customMetrics ?? []).filter((m) => m.valueType === 'number')
   const lines = numeric.map(
     (m) => `- \`custom:${m.id}\` — "${m.name}" (${m.target === 'node' ? 'node size' : 'edge weight'})`,
   )
-  const custom = lines.length > 0 ? `\n${lines.join('\n')}` : ' (none on this context)'
+  // null: the context is not known here (the MCP guide); the agent reads them itself.
+  const custom =
+    customMetrics === null
+      ? ' `custom:<id>`, where <id> is the id of a `metric_definitions` entry whose `value_type` is `number`'
+      : lines.length > 0
+        ? `\n${lines.join('\n')}`
+        : ' (none on this context)'
   return `- \`__builtin_degree\` — the built-in node degree (always available)
 - custom numeric metrics of this context:${custom}
 - \`null\` — no metric.
@@ -178,7 +185,34 @@ object (no prose around it) so I can paste it into the Import JSON box.`
 
 ${intro}
 ${adaptSection}
-## The JSON shape (your final output)
+${stylePresetReference(layoutAlgorithms, input.customMetrics)}## This graph's metadata (use these real values)
+
+**Node types (${nodeTypes.length}):**
+${bulletList(nodeTypes, 'no nodes loaded yet')}
+
+**Edge / relationship types (${edgeTypes.length}):**
+${bulletList(edgeTypes, 'no edges loaded yet')}
+
+**Node properties (available as \`{prop:<name>}\` on nodes):**
+${propertyList(nodeProperties, 'none declared')}
+
+**Edge properties (available as \`{prop:<name>}\` on edges):**
+${propertyList(edgeProperties, 'none declared')}
+
+${howToHelp}
+`
+}
+
+/**
+ * The style-preset JSON shape and its field rules, with no graph metadata and
+ * no interview: shared by the "Ask an AI" prompt above and the MCP guide
+ * agents read (agentGuides.ts).
+ */
+export function stylePresetReference(
+  layoutAlgorithms: string[],
+  customMetrics?: StylePresetSkillInput['customMetrics'] | null,
+): string {
+  return `## The JSON shape (your final output)
 
 A preset is a single JSON object. Every key is optional — a missing key means
 "reset that part to the tool's default":
@@ -237,8 +271,8 @@ A preset is a single JSON object. Every key is optional — a missing key means
 Field rules:
 - Type-keyed maps (\`nodeTypeColors\`, \`nodeTypeIcons\`, \`edgeTypeColors\`,
   \`edgeTypeIcons\`, \`nodePropertyIconConfigs\`) use the **exact type names**
-  listed below as keys. Colors are hex strings. Icons are lucide icon names in
-  kebab-case (\`user\`, \`building\`, \`shield-alert\`, \`git-branch\`...).
+  listed below as keys. Colors are hex strings. Icons must be one of the names
+  under "Icon names" below; any other name draws no icon.
 - \`textFormat\` templates use \`{prop:<column>}\` for a raw column, node
   built-ins \`{node_id}\`, \`{node_type}\`, edge built-ins \`{edge_id}\`,
   \`{relationship_type}\`, \`{src}\`, \`{dst}\`; modifiers chain with \`|\`
@@ -251,7 +285,7 @@ Field rules:
   text it overrides.
 - \`layout_algorithm\` must be one of: ${layoutAlgorithms.map((l) => `\`${l}\``).join(', ')}.
 - \`visual_mapping.nodeSize.metricId\` / \`edgeWeight.metricId\` must be one of:
-${metricIdsSection(input.customMetrics)}
+${metricIdsSection(customMetrics)}
   \`scale\` is \`"linear"\`, \`"log"\` or \`"sqrt"\`.
 - \`property_visibility\`: \`null\` shows every property, \`[]\` hides all,
   otherwise an allowlist of column names.
@@ -260,20 +294,18 @@ ${metricIdsSection(input.customMetrics)}
   \`false\` only when the user wants to see every field, empty ones included.
 - Keys you don't want to change may be omitted entirely.
 
-## This graph's metadata (use these real values)
+${iconCatalog()}
 
-**Node types (${nodeTypes.length}):**
-${bulletList(nodeTypes, 'no nodes loaded yet')}
-
-**Edge / relationship types (${edgeTypes.length}):**
-${bulletList(edgeTypes, 'no edges loaded yet')}
-
-**Node properties (available as \`{prop:<name>}\` on nodes):**
-${propertyList(nodeProperties, 'none declared')}
-
-**Edge properties (available as \`{prop:<name>}\` on edges):**
-${propertyList(edgeProperties, 'none declared')}
-
-${howToHelp}
 `
+}
+
+/** The icon names the canvas can draw (the atlas), by category. */
+export function iconCatalog(): string {
+  const groups = ICON_CATEGORIES.map((c) => `- ${c.label}: ${c.icons.map((i) => `\`${i}\``).join(', ')}`)
+  return `## Icon names
+
+The canvas draws only these icons (\`nodeTypeIcons\`, \`edgeTypeIcons\`,
+\`nodePropertyIconConfigs\`); a name not listed draws nothing:
+
+${groups.join('\n')}`
 }
