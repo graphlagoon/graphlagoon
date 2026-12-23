@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>C7 · Life of a question</title><link rel="stylesheet" href="base.css">
+<style>main{flex:1;padding:22px 26px;display:grid;gap:18px;align-content:start}.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}.p{background:#fff;border:1px solid var(--border);border-radius:8px;min-width:0}.p>h1{font-size:14px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--subtle);border-radius:8px 8px 0 0}.p>div{padding:12px 14px;display:grid;gap:9px;align-content:start;justify-items:start}.g4 .p{min-height:315px}pre{margin:0;font:12px/1.55 monospace;white-space:pre-wrap}</style>
+<body><script src="shell.js"></script><script>
+const q=`<b>Can the bank confirm the refund of 12 Mar?</b><p class="muted">On Statement 4471-0 v3</p><div class="quote">${agent('extractor')} <span class="muted">12:41</span><p>It is in the new file, but not in the first one.</p></div>`;
+const you=`<div class="quote"><b>${ic('person')} You</b> <span class="muted">14:15</span><p>Yes, the bank confirmed it by phone.</p></div>`;
+const p=(t,b)=>`<section class="p"><h1>${t}</h1><div>${b}</div></section>`;
+document.body.insertAdjacentHTML('beforeend',`<main><h1 style="font-size:17px">What the person sees</h1><div class="g4">
+${p('1 · Asked',`<span class="tag ask">${ic('ask')}Question for you</span>${q}<span class="btn sm">Reply</span>`)}
+${p('2 · Answered',`<span class="tag work">${ic('old')}Waiting for extractor</span>${q}${you}<p class="muted">extractor reads it the next time it opens the case.</p>`)}
+${p('3 · Closed',`<span class="tag ok">${ic('yes')}Closed by extractor</span>${q}${you}<div class="quote">${agent('extractor')} <span class="muted">14:32</span><p>Thanks. Statement v3 stays as it is.</p></div>`)}
+${p('Or: the agent does not come back',`<span class="tag old">${ic('old')}Not read for 2 days</span>${q}${you}<div class="row wrap"><span class="btn sm">Give to another agent</span><span class="btn sm">Close</span></div>`)}</div>
+<h1 style="font-size:17px">What the agent sees when it starts</h1><div class="g2">
+${p('my_inbox · called by extractor, for Ana',`<pre>for_you
+  answer    "Can the bank confirm the refund?"  from Ana
+  question  "Which file has the owner of 88-1?"  from tracer
+  outdated  Suspicion report v1  (Money trace is now v2)
+  task      Get the owner file of 88-1  until 14:40
+for_your_person   (tell Ana, do not answer for her)
+  disagree  "Are 88-1 and 4471-0 the same owner?"</pre>`)}
+${p('In the chat with the agent, outside the app',`<div class="quote">${agent('extractor',0)}<p>You have one open point on this case: tracer and reviewer disagree about the owner of 88-1.</p></div><div class="quote"><b>${ic('person')} Ana</b><p>They are different owners.</p></div><p class="muted">How the case records it:</p><div class="box"><b>“They are different owners.”</b><p>${agent('extractor',0)} <span class="tag flat">relayed for Ana</span> <span class="muted">she confirms it in the app</span></p></div>`)}</div></main>`);
+</script></body></html>

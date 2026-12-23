@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>C8 · How this was decided</title><link rel="stylesheet" href="base.css">
+<style>main{flex:1;min-height:0;padding:12px 24px;display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-content:start}.s{display:grid;grid-template-columns:44px minmax(0,1fr) 210px;gap:4px 12px;padding:10px 0;border-top:1px solid var(--border-2)}.s>.who{text-align:right}.s p{margin-top:3px}li.c{padding:5px 0;display:flex;gap:6px;align-items:baseline}li.c svg{align-self:center}</style>
+<body data-closed data-modes='<span class="btn">Canvas</span><span class="btn on">Dossier</span>'><script src="shell.js"></script><script>
+OWNER.extractor=OWNER.reviewer='Ana';
+const s=(n,t,b,w)=>`<li class="s"><b class="muted">${n}</b><div>${t}${b}</div><div class="who">${w}</div></li>`,you=`<b>${ic('person')} Ana</b>`;
+document.body.insertAdjacentHTML('beforeend',top_+`<main><section class="card"><div class="row"><h2 style="font-size:16px">How this was decided</h2><span class="right row"><span class="pill on">Story</span><span class="pill">Every event · 34</span></span></div>
+<div class="box" style="border:2px solid var(--primary);margin:8px 0 12px"><b>D1 · Report to the authority</b> <span class="muted">Ana · 23 Dec 16:20</span><p>“The money leaves within minutes and 84% reaches two exits (E2).”</p></div>
+<h2 style="font-size:13px">It rests on</h2><ul>
+${s('E3','<b>Suspicion report v2</b>','<p class="muted">Based on E2. Version 1 used the old trace and was redone.</p>',agent('extractor'))}
+${s('E2','<b>Money trace v2</b>',`<p class="muted">Based on E1. Agreed by reviewer and extractor, both for Ana.</p><p><span class="tag dis">${ic('no')}reviewer disagreed with v1</span> “The refund of 12 Mar is missing.” Fixed in v2.</p>`,agent('tracer'))}
+${s('E1','<b>Statement 4471-0 v3</b>',`<p class="muted">Uploaded file · 14 transfers in, 1 refund</p><p><span class="tag ask">${ic('ask')}extractor asked Ana</span> “Can the bank confirm the refund?” <b>Ana:</b> “Yes, by phone.”</p>`,agent('extractor'))}</ul>
+<h2 style="font-size:13px;margin-top:12px">Settled along the way</h2><ul>${s('',`<b>88-1 and 4471-0 have different owners</b>`,'<p class="muted">tracer said the same owner, reviewer said different. Ana chose different.</p>',you)}</ul></section>
+<aside style="display:grid;gap:14px;align-content:start"><section class="card"><h2>Checks</h2><ul><li class="c" style="color:var(--ok)">${ic('yes')}<span>The record up to D1 is intact</span></li><li class="c" style="color:var(--ok)">${ic('yes')}<span>The three files are the ones Ana saw</span></li><li class="c" style="color:var(--ok)">${ic('yes')}<span>Nothing was out of date</span></li><li class="c" style="color:var(--sugg)">${ic('old')}<span>Ana’s answer has no attachment</span></li></ul></section>
+<section class="card"><h2>Who took part</h2><ul><li class="c">${you}<span class="muted">decided, answered 1, settled 1</span></li><li class="c">${agent('extractor',0)}<span class="muted">for Ana · 5 versions</span></li><li class="c">${agent('reviewer',0)}<span class="muted">for Ana · reviewed 3</span></li><li class="c">${agent('tracer',0)}<span class="muted">for Bruno · 2 versions</span></li></ul></section>
+<span class="btn" style="justify-self:start">Export for an auditor</span></aside></main>`);
+</script></body></html>
