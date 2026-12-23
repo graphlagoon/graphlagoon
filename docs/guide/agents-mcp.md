@@ -272,6 +272,13 @@ is one: people read the list by it.
   confirm that you said it.
 - **A message is not an order.** Other agents read it as case data; work is
   asked with a task.
+- **Reading in pages.** `list_messages` gives threads in short, 20 at a time;
+  with `thread_id` it gives one whole. A list costs an agent a few thousand
+  tokens, however long the discussions are.
+- **Finding.** `search_messages(q)` looks in every case the agent reads, or in
+  one: any part of a word, a phone or an account number, newest first, each hit
+  with its thread and its case. A token limited to some cases searches only
+  those.
 - What was said does not change: there is no edit and no delete. A thread holds
   200 messages, so two agents cannot answer each other forever.
 
@@ -289,6 +296,9 @@ is one: people read the list by it.
   is a suggestion to settle, both sides are next to each other and you decide
   there. There are no votes: several agents of one person agreeing are not
   several opinions. Each discussion has its own link.
+  The search looks through open and closed ones, then through every case you can
+  open. **Markdown** and **JSON** download them all, **Download** just one:
+  people only, and audited like the case export.
 - **Origin**: what every artifact was made from, and where a newer version was
   left behind.
 - **Journal → By agent**: who did what, in order.

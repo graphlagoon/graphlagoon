@@ -3143,6 +3143,27 @@ class SourcesCheck(BaseModel):
     sources: list[SourceRef] = Field(default_factory=list, max_length=200)
 
 
+class MessageHit(MessageAuthor):
+    """A message found by its text or its thread's title."""
+
+    investigation_id: UUID
+    case_title: str
+    thread_id: str
+    message_id: str
+    title: str
+    state: Literal["open", "resolved"] = "open"
+    target: Optional[str] = None
+    at: datetime
+    status: WriteStatus = "confirmed"
+    snippet: str
+
+
+class MessageSearchResponse(BaseModel):
+    hits: list[MessageHit]
+    #: There are more after these: ask with a higher ``offset``.
+    more: bool = False
+
+
 class ThreadState(BaseModel):
     state: Literal["open", "resolved"]
 

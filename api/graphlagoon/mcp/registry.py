@@ -45,6 +45,7 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "read_item": [("GET", _ITEM), ("GET", f"{_ITEM}/history"), ("GET", f"{_ITEM}/versions"), ("GET", f"{_ITEM}/text")],
     "update_item": [("PATCH", _ITEM)],
     "search_case": [("GET", f"{_CASE}/search")],
+    "search_messages": [("GET", "/api/investigations/messages/search")],
     "add_item": [("POST", f"{_CASE}/items"), ("POST", f"{_ITEM}/versions")],
     "upload_file": [("POST", f"{_CASE}/items"), ("POST", f"{_ITEM}/versions")],
     "list_explorations": [("GET", "/api/explorations"), ("GET", _CONTEXT_EXPLORATIONS)],
@@ -76,7 +77,7 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "my_inbox": [("GET", "/api/investigations/inbox")],
     "claim_task": [("POST", f"{_ANNOTATION}/claim")],
     "post_message": [("POST", f"{_CASE}/messages"), ("POST", f"{_CASE}/messages/{{message_id}}/state")],
-    "list_messages": [("GET", f"{_CASE}/messages")],
+    "list_messages": [("GET", f"{_CASE}/messages"), ("GET", f"{_CASE}/messages/{{message_id}}")],
     "add_task": [("POST", f"{_CASE}/annotations")],
     "update_task": [("PATCH", _ANNOTATION)],
     "annotate": [("POST", f"{_CASE}/annotations")],
@@ -117,6 +118,7 @@ AGENT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
         f"{HUMAN_ONLY} what leaves the app is a person's call; "
         "agents read the case through get_brief, list_items and read_item"
     ),
+    ("GET", f"{_CASE}/messages/export"): f"{HUMAN_ONLY} what leaves the app is a person's call; agents read with list_messages and search_messages",
     ("POST", f"{_ITEM}/confirm"): f"{HUMAN_ONLY} a person confirms suggestions (05 §6)",
     ("POST", f"{_ITEM}/reject"): f"{HUMAN_ONLY} a person rejects suggestions (05 §6)",
     ("POST", f"{_ANNOTATION}/confirm"): f"{HUMAN_ONLY} a person confirms suggestions (05 §6)",

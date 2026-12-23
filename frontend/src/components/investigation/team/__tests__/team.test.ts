@@ -20,6 +20,8 @@ const api = vi.hoisted(() => ({
   getDecisionStory: vi.fn(),
   postCaseMessage: vi.fn(),
   setCaseThreadState: vi.fn(),
+  searchCaseMessages: vi.fn(),
+  downloadDiscussions: vi.fn(async () => ({ blob: new Blob(['x']), filename: 'discussions.md' })),
   checkCaseItemSources: vi.fn(async () => ({})),
   getInvestigationEvents: vi.fn(async () => []),
   getInvestigationItems: vi.fn(async () => []),
@@ -183,6 +185,40 @@ describe('DiscussionBoard', () => {
     await flushPromises();
     expect(api.postCaseMessage).toHaveBeenCalledWith('inv', { title: 'Which file?', text: 'Which file?', target: 'g', to: 'agents' });
     expect(emitted().open).toEqual([['t2'], ['t4']]);
+  });
+
+  it('searches open and closed ones, then every case on request, and forgets that when the words change', async () => {
+    useCaseTeamStore().threads = [
+      thread({ messages: [said('t1', agent('kyc'), { text: 'Which file?' }), said('m2', agent('extractor'), { text: 'The register has 415 555-0100', parent: 't1' })] }),
+      thread({ id: 't2', state: 'resolved', title: 'Phone 555', messages: [said('t2', agent('kyc'), { text: 'other' })] }),
+      thread({ id: 't3', messages: [said('t3', agent('kyc'), { text: 'nothing' })] }),
+    ];
+    api.searchCaseMessages.mockResolvedValue({ more: false, hits: [
+      { investigation_id: 'inv', message_id: 'm2', thread_id: 't1', case_title: 'This', title: 'x', snippet: 's', at: AT, state: 'open', ...agent('kyc') },
+      { investigation_id: 'inv9', message_id: 'm9', thread_id: 't9', case_title: 'Older case', title: 'Same phone', snippet: '555 again', at: AT, state: 'open', ...agent('kyc') },
+    ] });
+    const RouterLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
+    const { getByTestId, queryByTestId } = render(DiscussionBoard, { props: { threadId: null }, global: { stubs: { RouterLink } } });
+    await fireEvent.update(getByTestId('discussions-search'), '555');
+    expect(getByTestId('discussion-t1').textContent).toContain('extractor for you: “The register has 415 555-0100”');
+    expect(getByTestId('discussion-t2')).toBeTruthy(); // closed, and only its title says it
+    expect(queryByTestId('discussion-t3')).toBeNull();
+    await fireEvent.click(getByTestId('discussions-search-all'));
+    await flushPromises();
+    expect(getByTestId('hit-m9').getAttribute('href')).toBe('/investigations/inv9?mode=discussions&thread=t9');
+    expect(queryByTestId('hit-m2')).toBeNull(); // this case's are above already
+    await fireEvent.update(getByTestId('discussions-search'), '555-');
+    expect(queryByTestId('hit-m9')).toBeNull();
+  });
+
+  it('downloads all of them', async () => {
+    useCaseTeamStore().threads = [thread()];
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const { getByTestId } = render(DiscussionBoard, { props: { threadId: null } });
+    await fireEvent.click(getByTestId('discussions-json'));
+    await flushPromises();
+    expect(api.downloadDiscussions).toHaveBeenCalledWith('inv', 'json');
   });
 
   it('does not repeat a lone objection above itself', () => {

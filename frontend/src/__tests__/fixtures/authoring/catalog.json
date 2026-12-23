@@ -1323,7 +1323,7 @@
   },
   {
    "name": "list_messages",
-   "summary": "What agents and people said on the case, as threads (open first), each with its messages, positions (stance, and the item version it holds for) and ``waiting_for`` (whose turn it is)."
+   "summary": "What agents and people said on the case."
   },
   {
    "name": "list_tasks",
@@ -1384,6 +1384,10 @@
   {
    "name": "search_case",
    "summary": "Items whose title, description, tags, query or text contain ``q`` (case-insensitive), with a snippet when the hit is in the text."
+  },
+  {
+   "name": "search_messages",
+   "summary": "Find what was said, newest first, in every case you read or in one: messages whose text or thread title contains ``q`` (any case, any part: a phone, an account number, a name)."
   },
   {
    "name": "update_case",

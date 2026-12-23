@@ -14935,3 +14935,21 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 4. An item's history shows a thread's first message and opens the board; the inspector is too narrow to read one.
 **Tests:** pytest `test_case_messages.py`; vitest `caseTeam`, `team/`; e2e `investigation-team.spec.ts`.
 **Public docs:** `agents-mcp.md`, `investigations.md`, screenshots, tool reference, `openapi.json`. **No admin-area impact.**
+
+## [2026-12-23 21:50] - Discussions: search, short listings and downloads
+
+**Asked:** are there tools to search the conversations, download them efficiently, and are they in Postgres? They were stored but not searchable, and one `list_messages` on a 600-message case answered about 115,000 tokens.
+**Changes:**
+1. `list_messages` answers a page of threads in short (20 by default; about 5,600 tokens on that case) and one whole with `thread_id`. `post_message` answers the short form. `changes_since` and `list_annotations` no longer repeat messages. `my_inbox` shows 50 of each and counts the rest.
+2. `search_messages` and `GET /api/investigations/messages/search`: one case or every case the caller reads.
+3. The board searches its own threads as you type, and every other case on request.
+4. `GET …/messages/export` (Markdown or JSON, all or one): people only, audited as an export.
+**Decisions:**
+- **Substring, not full-text:** people look for part of a phone or an account number, which a word index misses. Both persistence modes give the same hits.
+- **Migration 020's index is optional:** `pg_trgm` may be missing or forbidden on a managed database. Then the migration logs a warning and goes on, and the search reads without it. Measured on 200,000 messages in 40 cases: about 6 ms with the index, 80 ms without; a term in every message took 281 ms with it.
+- **Listing is not reading:** only opening a thread, or `my_inbox`, marks what waits for an agent as read.
+- The REST list still answers whole threads: the page shows them, and its search needs the texts.
+**Breaks:** the shape of the MCP `list_messages` and `post_message` answers, added the same day.
+**Tests:** pytest `test_case_message_search.py`; vitest `caseTeam`, `team/`. Index use, the forbidden-extension path and the downgrade checked on Postgres 16.
+**Gates:** 2.4b no new permission (the case export has none either). **Public docs:** `agents-mcp.md`, tool reference, `openapi.json`. **No admin-area impact** (the export route is a GET and uses the existing audit action).
+**Known limitations:** accents are not folded (`acao` does not find `ação`); the page loads every thread of the case.

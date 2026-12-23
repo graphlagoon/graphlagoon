@@ -45,6 +45,18 @@ export interface CaseThread {
   last_at: string;
 }
 
+/** A message found in one of the cases the person reads. */
+export interface MessageHit extends MessageAuthor {
+  investigation_id: string;
+  case_title: string;
+  thread_id: string;
+  message_id: string;
+  title: string;
+  state: 'open' | 'resolved';
+  at: string;
+  snippet: string;
+}
+
 export interface PostMessageRequest {
   text: string;
   title?: string;

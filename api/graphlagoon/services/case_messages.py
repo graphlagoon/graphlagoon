@@ -143,6 +143,31 @@ def threads_of(rows: list) -> list[dict]:
     return out
 
 
+def in_tree(messages: list[dict]) -> list[dict]:
+    """The messages with each right after the one it answers (the frontend's ``commentTree``)."""
+    known = {m["id"] for m in messages}
+    children: dict[str, list] = {}
+    for m in messages[1:]:
+        children.setdefault(m["parent"] if m["parent"] in known else messages[0]["id"], []).append(m)
+    out, stack = [], [messages[0]]
+    while stack:
+        m = stack.pop()
+        out.append(m)
+        stack += reversed(children.get(m["id"], []))
+    return out
+
+
+async def get_thread(investigation_id: UUID, user_email: str, message_id: UUID) -> dict:
+    """The whole thread a message is in."""
+    async with service._session() as session:
+        await service.load_case(session, investigation_id, user_email)
+        root = await _root(session, investigation_id, message_id)
+        thread = next(t for t in threads_of(await service.list_rows(session, TABLE, investigation_id)) if t["id"] == str(root.id))
+        await mark_read(session, investigation_id, [thread], user_email)
+        await service.commit(session)
+        return thread
+
+
 def positions(rows: list, target: str, version: Optional[int] = None) -> list[dict]:
     """The latest stance of each author on ``target`` (on ``version``, for an item)."""
     latest: dict[tuple, dict] = {}
@@ -201,8 +226,10 @@ async def list_threads(
     mine: bool = False,
     state: Optional[str] = None,
     since: Optional[datetime] = None,
+    reading: bool = True,
 ) -> list[dict]:
-    """``mine``: the threads that wait for the caller or where they wrote."""
+    """``mine``: the threads that wait for the caller or where they wrote. ``reading``: the
+    caller is shown the whole texts, so what waits for an agent counts as read."""
     async with service._session() as session:
         await service.load_case(session, investigation_id, user_email)
         rows = await service.list_rows(session, TABLE, investigation_id)
@@ -221,8 +248,9 @@ async def list_threads(
             and (since is None or t["last_at"] >= since)
             and (not mine or is_for(t["waiting_for"], user_email, agent) or wrote(t))
         ]
-        await mark_read(session, investigation_id, threads, user_email)
-        await service.commit(session)
+        if reading:
+            await mark_read(session, investigation_id, threads, user_email)
+            await service.commit(session)
         return threads
 
 
