@@ -88,7 +88,7 @@ the context.
 
 | Concept | What it is |
 |---|---|
-| **Group** | A named set of members. Two member kinds: an exact **email**, or a **Databricks group** name (workspace membership grants app membership). |
+| **Group** | A named set of members. Three member kinds: an exact **email**, a **Databricks group** name (workspace membership grants app membership), or an **IdP claim** (a role or group your identity provider handed over at sign-in, see [below](#groups-from-your-identity-provider)). |
 | **Permission** | A fixed catalog entry naming an app action (see the table above). The catalog grows with the product — rules for it are data. |
 | **Mode** | Per permission: `everyone` (default — behaves like today) or `restricted` (only allow-rule groups). |
 | **Rule** | `allow` or `deny` of one permission for one group. |
@@ -182,10 +182,45 @@ How it resolves:
 - In local dev (`databricks_mode=false`) there is no SCIM — only email
   members resolve.
 
+## Groups from your identity provider
+
+When an identity layer sits in front of graphlagoon (Entra ID, Okta,
+Keycloak…) and the host app hands over what it returned with an
+[`ExternalIdentity`](./python-api.md#claims-from-an-identity-provider-externalidentity),
+a group can list an **IdP claim** member: `claim:value`, for example
+`roles:graph.analyst` or `groups:3f2a…` (an Entra group object id). Anyone
+whose sign-in carried that claim belongs to the group.
+
+The layer is optional. Without it, IdP-claim members simply match nobody, and
+email and Databricks members work as before.
+
+- **Prefer app roles to groups.** In Entra, define app roles on the app
+  registration (`Graph.Analyst`, `Graph.Admin`) and assign them to Entra
+  groups. Role names are short and readable, and they belong to this app. The
+  `groups` claim carries object ids and is cut off past 200 groups (overage),
+  so a user in many groups would silently lose memberships.
+- **It is a snapshot from sign-in.** A role removed in the IdP stops counting
+  when the host's session ends, not before.
+- **When the person is not on the request** (an agent token acting for them,
+  the admin inspector), their last-seen claims count for
+  `GRAPH_LAGOON_AUTH_IDP_CLAIMS_MAX_AGE_SECONDS` (default 8 h). After that they
+  count as none: an **allow** through a claim no longer matches. The same goes
+  for a **deny**: a deny rule on an IdP-claim group does not apply once the
+  claims expire. Put critical deny rules on email or Databricks members.
+- **No header.** Claims never travel in an HTTP header. A header between your
+  app and graphlagoon, in the same process, would only add a way to forge them.
+- **In Databricks Apps** you usually don't need this: Entra groups provisioned
+  into the workspace through SCIM already work as [Databricks groups](#databricks-groups).
+
+The inspector shows where a user's claims came from: on this request,
+persisted (and how old), or expired.
+
 ## When something is wrong
 
 | Symptom | What is happening | What to do |
 |---|---|---|
+| A user with the IdP role gets 403 through an agent token | Their claims are older than `GRAPH_LAGOON_AUTH_IDP_CLAIMS_MAX_AGE_SECONDS`: they haven't used the app recently. | They open the app once, which refreshes the claims; or raise the max age. |
+| `401 IDENTITY_MISMATCH` | The IdP's session and the graphlagoon login belong to different people. | Sign out of both and sign in again. If the e-mails legitimately differ (UPN ≠ mail), set `GRAPH_LAGOON_AUTH_IDP_EMAIL_MUST_MATCH=false`. |
 | "User X should be allowed but gets 403" | Membership didn't resolve, or a deny rule matches somewhere. | Admin → Inspector: it names the matched rule and shows the resolved Databricks groups (and any SCIM error). |
 | Banner: *Databricks membership lookups are failing* | SCIM is unreachable or the principal lacks the read grant. Rules keep using each user's **last-known-good** membership; users never resolved simply don't match Databricks-kind members. | Fix the grant/connectivity; **Refresh cache** re-resolves on the next check. Critical **deny** rules should use email members — they never depend on SCIM. |
 | Someone kept access after leaving a Databricks group | The per-user cache (default 10 min) hasn't expired. | Wait out the TTL or hit **Refresh cache**. |

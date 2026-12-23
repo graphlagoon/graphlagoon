@@ -19,6 +19,8 @@ class MemoryUser:
     display_name: str
     created_at: datetime = field(default_factory=datetime.now)
     last_seen_at: Optional[datetime] = None
+    idp_claims: Optional[List[str]] = None
+    idp_claims_at: Optional[datetime] = None
 
 
 @dataclass

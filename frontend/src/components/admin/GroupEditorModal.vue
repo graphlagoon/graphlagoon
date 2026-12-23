@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { AdminGroup, AdminGroupPayload, GroupMemberKind } from '@/types/admin';
+import { idpClaimError, memberKindLabel } from '@/utils/adminView';
 
 /**
  * Create/edit a permission group. The server re-validates (name uniqueness,
@@ -66,6 +67,10 @@ const validationError = computed(() => {
     (m) => m.kind === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.value),
   );
   if (badEmail) return `"${badEmail.value}" is not a valid e-mail`;
+  for (const m of members.value) {
+    const error = m.kind === 'idp_claim' ? idpClaimError(m.value) : null;
+    if (error) return error;
+  }
   return null;
 });
 const canConfirm = computed(() => !!name.value.trim() && !validationError.value && !props.busy);
@@ -120,7 +125,9 @@ function submit() {
             <label>Members</label>
             <p class="member-hint">
               Emails match exactly; a Databricks group grants membership to its
-              direct workspace members (resolved via SCIM, cached ~10 min).
+              direct workspace members (resolved via SCIM, cached ~10 min); an
+              IdP claim matches a role or group your identity provider (Entra ID,
+              Okta…) handed over at sign-in, as <code>claim:value</code>.
             </p>
             <div
               v-for="(m, i) in members"
@@ -129,7 +136,7 @@ function submit() {
               data-testid="admin-group-member-row"
             >
               <span class="badge" :class="m.kind === 'email' ? 'badge-secondary' : 'badge-info'">
-                {{ m.kind === 'email' ? 'email' : 'databricks group' }}
+                {{ memberKindLabel(m.kind) }}
               </span>
               <span class="member-value">{{ m.value }}</span>
               <button
@@ -146,6 +153,7 @@ function submit() {
               <select v-model="newKind" class="form-control member-kind" data-testid="admin-group-member-kind">
                 <option value="email">email</option>
                 <option value="databricks_group">databricks group</option>
+                <option value="idp_claim">IdP claim</option>
               </select>
               <input
                 v-model="newValue"
@@ -153,7 +161,13 @@ function submit() {
                 class="form-control"
                 data-testid="admin-group-member-value"
                 :list="newKind === 'email' ? 'admin-group-member-suggestions' : undefined"
-                :placeholder="newKind === 'email' ? 'someone@company.com' : 'workspace group name'"
+                :placeholder="
+                  newKind === 'email'
+                    ? 'someone@company.com'
+                    : newKind === 'idp_claim'
+                      ? 'roles:graph.analyst or groups:<object id>'
+                      : 'workspace group name'
+                "
                 autocomplete="off"
                 @keydown.enter.prevent="addMember"
               />

@@ -798,13 +798,14 @@ async def run_seed(
             groups_payload = {
                 "analysts": {
                     "name": "analysts",
-                    "description": "Seeded demo group: emails + a Databricks group",
+                    "description": "Seeded demo group: emails, a Databricks group and an IdP role",
                     "members": (
                         [
                             {"kind": "email", "value": u.email}
                             for u in roster[:8]
                         ]
                         + [{"kind": "databricks_group", "value": "data-analysts"}]
+                        + [{"kind": "idp_claim", "value": "roles:graph.analyst"}]
                     ),
                 },
                 "restricted-demo": {

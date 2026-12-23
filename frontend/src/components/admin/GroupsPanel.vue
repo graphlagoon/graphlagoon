@@ -33,10 +33,13 @@ const rulesByGroup = computed(() => {
 function memberSummary(group: AdminGroup): string {
   const emails = group.members.filter((m) => m.kind === 'email').length;
   const databricks = group.members.filter((m) => m.kind === 'databricks_group').length;
+  const claims = group.members.filter((m) => m.kind === 'idp_claim').length;
   const rules = rulesByGroup.value[group.id] || 0;
   return `${emails} email${emails === 1 ? '' : 's'} · ${databricks} Databricks group${
     databricks === 1 ? '' : 's'
-  } · ${rules} rule${rules === 1 ? '' : 's'}`;
+  }${claims ? ` · ${claims} IdP claim${claims === 1 ? '' : 's'}` : ''} · ${rules} rule${
+    rules === 1 ? '' : 's'
+  }`;
 }
 
 function openCreate() {

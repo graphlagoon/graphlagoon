@@ -123,7 +123,7 @@ export type AdminTab =
 
 // --- Groups & permissions (mirrors the schemas.py block of the same name) ---
 
-export type GroupMemberKind = 'email' | 'databricks_group';
+export type GroupMemberKind = 'email' | 'databricks_group' | 'idp_claim';
 
 export interface AdminGroupMember {
   id?: string;
@@ -206,6 +206,10 @@ export interface PermissionInspection {
   is_superuser: boolean;
   resolved_databricks_groups: string[];
   resolution: { source: string; error?: string | null };
+  /** Claims from the identity layer in front of graphlagoon ("roles:graph.analyst"). */
+  idp_claims?: string[];
+  idp_claims_source?: 'request' | 'persisted' | 'expired' | 'none';
+  idp_claims_seen_at?: string | null;
   group_memberships: Array<{ group_id: string; name: string; via: string }>;
   permissions: Array<{
     id: string;

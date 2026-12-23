@@ -45,6 +45,8 @@ CONFIG_FIELD_KINDS: dict[str, ConfigKind] = {
     "auth_oauth_redirect_url": "public",
     "auth_session_secret": "secret",
     "auth_session_hours": "public",
+    "auth_idp_email_must_match": "public",
+    "auth_idp_claims_max_age_seconds": "public",
     "default_behaviors": "public",
     "dev_mode": "public",
     "port": "public",

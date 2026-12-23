@@ -147,7 +147,7 @@ from graphlagoon.services.databricks_oauth import (
     get_databricks_oauth_service,
     get_oauth_service,
 )
-from graphlagoon.middleware.auth import UserProvider, configure_auth
+from graphlagoon.middleware.auth import ExternalIdentity, UserProvider, configure_auth
 from graphlagoon.similarity import (
     SimilarityEndpointSpec,
     SimilarityEndpointParam,
@@ -204,6 +204,7 @@ __all__ = [
     "get_oauth_service",
     "UserProvider",
     "configure_auth",
+    "ExternalIdentity",
     "SimilarityEndpointSpec",
     "SimilarityEndpointParam",
     "register_similarity_endpoint",
