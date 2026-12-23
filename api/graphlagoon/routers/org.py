@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from graphlagoon.models.schemas import CaseTypeResponse, OrgLibraryDoc
 from graphlagoon.middleware.auth import get_current_actor, get_current_user
-from graphlagoon.services import agent_profile, audit, authoring, case_types, config_authoring, org_library
+from graphlagoon.services import agent_guides, agent_profile, audit, authoring, case_types, config_authoring, org_library
 from graphlagoon.services.audit import AuditAction
 from graphlagoon.services.cases import InvestigationError
 from graphlagoon.services.permissions import check_permission
@@ -52,6 +52,27 @@ def _authoring_error(exc: Exception) -> HTTPException:
     if isinstance(exc, InvestigationError):
         return HTTPException(exc.status_code, {"error": {"code": exc.code, "message": exc.message, "details": {}}})
     raise exc
+
+
+@router.get("/agent-guides")
+async def list_agent_guides():
+    """The guides an AI agent reads before writing a look, label templates, icons, cluster
+    programs, custom metrics, right-click actions or enrichments: `[{topic, title, summary}]`.
+    The same text as the "Ask an AI" prompts, without a graph's metadata."""
+    return agent_guides.list_guides()
+
+
+@router.get("/agent-guides/{topic}")
+async def get_agent_guide(topic: str):
+    """One guide: `{topic, title, summary, markdown}`."""
+    guide = agent_guides.get_guide(topic)
+    if guide is None:
+        topics = ", ".join(g["topic"] for g in agent_guides.list_guides())
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "GUIDE_NOT_FOUND", "message": f"No guide '{topic}'. Topics: {topics}"}},
+        )
+    return guide
 
 
 @router.get("/config-schema/{kind}")

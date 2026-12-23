@@ -91,6 +91,60 @@ function tableSourceExample(providers: TableProviderInfo[] | undefined): string 
   return `${lines.join('\n')}\n`;
 }
 
+/**
+ * The parts of the Enrichments prompt that describe the tool, not this
+ * context: shared by the "Ask an AI" prompt and the MCP guide agents read
+ * (agentGuides.ts).
+ */
+export const ENRICHMENT_ENTRY_REFERENCE = `## What an entry is
+
+Each entry is one **authorized table** (catalog.schema.table on Databricks). Being listed is what
+lets a query read the table. An entry may also:
+
+1. **Look nodes up by key** (for the investigation inspector): \`key_column\`, \`match_node_types\`,
+   \`columns\` (the only columns that leave), optional \`match_source\`, \`cardinality\`, \`promote\`.
+2. **Enrich with a query**: SQL that runs on the Databricks SQL warehouse right after every graph
+   query (\`run: auto\`) or by hand (\`run: manual\`), and adds properties to the **edges** or the
+   **nodes** on the canvas (\`target\`).
+
+An entry with neither just authorizes its table so another entry's query can join it.
+
+3. **Or, with no table at all, enrich with a provider**: code the deployment registered in Python
+   (it may call an internal service or another database). The entry only names it (\`provider.name\`),
+   picks the \`target\` and \`run\`, and may set its parameters. See "Providers" below.
+4. **Or declare a table source** (\`table_provider\`): rows about one item from registered code,
+   for right-click actions and AI agents. See "Table sources" below.
+
+Give every entry that looks nodes up or runs a query a \`description\` (optional, up to 1000
+characters): what it adds and when to use it, in one or two sentences. People see it next to the
+enrichment, and an AI agent reads it to decide whether to run it.
+
+`
+
+export const PROVIDER_ENTRY_RULES = `In a provider entry: \`params\` sets parameter values (only declared names, inside their bounds);
+\`runtime_params\` lists the parameters whoever runs it by hand (a person or an AI agent) may
+change — leave it out unless I ask, so nobody changes a value I fixed. \`node_props: true\` /
+\`edge_props: true\` send the node / edge properties to the provider (otherwise ids and types only):
+set them only when the provider's description says it needs them. A provider entry has no
+\`table\`, \`query\` or lookup fields.
+
+`
+
+export const TABLE_SOURCE_INTRO = `A **table source** is a different kind of entry: it enriches nothing. It declares that this context
+may use a registered *table provider* — code that returns **rows about one node or edge** (the
+transactions of this account from the ledger service). Right-click actions and AI agents then use
+it by the entry's \`name\`; a provider this list does not declare cannot be used in this context.
+
+`
+
+export const TABLE_SOURCE_ENTRY_RULES = `In a table source entry (\`table_provider\`): \`params\` sets this context's values;
+\`runtime_params\` lists the parameters whoever asks may set (an action's binding, a person in
+the table window, an AI agent). List there the ones that identify what is asked (an account id, a
+window); leave out the ones that scope the data for this context (a tenant, a region), which then
+stay fixed. It has no \`table\`, \`query\`, lookup or \`provider\` fields.
+
+`
+
 export function buildEnrichmentTablesSkill(input: EnrichmentTablesSkillInput): string {
   const own: string[] = [];
   if (input.edgeTable) {
@@ -117,30 +171,7 @@ Answer with ONE \`\`\`yaml block I can paste into the context form's **Import YA
 short explanation. If you need a table's columns, ask me to run \`DESCRIBE TABLE <name>\` on
 Databricks and paste the output; never guess column names.
 
-## What an entry is
-
-Each entry is one **authorized table** (catalog.schema.table on Databricks). Being listed is what
-lets a query read the table. An entry may also:
-
-1. **Look nodes up by key** (for the investigation inspector): \`key_column\`, \`match_node_types\`,
-   \`columns\` (the only columns that leave), optional \`match_source\`, \`cardinality\`, \`promote\`.
-2. **Enrich with a query**: SQL that runs on the Databricks SQL warehouse right after every graph
-   query (\`run: auto\`) or by hand (\`run: manual\`), and adds properties to the **edges** or the
-   **nodes** on the canvas (\`target\`).
-
-An entry with neither just authorizes its table so another entry's query can join it.
-
-3. **Or, with no table at all, enrich with a provider**: code the deployment registered in Python
-   (it may call an internal service or another database). The entry only names it (\`provider.name\`),
-   picks the \`target\` and \`run\`, and may set its parameters. See "Providers" below.
-4. **Or declare a table source** (\`table_provider\`): rows about one item from registered code,
-   for right-click actions and AI agents. See "Table sources" below.
-
-Give every entry that looks nodes up or runs a query a \`description\` (optional, up to 1000
-characters): what it adds and when to use it, in one or two sentences. People see it next to the
-enrichment, and an AI agent reads it to decide whether to run it.
-
-## This graph
+${ENRICHMENT_ENTRY_REFERENCE}## This graph
 
 - Datasource: \`${input.datasourceType}\`
 - Node types: ${list(input.nodeTypes)}
@@ -154,29 +185,27 @@ ${ownSection}
 
 ${providerSection(input.providers)}
 
-In a provider entry: \`params\` sets parameter values (only declared names, inside their bounds);
-\`runtime_params\` lists the parameters whoever runs it by hand (a person or an AI agent) may
-change — leave it out unless I ask, so nobody changes a value I fixed. \`node_props: true\` /
-\`edge_props: true\` send the node / edge properties to the provider (otherwise ids and types only):
-set them only when the provider's description says it needs them. A provider entry has no
-\`table\`, \`query\` or lookup fields.
+${PROVIDER_ENTRY_RULES}## Table sources
 
-## Table sources
+${TABLE_SOURCE_INTRO}${tableProviderSection(input.tableProviders)}
 
-A **table source** is a different kind of entry: it enriches nothing. It declares that this context
-may use a registered *table provider* — code that returns **rows about one node or edge** (the
-transactions of this account from the ledger service). Right-click actions and AI agents then use
-it by the entry's \`name\`; a provider this list does not declare cannot be used in this context.
+${TABLE_SOURCE_ENTRY_RULES}${enrichmentQueryReference(input.allowedSources, input.providers, input.tableProviders)}## What is configured now
 
-${tableProviderSection(input.tableProviders)}
+${input.currentYaml.trim() ? `Keep these unless I ask otherwise, and answer with the whole list:\n\n\`\`\`yaml\n${input.currentYaml.trim()}\n\`\`\`` : 'Nothing yet.'}
 
-In a table source entry (\`table_provider\`): \`params\` sets this context's values;
-\`runtime_params\` lists the parameters whoever asks may set (an action's binding, a person in
-the table window, an AI agent). List there the ones that identify what is asked (an account id, a
-window); leave out the ones that scope the data for this context (a tenant, a region), which then
-stay fixed. It has no \`table\`, \`query\`, lookup or \`provider\` fields.
+## What I want
 
-## How a query reads the graph
+<Describe here what you want on the edges or the nodes, and which Databricks tables hold it.>
+`;
+}
+
+/** How a query reads the graph, the rules the server enforces and the YAML shape. */
+export function enrichmentQueryReference(
+  allowedSources: string[] | null | undefined,
+  providers: EnrichmentProviderInfo[] | undefined,
+  tableProviders: TableProviderInfo[] | undefined,
+): string {
+  return `## How a query reads the graph
 
 The SQL reads two virtual tables holding the graph on screen (a batch of up to 500 edges or nodes):
 
@@ -199,8 +228,8 @@ The SQL reads two virtual tables holding the graph on screen (a batch of up to 5
 - No CTE may be named \`graph_edges\` or \`graph_nodes\`; no entry's table may be either name.
 - \`name\`: lowercase letters, digits and _ (starts with a letter), unique. \`label\` is what people see.
 - ${
-    input.allowedSources?.length
-      ? `Every entry's table must come from these allowed sources (a \`catalog.schema\` allows any table in it, a \`catalog.schema.table\` only that table): ${list(input.allowedSources)}. Never propose a table outside them; if the data I need lives elsewhere, say that an administrator must add it to \`GRAPH_LAGOON_ENRICHMENT_SOURCES\`.`
+    allowedSources?.length
+      ? `Every entry's table must come from these allowed sources (a \`catalog.schema\` allows any table in it, a \`catalog.schema.table\` only that table): ${list(allowedSources)}. Never propose a table outside them; if the data I need lives elsewhere, say that an administrator must add it to \`GRAPH_LAGOON_ENRICHMENT_SOURCES\`.`
       : 'Tables must come from the sources the administrator allows; saving needs the "Create graph contexts" permission.'
   }
 - No query may read a table that is not in this list or the context's own tables, for anyone.
@@ -246,14 +275,7 @@ enrichment_tables:
     match_source: node_id     # or {kind: prop, name: <node property>}
     cardinality: many         # one: columns become node properties; many: a table in the inspector
     columns: [device_id, ip, seen_at]
-${providerExample(input.providers)}${tableSourceExample(input.tableProviders)}\`\`\`
+${providerExample(providers)}${tableSourceExample(tableProviders)}\`\`\`
 
-## What is configured now
-
-${input.currentYaml.trim() ? `Keep these unless I ask otherwise, and answer with the whole list:\n\n\`\`\`yaml\n${input.currentYaml.trim()}\n\`\`\`` : 'Nothing yet.'}
-
-## What I want
-
-<Describe here what you want on the edges or the nodes, and which Databricks tables hold it.>
-`;
+`
 }

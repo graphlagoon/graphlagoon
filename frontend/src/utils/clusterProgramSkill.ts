@@ -76,48 +76,12 @@ export function metricList(metrics: SkillMetric[], emptyText: string): string {
  * Build the cluster-program skill prompt from the current graph's metadata.
  * The output is plain text (Markdown) meant to be copied into an LLM chat.
  */
-export function buildClusterProgramSkill(input: ClusterProgramSkillInput): string {
-  const { nodeTypes, edgeTypes, nodeProperties, edgeProperties } = input
-  const nodeMetrics = input.nodeMetrics ?? []
-  const edgeMetrics = input.edgeMetrics ?? []
-  const program = input.program ?? null
-  const pending = input.pendingEnrichments ?? []
-  const pendingNote = pending.length
-    ? `
-**Not listed above:** the properties added by ${pending.length === 1 ? 'the enrichment' : 'the enrichments'} ${pending.map((l) => `"${l}"`).join(', ')}, which ${pending.length === 1 ? 'has' : 'have'} not run on the loaded graph. Ask me for their names if the program needs them.
-`
-    : ''
-
-  const intro = program
-    ? `You are helping me change an existing **cluster program** for Graph Lagoon Studio.
-A cluster program is a small JavaScript snippet that groups nodes of a graph into
-clusters. Its current definition is in "The program to change" below. I will paste
-your answer into the tool's **Import JSON** box, which fills the program editor.
-
-**Start by asking me what I want to change** before rewriting anything.`
-    : `You are helping me write a **cluster program** for Graph Lagoon Studio. A cluster
-program is a small JavaScript snippet that groups nodes of a graph into clusters.
-I will paste your answer into the tool's **Import JSON** box, which fills the
-program editor (name, code and parameters) in one go.
-
-I don't know exactly what I want yet, so **start by asking me questions** (see the
-"How to help me" section at the end) before writing any code.`
-
-  const current = program
-    ? `
-## The program to change
-
-\`\`\`json
-${JSON.stringify(program, null, 2)}
-\`\`\`
-`
-    : ''
-
-  return `# Task: ${program ? 'change' : 'write'} a "cluster program" for a graph visualization tool
-
-${intro}
-
-## How a cluster program runs
+/**
+ * The parts of the cluster-program prompt that describe the tool, not this
+ * graph: shared by the "Ask an AI" prompt and the MCP guide agents read
+ * (agentGuides.ts).
+ */
+export const CLUSTER_PROGRAM_RUNTIME = `## How a cluster program runs
 
 - Your code runs as the **body of a function** that receives a single \`context\`
   object. These variables are already destructured and in scope:
@@ -194,29 +158,9 @@ Each cluster object supports these fields:
   network or storage) and must finish within 10 seconds or it is stopped.
 - Return plain data only (strings, numbers, arrays, objects) — no functions.
 
-## This graph's metadata (use these real values)
+`
 
-**Node types (${nodeTypes.length}):**
-${bulletList(nodeTypes, 'no nodes loaded yet')}
-
-**Edge / relationship types (${edgeTypes.length}):**
-${bulletList(edgeTypes, 'no edges loaded yet')}
-
-**Node properties (available under \`node.properties\`):**
-${propertyList(nodeProperties, 'none declared')}
-
-**Edge properties (available under \`edge.properties\`):**
-${propertyList(edgeProperties, 'none declared')}
-${pendingNote}
-Properties marked "added by enrichment" arrive a moment after the graph loads.
-
-**Node metrics (session-computed, via \`metric('<name>', node.node_id)\`):**
-${metricList(nodeMetrics, 'none computed in this session')}
-
-**Edge metrics (session-computed, via \`metric('<name>', edge.edge_id)\`):**
-${metricList(edgeMetrics, 'none computed in this session')}
-
-## Answer format — ONE JSON object
+export const CLUSTER_PROGRAM_ANSWER_FORMAT = `## Answer format — ONE JSON object
 
 \`\`\`js
 {
@@ -247,8 +191,9 @@ run ask for its value first; give a default when a sensible one exists.
 
 Set \`wait_for_enrichment\` to true when the code reads a property that enrichment
 adds: the automatic run after a query then waits for those values.
-${current}
-## Worked example (group nodes by their type)
+`
+
+export const CLUSTER_PROGRAM_EXAMPLE = `## Worked example (group nodes by their type)
 
 \`\`\`js
 // Group nodes by node_type, one cluster per type
@@ -277,7 +222,73 @@ byType.forEach((nodeIds, nodeType) => {
 return clusters;
 \`\`\`
 
-## How to help me
+`
+
+export function buildClusterProgramSkill(input: ClusterProgramSkillInput): string {
+  const { nodeTypes, edgeTypes, nodeProperties, edgeProperties } = input
+  const nodeMetrics = input.nodeMetrics ?? []
+  const edgeMetrics = input.edgeMetrics ?? []
+  const program = input.program ?? null
+  const pending = input.pendingEnrichments ?? []
+  const pendingNote = pending.length
+    ? `
+**Not listed above:** the properties added by ${pending.length === 1 ? 'the enrichment' : 'the enrichments'} ${pending.map((l) => `"${l}"`).join(', ')}, which ${pending.length === 1 ? 'has' : 'have'} not run on the loaded graph. Ask me for their names if the program needs them.
+`
+    : ''
+
+  const intro = program
+    ? `You are helping me change an existing **cluster program** for Graph Lagoon Studio.
+A cluster program is a small JavaScript snippet that groups nodes of a graph into
+clusters. Its current definition is in "The program to change" below. I will paste
+your answer into the tool's **Import JSON** box, which fills the program editor.
+
+**Start by asking me what I want to change** before rewriting anything.`
+    : `You are helping me write a **cluster program** for Graph Lagoon Studio. A cluster
+program is a small JavaScript snippet that groups nodes of a graph into clusters.
+I will paste your answer into the tool's **Import JSON** box, which fills the
+program editor (name, code and parameters) in one go.
+
+I don't know exactly what I want yet, so **start by asking me questions** (see the
+"How to help me" section at the end) before writing any code.`
+
+  const current = program
+    ? `
+## The program to change
+
+\`\`\`json
+${JSON.stringify(program, null, 2)}
+\`\`\`
+`
+    : ''
+
+  return `# Task: ${program ? 'change' : 'write'} a "cluster program" for a graph visualization tool
+
+${intro}
+
+${CLUSTER_PROGRAM_RUNTIME}## This graph's metadata (use these real values)
+
+**Node types (${nodeTypes.length}):**
+${bulletList(nodeTypes, 'no nodes loaded yet')}
+
+**Edge / relationship types (${edgeTypes.length}):**
+${bulletList(edgeTypes, 'no edges loaded yet')}
+
+**Node properties (available under \`node.properties\`):**
+${propertyList(nodeProperties, 'none declared')}
+
+**Edge properties (available under \`edge.properties\`):**
+${propertyList(edgeProperties, 'none declared')}
+${pendingNote}
+Properties marked "added by enrichment" arrive a moment after the graph loads.
+
+**Node metrics (session-computed, via \`metric('<name>', node.node_id)\`):**
+${metricList(nodeMetrics, 'none computed in this session')}
+
+**Edge metrics (session-computed, via \`metric('<name>', edge.edge_id)\`):**
+${metricList(edgeMetrics, 'none computed in this session')}
+
+${CLUSTER_PROGRAM_ANSWER_FORMAT}${current}
+${CLUSTER_PROGRAM_EXAMPLE}## How to help me
 ${program ? `
 I want to change the program above. **Do NOT rewrite it immediately.** First ask
 me what should change (the grouping, a parameter, the right-click behaviour…),

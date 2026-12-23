@@ -20,7 +20,8 @@
     "e2e:integration": "playwright test --config e2e/playwright.integration.config.ts",
     "e2e:integration:headed": "playwright test --config e2e/playwright.integration.config.ts --headed",
     "screenshots": "playwright test --config e2e/screenshots/playwright.screenshots.config.ts",
-    "perf-report": "tsx e2e/perf-report.ts"
+    "perf-report": "tsx e2e/perf-report.ts",
+    "agent-guides": "UPDATE_AGENT_GUIDES=1 vitest run src/utils/__tests__/agentGuides.test.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.0",

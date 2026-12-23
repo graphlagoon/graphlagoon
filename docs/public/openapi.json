@@ -7874,6 +7874,67 @@
         }
       }
     },
+    "/graphlagoon/api/org/agent-guides": {
+      "get": {
+        "tags": [
+          "org"
+        ],
+        "summary": "List Agent Guides",
+        "description": "The guides an AI agent reads before writing a look, label templates, icons, cluster\nprograms, custom metrics, right-click actions or enrichments: `[{topic, title, summary}]`.\nThe same text as the \"Ask an AI\" prompts, without a graph's metadata.",
+        "operationId": "org_list_agent_guides",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/org/agent-guides/{topic}": {
+      "get": {
+        "tags": [
+          "org"
+        ],
+        "summary": "Get Agent Guide",
+        "description": "One guide: `{topic, title, summary, markdown}`.",
+        "operationId": "org_get_agent_guide",
+        "parameters": [
+          {
+            "name": "topic",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Topic"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/org/config-schema/{kind}": {
       "get": {
         "tags": [

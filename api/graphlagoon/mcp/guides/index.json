@@ -1,0 +1,37 @@
+[
+  {
+    "topic": "labels",
+    "title": "Label templates",
+    "summary": "The text on nodes and edges and in tooltips: placeholders, modifiers, dates, conditionals (textFormat)."
+  },
+  {
+    "topic": "look",
+    "title": "Looks: colors, icons, labels, layout, sizing",
+    "summary": "The style-preset block a look is made of: colors and icons per type, textFormat, layout, visual mapping, property visibility, and the icon names."
+  },
+  {
+    "topic": "icons",
+    "title": "Icon names",
+    "summary": "Every icon name the canvas can draw; any other name draws nothing."
+  },
+  {
+    "topic": "cluster-programs",
+    "title": "Cluster programs",
+    "summary": "JavaScript that groups nodes into clusters: what it receives, what it returns, its parameters."
+  },
+  {
+    "topic": "custom-metrics",
+    "title": "Custom metrics",
+    "summary": "JavaScript evaluated per node or edge that yields a number, text or flag: inputs, sandbox, examples."
+  },
+  {
+    "topic": "context-menu-actions",
+    "title": "Right-click actions",
+    "summary": "Context-menu actions: open a URL, copy text, run a query template or a table source, show a table, show the same value."
+  },
+  {
+    "topic": "enrichment-tables",
+    "title": "Enrichments",
+    "summary": "A context's enrichment_tables: authorized tables, node lookups, enrichment queries over graph_edges/graph_nodes, providers and table sources."
+  }
+]
