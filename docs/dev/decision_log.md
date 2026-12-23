@@ -14844,3 +14844,4 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
   - `oauth_grants` and `oauth_clients` in `CLEARABLE_TABLES`;
   - audited `DELETE /api/admin/oauth-clients/{id}` and consent approve; deny is exempt;
   - the *OAuth clients (DCR)* list in the Agent tokens tab.
+**Mounted elsewhere (same day):** asked where everything lands when a host mounts the app at `/viz` next to its own `/mcp`. The dev-mode default issuer was fixed at `/graphlagoon`; it now follows `mount_prefix`. `mount_mcp(public_prefix=…)` and `add_mcp_oauth_routes` both set it, so call order does not matter. A warning is logged when the issuer's path differs from the mount. Test: `test_mounted_at_viz_beside_the_hosts_own_mcp` (the host's `/mcp` is untouched, root and mount discovery agree, the full flow under `/viz`). Docs: a `/viz` path table and "The host already has its own `/mcp`" in `agents-mcp-oauth.md`.

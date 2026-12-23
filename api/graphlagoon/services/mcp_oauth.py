@@ -68,13 +68,25 @@ def _sha(value: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+# Where the app is served (the mount prefix), for the dev-mode default issuer.
+# Set by mount_mcp from create_app / create_mountable_app(mount_prefix=...).
+_public_prefix = "/graphlagoon"
+
+
+def set_public_prefix(prefix: str) -> None:
+    global _public_prefix
+    clean = (prefix or "").strip("/")
+    _public_prefix = f"/{clean}" if clean else ""
+
+
 def issuer_url(settings=None) -> str:
     """The authorization server's issuer: the app's public base URL with its
-    mount prefix, no trailing slash."""
+    mount prefix, no trailing slash. Unset, in dev: localhost with the prefix
+    the app was mounted at (``mount_prefix``)."""
     settings = settings or get_settings()
     if settings.mcp_oauth_issuer_url:
         return settings.mcp_oauth_issuer_url.rstrip("/")
-    return f"http://localhost:{settings.port}/graphlagoon"
+    return f"http://localhost:{settings.port}{_public_prefix}"
 
 
 def issuer_identifier(settings=None) -> str:
