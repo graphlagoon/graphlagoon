@@ -57,7 +57,7 @@ TASK_STATES = ("open", "done", "cancelled")
 HANDOFF_FIELDS = ("done", "uncertain", "missing")
 _CLAIM_FIELDS = ("claimed_by", "claimed_until")
 # Kinds a closed case still takes: follow-ups outlive the decision.
-FREEZE_EXEMPT = frozenset({"task"})
+FREEZE_EXEMPT = frozenset({"task", "message"})
 
 
 def _invalid(message: str) -> InvestigationError:
@@ -132,6 +132,12 @@ def active_claim(value: dict, now: Optional[datetime] = None) -> Optional[dict]:
     if not until or value.get("state") != "open" or datetime.fromisoformat(until) <= (now or datetime.now()):
         return None
     return {**value["claimed_by"], "until": until}
+
+
+def _refuse_message(row: Any) -> None:
+    """What was said stays said (``case_messages`` has its own rules)."""
+    if row.kind == "message":
+        raise InvestigationError(409, "MESSAGE_IMMUTABLE", "A message does not change: answer it, or resolve its thread")
 
 
 def _refuse_if_claimed(row: Any) -> None:
@@ -309,6 +315,7 @@ async def update_annotation(
         row = await _row(session, investigation_id, annotation_id)
         if kind is not None and row.kind != kind:
             raise InvestigationError(404, "ANNOTATION_NOT_FOUND", f"No {kind} with id '{annotation_id}'")
+        _refuse_message(row)
         _guard(inv, row.kind)
         if not _agent_may_edit(row):
             if row.kind == "task":
@@ -381,6 +388,7 @@ async def delete_annotation(investigation_id: UUID, user_email: str, annotation_
     async with _session() as session:
         inv = await load_case(session, investigation_id, user_email, "write")
         row = await _row(session, investigation_id, annotation_id)
+        _refuse_message(row)
         _guard(inv, row.kind)
         if row.kind == "task" and not _agent_may_edit_task(row):
             raise InvestigationError(403, "TASK_NOT_YOURS", "An agent removes only the tasks it wrote or that are assigned to it")
@@ -457,6 +465,8 @@ async def _apply_status(session, inv, investigation_id: UUID, user_email: str, r
         raise InvestigationError(
             409, "PROPOSAL_NEEDS_DECISION", "A proposal is taken up by recording the decision (proposal_id); reject it otherwise"
         )
+    if row.kind == "message" and user_email != row.author_email:
+        raise InvestigationError(403, "NOT_YOUR_WORDS", f"Only {row.author_email} confirms what an agent relayed for them")
     now = datetime.now()
     await update_row(session, TABLE, row, status=status, confirmed_by=user_email, confirmed_at=now)
     if status == "confirmed":
@@ -478,6 +488,10 @@ async def _apply_status(session, inv, investigation_id: UUID, user_email: str, r
         session, investigation_id, user_email, f"{row.kind}.{status}",
         {"annotation_id": str(annotation_id), "targets": row.targets, "value": row.value, "author_email": row.author_email},
     )
+    if row.kind != "message":
+        from graphlagoon.services.case_messages import settle_target
+
+        await settle_target(session, investigation_id, user_email, annotation_id)
 
 
 # ---------------------------------------------------------------------------

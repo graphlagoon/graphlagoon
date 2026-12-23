@@ -37,7 +37,7 @@ GROUPS: list[tuple[str, list[str]]] = [
     ("Contexts and sources", ["list_contexts", "describe_context", "query_context", "query_source"]),
     ("Queries and tables", ["run_query", "join_tables", "compare_tables", "promote_tables"]),
     ("Annotations and evidence", ["annotate", "group", "list_annotations", "pin_evidence"]),
-    ("Tasks", ["my_inbox", "list_tasks", "claim_task", "add_task", "update_task"]),
+    ("Tasks and messages", ["my_inbox", "list_messages", "post_message", "list_tasks", "claim_task", "add_task", "update_task"]),
     ("Graph and entities", ["get_graph", "get_entity", "list_entity_actions", "run_entity_action", "find_entity_cases"]),
     ("Analyses", ["run_analysis"]),
     ("Reports and decisions", ["render_report", "propose_decision", "decide_case"]),

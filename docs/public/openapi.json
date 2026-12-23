@@ -7093,6 +7093,451 @@
         }
       }
     },
+    "/graphlagoon/api/investigations/{investigation_id}/messages": {
+      "get": {
+        "tags": [
+          "annotations & tasks"
+        ],
+        "summary": "List Messages",
+        "description": "The case's threads, open first. `target`: an item, annotation or entity id. `mine`: the ones\nthat wait for you or where you wrote. `waiting_for` says whose turn it is.",
+        "operationId": "annotations_tasks_list_messages",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Mine"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "resolved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CaseThread"
+                  },
+                  "title": "Response Annotations Tasks List Messages"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "annotations & tasks"
+        ],
+        "summary": "Post Message",
+        "description": "Ask, answer (`reply_to`) or take a position (`stance`) on the case or on something in it.\nA position is information: it confirms nothing. Answers the whole thread.",
+        "operationId": "annotations_tasks_post_message",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseThread"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/investigations/{investigation_id}/messages/{message_id}/state": {
+      "post": {
+        "tags": [
+          "annotations & tasks"
+        ],
+        "summary": "Set Thread State",
+        "description": "Resolve a thread or open it again. An agent closes only the threads it opened.",
+        "operationId": "annotations_tasks_set_thread_state",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadState"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseThread"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/investigations/{investigation_id}/collaboration": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Get Collaboration",
+        "description": "What needs you on this case, the agents that acted on it (and what each is on now) and the\nartifacts that got a version `since`.",
+        "operationId": "cases_get_collaboration",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollaborationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/investigations/{investigation_id}/items/{item_id}/history": {
+      "get": {
+        "tags": [
+          "case items"
+        ],
+        "summary": "Get Item History",
+        "description": "One item's life, newest first: versions and what each was made from, positions and messages,\npins, reviews and the decisions that used it; plus what it rests on and what rests on it.",
+        "operationId": "case_items_get_item_history",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/investigations/{investigation_id}/items/{item_id}/check-sources": {
+      "post": {
+        "tags": [
+          "case items"
+        ],
+        "summary": "Check Item Sources",
+        "description": "\"Still valid\": you checked the latest version against the newer versions of its sources, so it\nis no longer out of date. Recorded with your name; what it was made from does not change.\n\n**People only**: an agent token gets 403 `AGENT_FORBIDDEN` (a person says an outdated item still holds; an agent redoes it).",
+        "operationId": "case_items_check_item_sources",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/investigations/{investigation_id}/decisions/{decision_id}/story": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Get Decision Story",
+        "description": "How a decision was reached: each version it rests on and, back from there, what that was made\nfrom, who made it, who disagreed, what was asked and answered; and the checks an auditor does.",
+        "operationId": "cases_get_decision_story",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          },
+          {
+            "name": "decision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Decision Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/investigations/{investigation_id}/graph": {
       "get": {
         "tags": [
@@ -9748,6 +10193,169 @@
         ],
         "title": "BriefUpdate"
       },
+      "CaseAgent": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "for": {
+            "type": "string",
+            "title": "For"
+          },
+          "versions": {
+            "type": "integer",
+            "title": "Versions",
+            "default": 0
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At"
+          },
+          "working": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Working"
+          }
+        },
+        "type": "object",
+        "required": [
+          "for",
+          "last_at"
+        ],
+        "title": "CaseAgent"
+      },
+      "CaseMessage": {
+        "properties": {
+          "author_kind": {
+            "type": "string",
+            "enum": [
+              "human",
+              "agent"
+            ],
+            "title": "Author Kind",
+            "default": "human"
+          },
+          "author_email": {
+            "type": "string",
+            "title": "Author Email"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "confirmed",
+              "rejected"
+            ],
+            "title": "Status",
+            "default": "confirmed"
+          },
+          "stance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "agree",
+                  "disagree"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance"
+          },
+          "item_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Version"
+          },
+          "to_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "human",
+                  "agent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Kind"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          },
+          "relayed": {
+            "type": "boolean",
+            "title": "Relayed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "author_email",
+          "id",
+          "text",
+          "at"
+        ],
+        "title": "CaseMessage"
+      },
       "CaseQuerySpec": {
         "properties": {
           "text": {
@@ -9789,6 +10397,85 @@
         ],
         "title": "CaseQuerySpec",
         "description": "A saved query of the case: text with ``:name`` parameters declared like a\nquery template's, run against ``context_id`` for a table or a graph."
+      },
+      "CaseThread": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "resolved"
+            ],
+            "title": "State",
+            "default": "open"
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageAuthor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaitingFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/CaseMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "messages",
+          "last_at"
+        ],
+        "title": "CaseThread"
       },
       "CaseTypeAction": {
         "properties": {
@@ -10604,6 +11291,39 @@
           "cleared"
         ],
         "title": "ClearEnvironmentResponse"
+      },
+      "CollaborationResponse": {
+        "properties": {
+          "needs_you": {
+            "items": {
+              "$ref": "#/components/schemas/InboxNeed"
+            },
+            "type": "array",
+            "title": "Needs You"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/CaseAgent"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ItemChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "needs_you",
+          "agents",
+          "changes"
+        ],
+        "title": "CollaborationResponse",
+        "description": "``GET /api/investigations/{id}/collaboration``."
       },
       "ColumnConfig": {
         "properties": {
@@ -14172,21 +14892,16 @@
       },
       "InboxEntry": {
         "properties": {
-          "investigation_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Investigation Id"
-          },
-          "case_title": {
-            "type": "string",
-            "title": "Case Title"
-          },
           "type": {
             "type": "string",
             "enum": [
+              "disagreement",
+              "question",
+              "relayed",
+              "answer",
               "task",
-              "outdated",
               "decision_proposal",
+              "outdated",
               "suggestions"
             ],
             "title": "Type"
@@ -14252,16 +14967,259 @@
             },
             "type": "array",
             "title": "Sources"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "about": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/Position"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "annotation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annotation"
+          },
+          "investigation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Investigation Id"
+          },
+          "case_title": {
+            "type": "string",
+            "title": "Case Title"
           }
         },
         "type": "object",
         "required": [
+          "type",
+          "id",
           "investigation_id",
-          "case_title",
+          "case_title"
+        ],
+        "title": "InboxEntry"
+      },
+      "InboxNeed": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "disagreement",
+              "question",
+              "relayed",
+              "answer",
+              "task",
+              "decision_proposal",
+              "outdated",
+              "suggestions"
+            ],
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "overdue": {
+            "type": "boolean",
+            "title": "Overdue",
+            "default": false
+          },
+          "claimed_by": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed By"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/OutdatedSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "about": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/Position"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "annotation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annotation"
+          }
+        },
+        "type": "object",
+        "required": [
           "type",
           "id"
         ],
-        "title": "InboxEntry"
+        "title": "InboxNeed"
       },
       "InboxResponse": {
         "properties": {
@@ -15147,6 +16105,71 @@
         },
         "type": "object",
         "title": "InvestigationUpdate"
+      },
+      "ItemChange": {
+        "properties": {
+          "author_kind": {
+            "type": "string",
+            "enum": [
+              "human",
+              "agent"
+            ],
+            "title": "Author Kind",
+            "default": "human"
+          },
+          "author_email": {
+            "type": "string",
+            "title": "Author Email"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "from_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Version"
+          },
+          "to_version": {
+            "type": "integer",
+            "title": "To Version"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "author_email",
+          "item_id",
+          "title",
+          "to_version",
+          "at"
+        ],
+        "title": "ItemChange"
       },
       "ItemPinRequest": {
         "properties": {
@@ -16368,6 +17391,127 @@
         "title": "MenuActionTarget",
         "description": "The clicked node or edge. ``id`` is the datasource's id (on a case canvas,\nthe source node id, not the unified one); ``properties`` feed bindings the\ncaller did not resolve itself."
       },
+      "MessageAuthor": {
+        "properties": {
+          "author_kind": {
+            "type": "string",
+            "enum": [
+              "human",
+              "agent"
+            ],
+            "title": "Author Kind",
+            "default": "human"
+          },
+          "author_email": {
+            "type": "string",
+            "title": "Author Email"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "author_email"
+        ],
+        "title": "MessageAuthor"
+      },
+      "MessageCreate": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "reply_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          },
+          "stance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "agree",
+                  "disagree"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance"
+          },
+          "relayed": {
+            "type": "boolean",
+            "title": "Relayed",
+            "default": false
+          },
+          "resolve": {
+            "type": "boolean",
+            "title": "Resolve",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "MessageCreate",
+        "examples": [
+          {
+            "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11",
+            "text": "Can the bank confirm the refund?",
+            "to": "ana@example.com"
+          },
+          {
+            "stance": "disagree",
+            "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11",
+            "text": "The refund of 12 Mar is missing"
+          }
+        ]
+      },
       "MetricDefinition": {
         "properties": {
           "id": {
@@ -17121,6 +18265,76 @@
           "group_name"
         ],
         "title": "PermissionRuleOut"
+      },
+      "Position": {
+        "properties": {
+          "author_kind": {
+            "type": "string",
+            "enum": [
+              "human",
+              "agent"
+            ],
+            "title": "Author Kind",
+            "default": "human"
+          },
+          "author_email": {
+            "type": "string",
+            "title": "Author Email"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "stance": {
+            "type": "string",
+            "enum": [
+              "agree",
+              "disagree"
+            ],
+            "title": "Stance"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "item_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Version"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "author_email",
+          "stance",
+          "text",
+          "at",
+          "thread_id"
+        ],
+        "title": "Position",
+        "description": "The latest stance of one author on something (on a version, for an item)."
       },
       "PrecomputedGraphData": {
         "properties": {
@@ -19805,6 +21019,23 @@
         "type": "object",
         "title": "TextFormatState"
       },
+      "ThreadState": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "resolved"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "ThreadState"
+      },
       "TraceRequest": {
         "properties": {
           "seed_edge_ids": {
@@ -20087,6 +21318,57 @@
         "type": "object",
         "title": "ViewportState",
         "description": "The camera of a saved exploration: where it stood, what it looked at, the\northographic zoom and the view mode it was captured in. ``center_x`` /\n``center_y`` are the legacy fields older explorations carry; nothing reads them."
+      },
+      "WaitingFor": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "human",
+              "agent"
+            ],
+            "title": "Kind"
+          },
+          "who": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Who"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "answered": {
+            "type": "boolean",
+            "title": "Answered",
+            "default": false
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "since"
+        ],
+        "title": "WaitingFor"
       }
     },
     "securitySchemes": {

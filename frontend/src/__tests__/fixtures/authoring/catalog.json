@@ -1263,7 +1263,7 @@
   },
   {
    "name": "get_case",
-   "summary": "Case summary: status and stage, its case type (label, outcomes, actions, fields, stages, notice, playbook, and ``contexts``: where the data for this kind of case lives, ids for describe_context), its fields and ``missing_fields`` (required ones still empty: no decision or proposal without them), tags, settings (vocabularies), agent_suggest_kinds (the kinds of your writes that arrive as suggestions here: item kinds such as note, document, table and annotation kinds such as role, tag), deadline, the decisions so far (outcome, targets, review, hash), the confirmed roles and the counts of items, suggestions and entities."
+   "summary": "Case summary: status and stage, its case type (label, outcomes, actions, fields, stages, notice, playbook, and ``contexts``: where the data for this kind of case lives, ids for describe_context), its fields and ``missing_fields`` (required ones still empty: no decision or proposal without them), tags, settings (vocabularies), agent_suggest_kinds (the kinds of your writes that arrive as suggestions here: item kinds such as note, document, table and annotation kinds such as role, tag), deadline, the decisions so far (outcome, targets, review, hash), the confirmed roles and the counts of items, suggestions, open message threads and entities."
   },
   {
    "name": "get_case_type",
@@ -1322,6 +1322,10 @@
    "summary": "The case material: items of kind graph | table | query | document | note with author, status (suggested | confirmed | rejected), latest version and pins."
   },
   {
+   "name": "list_messages",
+   "summary": "What agents and people said on the case, as threads (open first), each with its messages, positions (stance, and the item version it holds for) and ``waiting_for`` (whose turn it is)."
+  },
+  {
    "name": "list_tasks",
    "summary": "Your work: tasks assigned to agents under this token's name (or to any agent) across the cases you read, oldest due first, each with its case."
   },
@@ -1332,6 +1336,10 @@
   {
    "name": "pin_evidence",
    "summary": "Pin a version of an item as evidence (immutable; the current one by default; a live exploration is frozen first)."
+  },
+  {
+   "name": "post_message",
+   "summary": "Ask, answer or take a position; optional, when it helps."
   },
   {
    "name": "promote_tables",

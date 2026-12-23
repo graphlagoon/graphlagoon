@@ -10,6 +10,7 @@ the rest for agent tokens; binary content never reaches an agent (it reads
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal, Optional
 from urllib.parse import quote
 from uuid import UUID
@@ -29,7 +30,11 @@ from graphlagoon.models.schemas import (
     BriefUpdate,
     InvestigationCreate,
     InvestigationDecisionCreate,
+    CaseThread,
+    CollaborationResponse,
     InboxResponse,
+    MessageCreate,
+    ThreadState,
     InvestigationEventCreate,
     InvestigationEventResponse,
     InvestigationPage,
@@ -55,7 +60,7 @@ from graphlagoon.models.schemas import (
     TablePromoteRequest,
     TraceRequest,
 )
-from graphlagoon.services import audit, case_annotations, case_inbox, case_items, case_queries, case_tables
+from graphlagoon.services import audit, case_annotations, case_inbox, case_items, case_messages, case_story, case_queries, case_tables
 from graphlagoon.services import cases as service
 from graphlagoon.services import investigation_exports as exports
 from graphlagoon.services import investigation_storage as storage
@@ -871,6 +876,93 @@ async def set_annotations_status(investigation_id: UUID, data: AnnotationStatusB
 # ---------------------------------------------------------------------------
 # Graph, analyses, journal, brief, search
 # ---------------------------------------------------------------------------
+
+
+@router.get("/{investigation_id}/messages", tags=["annotations & tasks"], response_model=list[CaseThread])
+async def list_messages(
+    investigation_id: UUID,
+    request: Request,
+    target: Optional[str] = None,
+    mine: bool = False,
+    state: Optional[Literal["open", "resolved"]] = None,
+    since: Optional[datetime] = None,
+):
+    """The case's threads, open first. `target`: an item, annotation or entity id. `mine`: the ones
+    that wait for you or where you wrote. `waiting_for` says whose turn it is."""
+    try:
+        return await case_messages.list_threads(
+            investigation_id, get_current_user(request), target, mine, state, since.replace(tzinfo=None) if since else None
+        )
+    except service.InvestigationError as exc:
+        raise _http(exc)
+
+
+@router.post("/{investigation_id}/messages", tags=["annotations & tasks"], response_model=CaseThread, status_code=201)
+async def post_message(investigation_id: UUID, data: MessageCreate, request: Request):
+    """Ask, answer (`reply_to`) or take a position (`stance`) on the case or on something in it.
+    A position is information: it confirms nothing. Answers the whole thread."""
+    try:
+        return await case_messages.post(investigation_id, get_current_user(request), **data.model_dump())
+    except service.InvestigationError as exc:
+        raise _http(exc)
+
+
+@router.post(
+    "/{investigation_id}/messages/{message_id}/state", tags=["annotations & tasks"], response_model=CaseThread
+)
+async def set_thread_state(investigation_id: UUID, message_id: UUID, data: ThreadState, request: Request):
+    """Resolve a thread or open it again. An agent closes only the threads it opened."""
+    try:
+        return await case_messages.change_state(investigation_id, get_current_user(request), message_id, data.state)
+    except service.InvestigationError as exc:
+        raise _http(exc)
+
+
+@router.get("/{investigation_id}/collaboration", tags=["cases"], response_model=CollaborationResponse)
+async def get_collaboration(investigation_id: UUID, request: Request, since: Optional[datetime] = None):
+    """What needs you on this case, the agents that acted on it (and what each is on now) and the
+    artifacts that got a version `since`."""
+    try:
+        return await case_story.collaboration(
+            investigation_id, get_current_user(request), since.replace(tzinfo=None) if since else None
+        )
+    except service.InvestigationError as exc:
+        raise _http(exc)
+
+
+@router.get("/{investigation_id}/items/{item_id}/history", tags=["case items"])
+async def get_item_history(investigation_id: UUID, item_id: UUID, request: Request):
+    """One item's life, newest first: versions and what each was made from, positions and messages,
+    pins, reviews and the decisions that used it; plus what it rests on and what rests on it."""
+    try:
+        return await case_story.item_history(investigation_id, get_current_user(request), item_id)
+    except service.InvestigationError as exc:
+        raise _http(exc)
+
+
+@router.post(
+    "/{investigation_id}/items/{item_id}/check-sources",
+    tags=["case items"],
+    response_model=ItemResponse,
+    dependencies=[Depends(forbid_agents)],
+)
+async def check_item_sources(investigation_id: UUID, item_id: UUID, request: Request):
+    """"Still valid": you checked the latest version against the newer versions of its sources, so it
+    is no longer out of date. Recorded with your name; what it was made from does not change."""
+    try:
+        return await case_story.check_sources(investigation_id, get_current_user(request), item_id)
+    except service.InvestigationError as exc:
+        raise _http(exc)
+
+
+@router.get("/{investigation_id}/decisions/{decision_id}/story", tags=["cases"])
+async def get_decision_story(investigation_id: UUID, decision_id: str, request: Request):
+    """How a decision was reached: each version it rests on and, back from there, what that was made
+    from, who made it, who disagreed, what was asked and answered; and the checks an auditor does."""
+    try:
+        return await case_story.decision_story(investigation_id, get_current_user(request), decision_id)
+    except service.InvestigationError as exc:
+        raise _http(exc)
 
 
 @router.get("/{investigation_id}/graph", tags=["graph & analysis"])

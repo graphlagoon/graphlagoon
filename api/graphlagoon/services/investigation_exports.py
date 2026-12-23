@@ -22,7 +22,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from graphlagoon.services import case_annotations, case_items
+from graphlagoon.services import case_annotations, case_items, case_story
 from graphlagoon.services import cases as service
 from graphlagoon.utils.csv_safe import to_csv
 
@@ -67,6 +67,7 @@ async def package(investigation_id: UUID, user_email: str) -> dict:
         if DOSSIER_TAG in i["tags"] and i["latest"]
     ]
     checks = await service.verify_decisions(investigation_id, user_email)
+    stories = [await case_story.decision_story(investigation_id, user_email, d["id"]) for d in case["decisions"]]
     trace_methods = [
         {"item_id": i["id"], "title": i["title"], "method": (i["provenance"] or {}).get("params")}
         for i in items
@@ -87,6 +88,8 @@ async def package(investigation_id: UUID, user_email: str) -> dict:
                 )
             },
             "decisions": case["decisions"],
+            # How each was reached: what it rests on, who made it, who disagreed, what was asked.
+            "stories": stories,
             # Each decision's hash recomputed from the journal and its evidence; None without decisions.
             "integrity": {"decisions": checks, "verified": all(c["verified"] for c in checks) if checks else None},
             "roles": roles,
