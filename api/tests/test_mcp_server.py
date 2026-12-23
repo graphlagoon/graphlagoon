@@ -912,7 +912,7 @@ async def test_two_agents_work_one_case_and_disagree(env):
             await _tool(tracer, "post_message", investigation_id=cid, reply_to=asked["id"], resolve=True)
             assert (await _tool(tracer, "get_case", investigation_id=cid))["open_threads"] == 0  # agreeing leaves nothing open
             threads = await _tool(reviewer, "list_messages", investigation_id=cid, target=trace["id"])
-            assert {t["messages"][0]["stance"] for t in threads["threads"]} == {"agree", "disagree"}
+            assert {t["stance"] for t in threads["threads"]} == {"agree", "disagree"}
             later = (datetime.now().astimezone() + timedelta(minutes=5)).astimezone(timezone.utc)
             assert (await _tool(tracer, "list_messages", investigation_id=cid, since=later.isoformat()))["threads"] == []
             soon = (datetime.now().astimezone() - timedelta(minutes=5)).astimezone(timezone.utc)

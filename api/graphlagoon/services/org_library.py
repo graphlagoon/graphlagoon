@@ -66,6 +66,7 @@ SEED: dict[str, dict[str, str]] = {
             "working the case end to end from Claude Code (or any MCP client) until a person decides",
             "Start with `my_inbox`: your open tasks, your work that went out of date, and what waits for the person you "
             "act for (tell them; never answer for them). Take a task with `claim_task` before starting it.",
+            "Before asking what someone may have answered, `search_messages` (every case you read).",
             "Know the org: `get_case_type` (the types, then the case's own: vocabulary, outcomes, actions, fields) "
             "and `get_playbook` (the library: playbooks, report templates, saved mappings).",
             "Open the case with `get_case`, or open one for an alert with `create_case` (case_type, fields, "

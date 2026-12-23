@@ -47,6 +47,22 @@ export function threadTitle(t: CaseThread): string {
   return first.length > 90 ? `${first.slice(0, 87).trimEnd()}…` : first;
 }
 
+/** Where a discussion says `query` (any case): around the first match, or '' when only its title does; null when nowhere. */
+export function matchIn(t: CaseThread, query: string): { by: CaseMessage; text: string } | null {
+  const q = query.trim().replace(/\s+/g, ' ').toLowerCase();
+  if (!q) return null;
+  for (const m of t.messages) {
+    const at = m.text.toLowerCase().indexOf(q);
+    if (at < 0) continue;
+    let start = Math.max(0, at - 60);
+    let end = Math.min(m.text.length, at + q.length + 100);
+    while (start > 0 && !/\s/.test(m.text[start - 1])) start--; // whole words: never half an account number
+    while (end < m.text.length && !/\s/.test(m.text[end])) end++;
+    return { by: m, text: `${start ? '…' : ''}${m.text.slice(start, end).trim()}${end < m.text.length ? '…' : ''}` };
+  }
+  return threadTitle(t).toLowerCase().includes(q) ? { by: t.messages[0], text: '' } : null;
+}
+
 export interface ThreadComment {
   message: CaseMessage;
   depth: number;

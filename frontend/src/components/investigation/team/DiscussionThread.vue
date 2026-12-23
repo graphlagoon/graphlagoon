@@ -15,6 +15,8 @@ import { personLabel } from '@/utils/caseAuthor';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { formatDate, formatRelative } from '@/utils/format';
 import { commentTree, positionsOn, samePerson, threadTitle, turnLabel } from '@/utils/caseTeam';
+import { api } from '@/services/api';
+import { downloadBlob } from '@/utils/portableExport';
 import AuthorAvatar from './AuthorAvatar.vue';
 import AuthorTag from './AuthorTag.vue';
 import StanceTag from './StanceTag.vue';
@@ -94,6 +96,11 @@ function answer(m: CaseMessage) {
   replyTo.value = m.id === props.thread.id ? null : m.id;
   void nextTick(() => box.value?.focus());
 }
+const download = () =>
+  act(async () => {
+    const { blob, filename } = await api.downloadDiscussions(store.current!.id, 'md', props.thread.id);
+    downloadBlob(filename, blob);
+  }, 'Could not download the discussion');
 const decide = (status: 'confirmed' | 'rejected') => act(() => store.setAnnotationStatus(suggestion.value!.id, status), 'Could not decide the suggestion');
 </script>
 
@@ -103,6 +110,7 @@ const decide = (status: 'confirmed' | 'rejected') => act(() => store.setAnnotati
       <button class="ct-link" data-testid="discussion-back" @click="emit('close')">← Discussions</button>
       <span class="spacer"></span>
       <span class="ct-tag" :class="TONES[turn.tone]" data-testid="thread-turn">{{ turn.text }}</span>
+      <button class="ct-link" title="Download this discussion as Markdown" data-testid="thread-download" @click="download">Download</button>
       <button v-if="turn.tone === 'stale' && canWrite" class="btn btn-outline btn-sm" :disabled="busy" data-testid="thread-pass-on" @click="post({ text: 'Can another agent take this?', to: 'agents' })">Give to another agent</button>
       <button v-if="canWrite && !suggestion" class="btn btn-outline btn-sm" :disabled="busy" data-testid="thread-state" @click="act(() => team.setState(thread, thread.state === 'open' ? 'resolved' : 'open'), 'Could not change the discussion')">
         {{ thread.state === 'open' ? 'Close discussion' : 'Open again' }}

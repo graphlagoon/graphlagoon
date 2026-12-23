@@ -920,6 +920,19 @@ async def put_brief(
 # ---------------------------------------------------------------------------
 
 
+def snippet_of(text: str, needle: str) -> Optional[str]:
+    """The text around the first ``needle`` (any case), or None."""
+    at = text.lower().find(needle.lower())
+    if at < 0:
+        return None
+    start, end = max(0, at - 60), min(len(text), at + 100)
+    while start > 0 and not text[start - 1].isspace():  # whole tokens: never half an identifier
+        start -= 1
+    while end < len(text) and not text[end].isspace():
+        end += 1
+    return text[start:end]
+
+
 async def search(investigation_id: UUID, user_email: str, q: str, limit: int = 50) -> list[dict]:
     """shortcut: Python ``in`` over the latest text blobs; FTS/ILIKE in Postgres is F5."""
     needle = (q or "").strip().lower()
@@ -942,14 +955,9 @@ async def search(investigation_id: UUID, user_email: str, q: str, limit: int = 5
             if where is None and latest[0] is not None and latest[0].text_blob_key and await sources_readable(item, user_email, readable):
                 data = await storage.load(latest[0].text_blob_key)
                 text = data.decode("utf-8") if data else ""
-                at = text.lower().find(needle)
-                if at >= 0:
-                    start, end = max(0, at - 60), min(len(text), at + 100)
-                    while start > 0 and not text[start - 1].isspace():  # whole tokens: never half an identifier
-                        start -= 1
-                    while end < len(text) and not text[end].isspace():
-                        end += 1
-                    where, snippet = "text", text[start:end]
+                found = snippet_of(text, needle)
+                if found is not None:
+                    where, snippet = "text", found
             if where is not None:
                 hits.append({**serialize_item(item, versions.get(item.id, [])), "match": where, "snippet": snippet})
                 if len(hits) >= limit:

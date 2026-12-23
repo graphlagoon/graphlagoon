@@ -34,6 +34,7 @@ from graphlagoon.models.schemas import (
     CollaborationResponse,
     InboxResponse,
     MessageCreate,
+    MessageSearchResponse,
     SourcesCheck,
     ThreadState,
     InvestigationEventCreate,
@@ -61,7 +62,7 @@ from graphlagoon.models.schemas import (
     TablePromoteRequest,
     TraceRequest,
 )
-from graphlagoon.services import audit, case_annotations, case_inbox, case_items, case_messages, case_story, case_queries, case_tables
+from graphlagoon.services import audit, case_annotations, case_inbox, case_items, case_message_search, case_messages, case_story, case_queries, case_tables
 from graphlagoon.services import cases as service
 from graphlagoon.services import investigation_exports as exports
 from graphlagoon.services import investigation_storage as storage
@@ -153,6 +154,22 @@ async def list_tasks(
     ``mine``: a person's are assigned to them; an agent's are assigned to agents
     under its token name (or to any agent)."""
     return await case_annotations.list_tasks(get_current_user(request), mine, state, overdue, limit)
+
+
+@router.get("/messages/search", tags=["annotations & tasks"], response_model=MessageSearchResponse)
+async def search_messages(
+    request: Request,
+    q: str = Query(min_length=1, max_length=200),
+    investigation_id: Optional[UUID] = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """What was said in the cases you read (or in one), newest first: messages whose text or
+    discussion title contains `q` (any case, any part of a word), with the text around it."""
+    try:
+        return await case_message_search.search(get_current_user(request), q, investigation_id, limit, offset)
+    except service.InvestigationError as exc:
+        raise _http(exc)
 
 
 @router.get("/inbox", tags=["annotations & tasks"], response_model=InboxResponse)
@@ -293,6 +310,18 @@ async def reopen_investigation(investigation_id: UUID, request: Request):
     return inv
 
 
+def _download(out) -> Response:
+    return Response(
+        content=out.data,
+        media_type=out.media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(out.filename)}",
+            "X-Content-Type-Options": "nosniff",
+            "X-Content-SHA256": out.sha256,
+        },
+    )
+
+
 @router.get("/{investigation_id}/export", tags=["cases"], dependencies=[Depends(forbid_agents)])
 async def export_investigation(
     investigation_id: UUID,
@@ -314,15 +343,7 @@ async def export_investigation(
         sha256=out.sha256,
         size_bytes=len(out.data),
     )
-    return Response(
-        content=out.data,
-        media_type=out.media_type,
-        headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(out.filename)}",
-            "X-Content-Type-Options": "nosniff",
-            "X-Content-SHA256": out.sha256,
-        },
-    )
+    return _download(out)
 
 
 @router.post("/{investigation_id}/share", tags=["cases"], dependencies=[Depends(forbid_agents)])
@@ -911,6 +932,34 @@ async def post_message(investigation_id: UUID, data: MessageCreate, request: Req
     A position is information: it confirms nothing. Answers the whole thread."""
     try:
         return await case_messages.post(investigation_id, get_current_user(request), **data.model_dump())
+    except service.InvestigationError as exc:
+        raise _http(exc)
+
+
+@router.get("/{investigation_id}/messages/export", tags=["cases"], dependencies=[Depends(forbid_agents)])
+async def export_messages(
+    investigation_id: UUID,
+    request: Request,
+    format: Literal["md", "json"] = "md",
+    thread: Optional[UUID] = None,
+):
+    """The case's discussions (or one, by its id) as a file: Markdown to read, JSON to process.
+    Human only and audited, like the case export."""
+    user_email = get_current_user(request)
+    try:
+        out = await case_message_search.export(investigation_id, user_email, format, str(thread) if thread else None)
+    except service.InvestigationError as exc:
+        raise _http(exc)
+    await _record(user_email, AuditAction.INVESTIGATION_EXPORT, investigation_id, format=f"discussions.{format}",
+                  sha256=out.sha256, size_bytes=len(out.data))
+    return _download(out)
+
+
+@router.get("/{investigation_id}/messages/{message_id}", tags=["annotations & tasks"], response_model=CaseThread)
+async def get_thread(investigation_id: UUID, message_id: UUID, request: Request):
+    """One discussion whole, by its id or by any of its messages'."""
+    try:
+        return await case_messages.get_thread(investigation_id, get_current_user(request), message_id)
     except service.InvestigationError as exc:
         raise _http(exc)
 

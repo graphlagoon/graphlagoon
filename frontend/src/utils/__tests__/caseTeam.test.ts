@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardOrder, commentTree, laneMarks, positionsOn, threadTitle, originGraph, samePerson, turnLabel } from '@/utils/caseTeam';
+import { boardOrder, commentTree, laneMarks, matchIn, positionsOn, threadTitle, originGraph, samePerson, turnLabel } from '@/utils/caseTeam';
 
 const NOW = Date.parse('2026-12-23T12:00:00');
 const thread = (waiting_for: unknown, state = 'open', resolved_by: unknown = null) => ({ id: 't', state, waiting_for, resolved_by, messages: [], last_at: '' }) as any;
@@ -65,6 +65,12 @@ describe('discussions', () => {
     expect(t({ title: 'Owners' })).toBe('Owners');
     expect(t({})).toBe('One owner?');
     expect(threadTitle({ messages: [msg('1', { text: 'x'.repeat(200) })] } as any)).toHaveLength(88);
+  });
+  it('finds what was said, whole words around it, or in the title', () => {
+    const t = { title: 'Phones', messages: [msg('1', { text: `${'word '.repeat(30)}415 555-0100 ${'tail '.repeat(40)}` })] } as any;
+    expect(matchIn(t, '555-01')!.text).toMatch(/^…word .*415 555-0100 tail .*tail…$/);
+    expect(matchIn(t, 'PHONES')!.text).toBe('');
+    expect(matchIn(t, 'nowhere')).toBeNull();
   });
   it('puts each message under the one it answers, keeps orphans and stops indenting', () => {
     const chain = ['b', 'c', 'd', 'e', 'f', 'g'].map((id, i, all) => msg(id, { parent: i ? all[i - 1] : 'a' }));

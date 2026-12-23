@@ -1,4 +1,4 @@
-import type { CaseCollaboration, CaseThread, DecisionStory, ItemHistory, PostMessageRequest } from '@/types/caseTeam';
+import type { CaseCollaboration, CaseThread, DecisionStory, ItemHistory, MessageHit, PostMessageRequest } from '@/types/caseTeam';
 import axios, { type AxiosInstance } from 'axios';
 import type { GraphOverlay } from '@/utils/graphOverlay';
 import type {
@@ -1093,6 +1093,18 @@ class ApiService {
 
   async postCaseMessage(id: string, body: PostMessageRequest): Promise<CaseThread> {
     return (await this.client.post(`/api/investigations/${id}/messages`, body)).data;
+  }
+
+  /** What was said in every case the person reads, newest first. */
+  async searchCaseMessages(q: string, offset = 0): Promise<{ hits: MessageHit[]; more: boolean }> {
+    return (await this.client.get('/api/investigations/messages/search', { params: { q, offset } })).data;
+  }
+
+  /** The case's discussions, or one, as a file. */
+  async downloadDiscussions(id: string, format: 'md' | 'json', threadId?: string): Promise<{ blob: Blob; filename: string }> {
+    const response = await this.client.get(`/api/investigations/${id}/messages/export`, { params: { format, thread: threadId }, responseType: 'blob' });
+    const match = /filename\*=UTF-8''([^;]+)/.exec(response.headers['content-disposition'] ?? '');
+    return { blob: response.data, filename: match ? decodeURIComponent(match[1]) : `discussions-${id.slice(0, 8)}.${format}` };
   }
 
   async setCaseThreadState(id: string, messageId: string, state: 'open' | 'resolved'): Promise<CaseThread> {
