@@ -189,7 +189,18 @@ describe('CaseItemsPanel', () => {
     expect(queryByTestId('compose-note')).toBeNull()
   })
 
+  it('removing asks first: cancelling keeps the item', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false) // confirmAction falls back to it without the dialog host
+    const { getByTestId } = render(CaseItemsPanel, { props: { canEdit: true } })
+    await fireEvent.click(getByTestId('item-remove-t1'))
+    await flushPromises()
+    expect(ask.mock.calls[0][0]).toContain('Remove “KYC” from the case?')
+    expect(api.deleteInvestigationItem).not.toHaveBeenCalled()
+    expect(getByTestId('item-t1')).toBeTruthy()
+  })
+
   it('removing is undone from the toast or from "Removed"; a rejection can be undone too (UX-1)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
     const store = useInvestigationStore()
     vi.mocked(api.restoreInvestigationItem).mockImplementation(async (_i, id) => ({ ...ITEMS.find((x) => x.id === id), deleted_at: null }) as any)
     vi.mocked(api.reopenInvestigationItem).mockImplementation(async (_i, id) => ({ ...ITEMS.find((x) => x.id === id), status: 'suggested' }) as any)

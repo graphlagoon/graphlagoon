@@ -7,6 +7,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { api } from '@/services/api';
 import { usePermissions } from '@/composables/usePermissions';
+import { confirmAction } from '@/composables/useConfirm';
 import { getErrorMessage } from '@/utils/errorMessage';
 import type { AgentToken } from '@/types/admin';
 import type { Investigation } from '@/types/investigation';
@@ -83,7 +84,16 @@ function createToken() {
   }, 'Failed to create the token');
 }
 
-function revoke(token: AgentToken) {
+async function revoke(token: AgentToken) {
+  const ok = await confirmAction({
+    title: `Revoke “${token.name}”?`,
+    message: token.kind === 'oauth'
+      ? 'The client is cut off at once. To connect again it has to ask, and you approve it again.'
+      : 'Any agent using it is cut off at once. A revoked token cannot be turned back on: you would create a new one.',
+    confirmLabel: 'Revoke',
+    danger: true,
+  });
+  if (!ok) return;
   run(async () => {
     await api.revokeAgentToken(token.id);
     tokens.value = tokens.value.map((t) => (t.id === token.id ? { ...t, active: false } : t));

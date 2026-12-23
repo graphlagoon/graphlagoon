@@ -241,8 +241,8 @@ node's Origin tab), with **← Case** to come back. **Edit** changes the title,
 description and tags; ↑ ↓ move it among the items of its kind. **Edit text**
 saves a note or markdown document as a new version, **Upload new version**
 does the same for a file; **Versions** lists every version to preview,
-download or pin with a label. Removing an item is undone from the toast or
-from **Removed** at the end of the list, and a rejected suggestion can be
+download or pin with a label. Removing an item (its **×**) asks first; it
+is still undone from the toast or from **Removed** at the end of the list, and a rejected suggestion can be
 reopened; the short ids (G1, D2, E3…) never move. The material's search also
 looks inside files, notes and documents, with a snippet of the match.
 

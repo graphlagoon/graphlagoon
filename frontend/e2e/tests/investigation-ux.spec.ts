@@ -119,11 +119,13 @@ test.describe('Investigation workspace UX (UX-1)', () => {
     await page.goto('/investigations/inv-u');
     await expect(page.getByTestId('item-d-1')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('item-remove-d-1').click();
+    await page.getByTestId('confirm-dialog-accept').click();
     await expect(page.getByTestId('item-d-1')).toHaveCount(0);
     await page.getByTestId('toast-action-undo').click();
     await expect(page.getByTestId('item-d-1')).toBeVisible();
 
     await page.getByTestId('item-remove-d-2').click();
+    await page.getByTestId('confirm-dialog-accept').click();
     await expect(page.getByTestId('item-d-2')).toHaveCount(0);
     await page.getByTestId('items-removed').getByRole('button', { name: /Removed/ }).click();
     await page.getByTestId('item-restore-d-2').click();
