@@ -3092,6 +3092,9 @@ class WaitingFor(BaseModel):
     kind: AuthorKind
     #: An e-mail, an agent's name, or null for any agent.
     who: Optional[str] = None
+    #: The person that agent acts for, when it is known.
+    for_: Optional[str] = Field(default=None, alias="for")
+    model_config = ConfigDict(populate_by_name=True)
     since: datetime
     answered: bool = False
     #: When the agent it waits for was shown it.
@@ -3113,7 +3116,7 @@ class CaseThread(BaseModel):
 class MessageCreate(BaseModel):
     model_config = ConfigDict(json_schema_extra={"examples": [
         {"text": "Can the bank confirm the refund?", "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11", "to": "ana@example.com"},
-        {"text": "The refund of 12 Mar is missing", "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11", "stance": "disagree"},
+        {"text": "The refund of 12 Mar is missing", "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11", "stance": "disagree", "item_version": 1},
     ]})
 
     text: str = Field(min_length=1, max_length=4000)
@@ -3122,9 +3125,17 @@ class MessageCreate(BaseModel):
     #: An e-mail, an agent's name, `agents` (any agent) or `person` (the one an agent acts for).
     to: Optional[str] = Field(default=None, max_length=255)
     stance: Optional[Literal["agree", "disagree"]] = None
+    #: The version of the item the stance is about, as you read it (409 when it moved on); an agent must give it.
+    item_version: Optional[int] = Field(default=None, ge=1)
     #: An agent answering with what the person it acts for told it outside the app.
     relayed: bool = False
     resolve: bool = False
+
+
+class SourcesCheck(BaseModel):
+    """The versions of the sources the person looked at: 409 when one moved on meanwhile."""
+
+    sources: list[SourceRef] = Field(default_factory=list, max_length=200)
 
 
 class ThreadState(BaseModel):

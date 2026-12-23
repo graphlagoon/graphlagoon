@@ -398,7 +398,8 @@ async def _sources(session, investigation_id: UUID, based_on: Optional[list], ow
             raise InvestigationError(422, "INVALID_SOURCE", f"based_on names '{source_id}', which is not an item of this case")
         if source.id == own_id:
             raise InvestigationError(422, "INVALID_SOURCE", "A version is not based on its own item: its earlier versions are its history")
-        if version is not None and not 0 <= version <= source.current_version:
+        # Version 0 is a live item: only while it has none.
+        if version is not None and not min(1, source.current_version) <= version <= source.current_version:
             raise InvestigationError(422, "INVALID_SOURCE", f"“{source.title}” has no version {version}")
         out[str(source_id)] = {"item_id": str(source_id), "version": source.current_version if version is None else version}
     return list(out.values())

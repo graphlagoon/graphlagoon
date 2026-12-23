@@ -7463,6 +7463,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SourcesCheck"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -17483,6 +17500,18 @@
             ],
             "title": "Stance"
           },
+          "item_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Version"
+          },
           "relayed": {
             "type": "boolean",
             "title": "Relayed",
@@ -17506,6 +17535,7 @@
             "to": "ana@example.com"
           },
           {
+            "item_version": 1,
             "stance": "disagree",
             "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11",
             "text": "The refund of 12 Mar is missing"
@@ -19649,6 +19679,21 @@
         "title": "SourceRef",
         "description": "A version of another item of the case; the current one when ``version`` is omitted."
       },
+      "SourcesCheck": {
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRef"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "title": "SourcesCheck",
+        "description": "The versions of the sources the person looked at: 409 when one moved on meanwhile."
+      },
       "StylePreset": {
         "properties": {
           "preset_version": {
@@ -21339,6 +21384,17 @@
               }
             ],
             "title": "Who"
+          },
+          "for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "For"
           },
           "since": {
             "type": "string",

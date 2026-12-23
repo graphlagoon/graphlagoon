@@ -1,0 +1,62 @@
+/* Agents and people on a case (components/investigation/team): the same tags and authors
+   in the summary, an item's history, the origin, the journal by agent, messages and the story. */
+.ct-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+  background: var(--color-bg-muted);
+  color: var(--color-text-muted);
+}
+
+.ct-tag.disagree { background: #fef2f2; color: #b91c1c; }
+.ct-tag.agree { background: #f0fdf4; color: var(--color-success-text); }
+.ct-tag.ask { background: #eff6ff; color: #1d4ed8; }
+.ct-tag.old { background: var(--color-suggested-bg); color: var(--color-suggested-fg); }
+.ct-tag.work { background: var(--color-agent-subtle); color: var(--color-agent); }
+
+.ct-author {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  align-items: center;
+  gap: 4px;
+  font-weight: var(--font-semibold);
+  color: var(--color-agent);
+}
+
+.ct-author.human { color: var(--color-text); }
+.ct-author svg { flex: none; }
+.ct-author small { overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: var(--font-normal); color: var(--color-text-muted); }
+.ct-muted { margin: 0; font-size: 12px; color: var(--color-text-muted); }
+.ct-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+.ct-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+}
+
+.ct-list { margin: 0; padding: 0; list-style: none; }
+
+.ct-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.ct-link:hover { text-decoration: underline; }
+.ct-link.title { font-size: 13px; font-weight: var(--font-semibold); color: var(--color-text); }

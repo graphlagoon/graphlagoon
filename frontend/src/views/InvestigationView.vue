@@ -68,6 +68,8 @@ import AgentsIndicator from '@/components/investigation/AgentsIndicator.vue'; //
 import CaseSettingsDrawer from '@/components/investigation/CaseSettingsDrawer.vue';
 import EntityPage from '@/components/investigation/EntityPage.vue';
 import ItemViewer from '@/components/investigation/ItemViewer.vue';
+import ItemOrigin from '@/components/investigation/team/ItemOrigin.vue';
+import { useCaseTeamStore } from '@/stores/caseTeam';
 import CaseDossier from '@/components/investigation/CaseDossier.vue';
 import ShareDialog from '@/components/investigation/ShareDialog.vue';
 import AddItemsPopover from '@/components/investigation/AddItemsPopover.vue'; // F3: popover replaces the modal
@@ -114,6 +116,7 @@ const mode = computed<'canvas' | 'dossier'>(() => (route.query.mode === 'dossier
  */
 const router = useRouter();
 const itemViewer = useItemViewerStore();
+const team = useCaseTeamStore();
 let viewerPushed = false;
 const viewerQuery = (query: LocationQuery) => ({
   itemId: typeof query.view === 'string' && query.view ? query.view : null,
@@ -183,8 +186,8 @@ const timelineTab = ref<TimelineTab>(initialStrip.tab);
 const timelineCollapsed = ref(initialStrip.collapsed);
 watch([timelineTab, timelineCollapsed], ([tab, collapsed]) => {
   try {
-    // An analysis result is not something to reopen on the next visit.
-    localStorage.setItem(STRIP_KEY, JSON.stringify({ tab: tab === 'result' ? 'timeline' : tab, collapsed }));
+    // Neither an analysis result nor messages (the next case may have none) reopen on the next visit.
+    localStorage.setItem(STRIP_KEY, JSON.stringify({ tab: tab === 'result' || tab === 'messages' ? 'timeline' : tab, collapsed }));
   } catch {
     /* storage blocked */
   }
@@ -763,6 +766,17 @@ function openSuggestions() {
   if (mode.value === 'dossier') void router.push({ query: {} });
 }
 
+function openStrip(tab: TimelineTab) {
+  timelineTab.value = tab;
+  timelineCollapsed.value = false;
+}
+
+/** A thread, from the summary or an item: read where all of them are. */
+function openThread(id: string) {
+  team.openThreadId = id;
+  openStrip('messages');
+}
+
 function openJournal() {
   timelineTab.value = 'activity';
   timelineCollapsed.value = false;
@@ -826,6 +840,7 @@ onUnmounted(() => {
           <div class="center">
             <!-- The reader takes the canvas's place: the material and the inspector stay at hand. -->
             <ItemViewer v-if="itemViewer.target && store.current" docked :can-edit="canEdit" />
+            <ItemOrigin v-if="team.originOpen" :selected-id="activeItem?.id" @select="selectItem" @close="team.originOpen = false" />
             <div v-if="store.graphItems.length" class="strip">
               <CaseGraphChips
                 :paint-by-group="paintByGroup"
@@ -973,6 +988,9 @@ onUnmounted(() => {
             @path-from="analysisBar?.startPath($event)"
             @open-details="showDetailModal = true"
             @focus-item="focusItem"
+            @open-thread="openThread"
+            @open-tab="openStrip"
+            @decide="onDecide"
           />
         </div>
 

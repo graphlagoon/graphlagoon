@@ -453,11 +453,12 @@ async def _journal_exploration_change(user: str, exploration_id: UUID, title: st
 
 
 def _when(value: Any) -> Optional[datetime]:
-    if isinstance(value, datetime):
-        return value.replace(tzinfo=None)
+    """Naive local time, as the rows are stored; an instant with a zone is converted."""
     if isinstance(value, str) and value:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
-    return None
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if not isinstance(value, datetime):
+        return None
+    return value.astimezone().replace(tzinfo=None) if value.tzinfo else value
 
 
 async def _changes(investigation_id: UUID, user: str, since: Optional[str]) -> dict:
@@ -1871,13 +1872,15 @@ def build_server():
     @tool("post_message")
     async def post_message(ctx: Context, investigation_id: UUID, text: Optional[str] = None, target: Optional[str] = None,
                            reply_to: Optional[UUID] = None, to: Optional[str] = None, stance: Optional[str] = None,
-                           relayed: bool = False, resolve: bool = False) -> dict:
+                           item_version: Optional[int] = None, relayed: bool = False, resolve: bool = False) -> dict:
         """Ask, answer or take a position; optional, when it helps. ``to``: "person"
         (the one you act for), an e-mail, an agent's name, or "agents" (any).
         ``target``: the item, annotation or entity it is about. ``reply_to``
         answers a thread. ``stance`` agree | disagree says what you think of the
         target as it is now, with the reason in ``text``: say it when you
-        checked it; it is information, a person still confirms. An answer to
+        checked it, with the ``item_version`` you read when it is about an item
+        (ITEM_CHANGED: there is a newer one, look at that); it is information, a
+        person still confirms. An answer to
         your question comes in my_inbox the next time: nobody is woken up, so go
         on with what does not depend on it. ``resolve`` closes a thread you
         opened (alone with ``reply_to``, or with a last ``text``). ``relayed``:
@@ -1891,7 +1894,7 @@ def build_server():
             return _out(await _call(case_messages.change_state(investigation_id, user, reply_to, "resolved")))
         if target and not reply_to and not _is_uuid(target):
             target = resolve_uid(await _graph(investigation_id, user), target)
-        return _out(await _call(case_messages.post(investigation_id, user, text, target, reply_to, to, stance, relayed, resolve)))
+        return _out(await _call(case_messages.post(investigation_id, user, text, target, reply_to, to, stance, item_version, relayed, resolve)))
 
     @tool("claim_task")
     async def claim_task(ctx: Context, investigation_id: UUID, task_id: UUID, minutes: int = 30) -> dict:

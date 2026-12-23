@@ -6,7 +6,8 @@ others) with its own rules, so it is written only here:
 
   targets = [] (the case) | [one item, annotation or entity id]
   value = {text, reply_to?, to_kind?: human|agent, to?: e-mail | agent name (None: any agent),
-           stance?: agree|disagree, item_version?, relayed?, read_by?: {agent name: at},
+           to_for?: the person that agent acts for,
+           stance?: agree|disagree, item_version?, relayed?, read_by?: [{name, for, at}],
            state: open|resolved, resolved_by?, resolved_at? (the root's)}
 
 - One level of replies: answering an answer answers its root. A reply takes the root's target.
@@ -42,10 +43,11 @@ def author(row: Any) -> dict:
 
 
 def _key(row: Any) -> tuple:
-    """Who speaks: the agent (its token), or the person, also when an agent relayed their words."""
-    if (row.value or {}).get("relayed"):
+    """Who speaks: the person, also when an agent relayed their words; or the agent, by its name and
+    the person it acts for (two people's agents may share a name; a renewed token is the same agent)."""
+    if row.author_kind != "agent" or (row.value or {}).get("relayed"):
         return ("human", row.author_email)
-    return ("agent", str(row.agent_token_id)) if row.author_kind == "agent" else ("human", row.author_email)
+    return ("agent", row.agent_name or str(row.agent_token_id), row.author_email)
 
 
 def _message(row: Any) -> dict:
@@ -58,23 +60,44 @@ def _message(row: Any) -> dict:
 
 
 def _waiting_for(root: Any, replies: list) -> Optional[dict]:
-    """Whose turn it is: whom the last message was for, or whoever asked."""
+    """Whose turn it is. A question stays with whom it was asked until they answer (or the asker,
+    or a person, passes it on): someone else's opinion does not answer for them."""
     if (root.value or {}).get("state") == "resolved":
         return None
-    said = [root, *(r for r in replies if r.status == "confirmed")]
-    last = said[-1]
-    value = last.value or {}
-    if value.get("to_kind"):
-        kind, who = value["to_kind"], value.get("to")
-    elif _key(last) != _key(root):
-        kind, who = ("agent", root.agent_name) if root.author_kind == "agent" else ("human", root.author_email)
-    else:
-        kind, who = (root.value or {}).get("to_kind"), (root.value or {}).get("to")
-    if not kind:
+
+    def named(row: Any) -> Optional[tuple]:
+        v = row.value or {}
+        return (v["to_kind"], v.get("to"), v.get("to_for")) if v.get("to_kind") else None
+
+    asker = _key(root)
+    back = ("agent", root.agent_name, root.author_email) if asker[0] == "agent" else ("human", root.author_email, None)
+    turn, since, answered = named(root), root, False
+    for r in replies:
+        if r.status != "confirmed":
+            continue
+        speaker = _key(r)
+        addressed = turn is not None and turn[0] == speaker[0] and turn[1] in (None, speaker[1]) and (
+            speaker[0] == "human" or turn[2] in (None, speaker[2])
+        )
+        may_answer = turn is None or addressed or (speaker[0] == "human" and turn[0] == "agent")
+        if named(r) and (may_answer or speaker == asker or speaker[0] == "human"):
+            turn, since, answered = named(r), r, True
+        elif speaker == asker:
+            if turn == back:  # they were answered and came back: the question is with the other again
+                turn, since, answered = named(root), r, True
+        elif may_answer:
+            turn, since, answered = back, r, True
+    if turn is None:
         return None
-    read = value.get("read_by") or {}
-    return {"kind": kind, "who": who, "since": last.created_at, "answered": last is not root,
-            "read_at": read.get(who) if who else next(iter(read.values()), None)}
+    kind, who, owner = turn
+    read = [x["at"] for x in (since.value or {}).get("read_by") or [] if who in (None, x["name"]) and owner in (None, x["for"])]
+    return {"kind": kind, "who": who, "for": owner, "since": since.created_at, "answered": answered,
+            "message_id": str(since.id), "read_at": read[0] if read else None}
+
+
+def starts_settled(message: dict) -> bool:
+    """Agreeing leaves nothing to settle."""
+    return message["stance"] == "agree" and not message["to_kind"]
 
 
 def threads_of(rows: list) -> list[dict]:
@@ -120,25 +143,40 @@ def is_for(waiting: Optional[dict], user_email: str, agent: Optional[dict]) -> b
     if waiting is None:
         return False
     if agent:
-        return waiting["kind"] == "agent" and waiting["who"] in (None, agent["name"])
+        return waiting["kind"] == "agent" and waiting["who"] in (None, agent["name"]) and waiting["for"] in (None, user_email)
     return waiting["kind"] == "human" and waiting["who"] == user_email
 
 
-async def mark_read(session, rows: list, threads: list[dict], user_email: str) -> None:
+async def _locked_rows(session, investigation_id: UUID) -> list:
+    """The case's annotations as they are now, with its messages held until the transaction ends:
+    whoever changes one (a reader's mark included) writes over what is there, not over what it saw."""
+    await service.advisory_lock(session, "messages", investigation_id)
+    if session is None:
+        return await service.list_rows(session, TABLE, investigation_id)
+    from sqlalchemy import select
+
+    model = service._model(TABLE)
+    found = await session.execute(
+        select(model).where(model.investigation_id == investigation_id).execution_options(populate_existing=True)
+    )
+    return list(found.scalars().all())
+
+
+async def mark_read(session, investigation_id: UUID, threads: list[dict], user_email: str) -> None:
     """An agent was shown what waits for it: people see it was read. Not journaled."""
     agent = get_current_actor()
     if not agent:
         return
-    by_id = {str(r.id): r for r in rows}
-    for t in threads:
-        if not is_for(t["waiting_for"], user_email, agent):
-            continue
-        row = by_id[[m for m in t["messages"] if m["status"] == "confirmed"][-1]["id"]]
-        read = (row.value or {}).get("read_by") or {}
-        if agent["name"] not in read:
-            now = datetime.now().isoformat()
-            await service.update_row(session, TABLE, row, value={**row.value, "read_by": {**read, agent["name"]: now}})
-            t["waiting_for"]["read_at"] = now
+    shown = {t["waiting_for"]["message_id"]: t for t in threads
+             if is_for(t["waiting_for"], user_email, agent) and not t["waiting_for"]["read_at"]}
+    if not shown:
+        return
+    now = datetime.now().isoformat()
+    for row in await _locked_rows(session, investigation_id):
+        if str(row.id) in shown:
+            read = [*((row.value or {}).get("read_by") or []), {"name": agent["name"], "for": user_email, "at": now}]
+            await service.update_row(session, TABLE, row, value={**row.value, "read_by": read})
+            shown[str(row.id)]["waiting_for"]["read_at"] = now
 
 
 async def list_threads(
@@ -157,7 +195,7 @@ async def list_threads(
 
         def wrote(t: dict) -> bool:
             return any(
-                m["agent_name"] == agent["name"] if agent else m["author_kind"] == "human" and m["author_email"] == user_email
+                (m["agent_name"], m["author_email"]) == (agent["name"], user_email) if agent else m["author_kind"] == "human" and m["author_email"] == user_email
                 for m in t["messages"]
             )
 
@@ -168,7 +206,7 @@ async def list_threads(
             and (since is None or t["last_at"] >= since)
             and (not mine or is_for(t["waiting_for"], user_email, agent) or wrote(t))
         ]
-        await mark_read(session, rows, threads, user_email)
+        await mark_read(session, investigation_id, threads, user_email)
         await service.commit(session)
         return threads
 
@@ -184,7 +222,10 @@ async def _recipient(session, inv: Any, to: Optional[str], user_email: str) -> d
     if to == "person":
         to = user_email
     if "@" not in to:
-        return {"to_kind": "agent", "to": to[:100]}
+        # Several people may have an agent of this name: the sender's own first, else the only one on the case.
+        owners = {e.actor_email for e in await service._list_events(session, inv.id) if e.agent_name == to}
+        owner = user_email if user_email in owners else next(iter(owners)) if len(owners) == 1 else None
+        return {"to_kind": "agent", "to": to[:100], **({"to_for": owner} if owner else {})}
     email = service.nominal_email(to)
     await service.group_shares_if_needed(email, inv.shares)
     if not service.can_read_case(inv, email):
@@ -241,6 +282,7 @@ async def post(
     reply_to: Optional[UUID] = None,
     to: Optional[str] = None,
     stance: Optional[str] = None,
+    item_version: Optional[int] = None,
     relayed: bool = False,
     resolve: bool = False,
 ) -> dict:
@@ -253,20 +295,28 @@ async def post(
     agent = get_current_actor()
     if relayed and not (agent and reply_to):
         raise _invalid("relayed is for an agent answering a question with what its person told it")
+    if relayed and resolve:
+        raise _invalid("A question closes after your person confirms what you relayed, not with it")
     if relayed and stance:
         raise _invalid("An agent does not take a position for its person: relay what they said, they take it in the app")
     async with service._session() as session:
         inv = await service.load_case(session, investigation_id, user_email, "write")
+        rows = await _locked_rows(session, investigation_id)
         root = None
         if reply_to is not None:
             root = await _root(session, investigation_id, reply_to)
-            await service.lock_row(session, root)
+            if resolve:  # before anything is written: memory mode has no rollback
+                _may_resolve(root, user_email)
             targets, version = await _target_of(session, root)
         else:
             targets, version = await _target(session, investigation_id, target)
         if stance and not targets:
             raise _invalid("A position is on something: give its target (an item, an annotation, an entity)")
-        rows = await service.list_rows(session, TABLE, investigation_id)
+        if stance and version and item_version != version:
+            if item_version is not None:
+                raise InvestigationError(409, "ITEM_CHANGED", f"The item is at version {version} now, not {item_version}: look at it before saying what you think of it")
+            if agent:
+                raise InvestigationError(409, "EXPECTED_VERSION_REQUIRED", f"Say which version you read (item_version): the item is at version {version}")
         if root is not None and sum(r.kind == KIND and (r.value or {}).get("reply_to") == str(root.id) for r in rows) >= MAX_THREAD - 1:
             raise InvestigationError(409, "THREAD_FULL", f"A thread holds {MAX_THREAD} messages: ask a person to settle it")
         value = {"text": text, **await _recipient(session, inv, to, user_email)}
@@ -277,7 +327,8 @@ async def post(
         if relayed:
             value["relayed"] = True
         if root is None:
-            value["state"] = "open"
+            # Agreeing leaves nothing to settle; anything else is open until someone closes it.
+            value["state"] = "resolved" if starts_settled({"stance": stance, "to_kind": value.get("to_kind")}) else "open"
         else:
             value["reply_to"] = str(root.id)
         row = await service.add_row(
@@ -289,7 +340,6 @@ async def post(
         if root is not None and (root.value or {}).get("state") == "resolved" and not resolve and not relayed:
             await set_state(session, investigation_id, user_email, root, "open")
         if resolve:
-            _may_resolve(root or row)
             await set_state(session, investigation_id, user_email, root or row, "resolved")
         if stance == "agree":  # who disagreed with an earlier version and agrees now has settled it
             for r in rows:
@@ -303,26 +353,29 @@ async def post(
 
 
 async def _target_of(session, root: Any) -> tuple[list[str], Optional[int]]:
-    """A reply's target is the root's, at the item's version now."""
+    """A reply's target is the root's, at the item's version now (it may have had none then)."""
     targets = list(root.targets or [])
-    if not targets or not (root.value or {}).get("item_version"):
-        return targets, None
-    item = await service.get_row(session, "case_items", UUID(targets[0]))
-    return targets, item.current_version if item is not None else None
+    try:
+        item = await service.get_row(session, "case_items", UUID(targets[0])) if targets else None
+    except ValueError:  # an entity
+        item = None
+    if item is not None and session is not None:
+        await session.refresh(item)
+    return targets, (item.current_version or None) if item is not None else None
 
 
-def _may_resolve(root: Any) -> None:
+def _may_resolve(root: Any, user_email: str) -> None:
     agent = get_current_actor()
-    if agent and str(root.agent_token_id) != str(agent["token_id"]):
+    if agent and (root.agent_name, root.author_email) != (agent["name"], user_email):
         raise InvestigationError(403, "THREAD_NOT_YOURS", "An agent closes only the threads it opened; answer it instead")
 
 
 async def change_state(investigation_id: UUID, user_email: str, message_id: UUID, state: str) -> dict:
     async with service._session() as session:
         await service.load_case(session, investigation_id, user_email, "write")
+        await _locked_rows(session, investigation_id)
         root = await _root(session, investigation_id, message_id)
-        await service.lock_row(session, root)
-        _may_resolve(root)
+        _may_resolve(root, user_email)
         if (root.value or {}).get("state") != state:
             await set_state(session, investigation_id, user_email, root, state)
         await service.commit(session)
@@ -331,7 +384,7 @@ async def change_state(investigation_id: UUID, user_email: str, message_id: UUID
 
 async def settle_target(session, investigation_id: UUID, user_email: str, annotation_id: UUID) -> None:
     """A person confirmed or rejected a suggestion: what was argued about it is settled."""
-    for r in await service.list_rows(session, TABLE, investigation_id):
+    for r in await _locked_rows(session, investigation_id):
         v = r.value or {}
         if r.kind == KIND and not v.get("reply_to") and v.get("state") == "open" and str(annotation_id) in (r.targets or []):
             await set_state(session, investigation_id, user_email, r, "resolved")

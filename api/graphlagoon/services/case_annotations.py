@@ -140,6 +140,11 @@ def _refuse_message(row: Any) -> None:
         raise InvestigationError(409, "MESSAGE_IMMUTABLE", "A message does not change: answer it, or resolve its thread")
 
 
+def _refuse_others_words(row: Any, user_email: str) -> None:
+    if row.kind == "message" and user_email != row.author_email:
+        raise InvestigationError(403, "NOT_YOUR_WORDS", f"Only {row.author_email} confirms what an agent relayed for them")
+
+
 def _refuse_if_claimed(row: Any) -> None:
     """An agent leaves alone a task another agent is on; a person moves it anyway."""
     actor, claim = get_current_actor(), active_claim(row.value or {})
@@ -321,12 +326,12 @@ async def update_annotation(
             if row.kind == "task":
                 raise InvestigationError(403, "TASK_NOT_YOURS", "An agent edits the tasks it wrote or that are assigned to it")
             raise InvestigationError(403, "ANNOTATION_NOT_YOURS", "An agent edits only what agents wrote; propose a change instead")
-        targets = [str(t) for t in changes.get("targets", row.targets) or []]
         given = changes.get("value") or {}
         if row.kind == "task":
             await lock_row(session, row)
             _refuse_if_claimed(row)
             given = {k: v for k, v in given.items() if k not in _CLAIM_FIELDS}
+        targets = [str(t) for t in changes.get("targets", row.targets) or []]
         value = {**(row.value or {}), **given}
         if row.kind == "task":
             value = _task_defaults(value)
@@ -422,6 +427,7 @@ async def set_status_many(investigation_id: UUID, user_email: str, annotation_id
         rows = [await _row(session, investigation_id, a) for a in dict.fromkeys(annotation_ids)]
         for row in rows:
             _guard(inv, row.kind)
+            _refuse_others_words(row, user_email)
             if row.kind == "decision_proposal" and status == "confirmed":
                 raise InvestigationError(
                     409, "PROPOSAL_NEEDS_DECISION", "A proposal is taken up by recording the decision (proposal_id); reject it otherwise"
@@ -465,8 +471,7 @@ async def _apply_status(session, inv, investigation_id: UUID, user_email: str, r
         raise InvestigationError(
             409, "PROPOSAL_NEEDS_DECISION", "A proposal is taken up by recording the decision (proposal_id); reject it otherwise"
         )
-    if row.kind == "message" and user_email != row.author_email:
-        raise InvestigationError(403, "NOT_YOUR_WORDS", f"Only {row.author_email} confirms what an agent relayed for them")
+    _refuse_others_words(row, user_email)
     now = datetime.now()
     await update_row(session, TABLE, row, status=status, confirmed_by=user_email, confirmed_at=now)
     if status == "confirmed":

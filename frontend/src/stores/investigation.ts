@@ -247,7 +247,7 @@ export const useInvestigationStore = defineStore('investigation', () => {
   const hypotheses = computed(() => annotations.value.filter((a) => a.kind === 'hypothesis'));
   const suggestions = computed(() => [
     ...items.value.filter((i) => i.status === 'suggested').map((i) => ({ kind: 'item' as const, item: i })),
-    ...annotations.value.filter((a) => a.status === 'suggested').map((a) => ({ kind: 'annotation' as const, annotation: a })),
+    ...annotations.value.filter((a) => a.status === 'suggested' && a.kind !== 'message').map((a) => ({ kind: 'annotation' as const, annotation: a })),
   ]);
   /** Pinned versions across items, oldest first: E1, E2, … */
   const evidence = computed(() =>

@@ -35,6 +35,7 @@ from graphlagoon.db.memory_store import InMemoryStore  # noqa: E402
 from graphlagoon.dev.seed import ADMIN_EMAIL  # noqa: E402
 from graphlagoon.dev.seed_investigations import MARKER, run_seed_investigations  # noqa: E402
 from graphlagoon.middleware import auth  # noqa: E402
+from graphlagoon.services import case_story  # noqa: E402
 from graphlagoon.services import case_items, investigation_storage  # noqa: E402
 from graphlagoon.services.blob_storage import LocalBlobStore  # noqa: E402
 from graphlagoon.services.case_graph import case_graph  # noqa: E402
@@ -76,7 +77,10 @@ async def test_seeds_the_four_scenarios_on_items_and_annotations_then_resets(in_
     stats = await run_seed_investigations("http://testserver", cases=6, chargebacks=3, log=quiet)
 
     seeded = [i for i in store.investigations.values() if MARKER in (i.description or "") and i.case_type != "chargeback_dispute"]
-    assert len(seeded) == 7 and stats.agent and stats.case_types  # the fraud ring brings its follow-up case
+    assert len(seeded) == 8 and stats.agent and stats.case_types  # + the ring's follow-up and the agents' case
+    team = next(i for i in seeded if i.title.startswith("Pass-through"))
+    needs = (await case_story.collaboration(team.id, team.owner_email))["needs_you"]
+    assert sorted(n["type"] for n in needs) == ["disagreement", "outdated", "question"]
     # The dev org's case types are data written by the superuser; every scenario uses one.
     assert {"fraud_ring", "credit_review", "insider_data_leak", "merchant_review", "chargeback_dispute"} <= set(store.case_types)
     assert {i.case_type for i in seeded} >= {"fraud_ring", "credit_review", "insider_data_leak", "merchant_review"}
@@ -140,8 +144,8 @@ async def test_seeds_the_four_scenarios_on_items_and_annotations_then_resets(in_
     assert brief["item"]["author_kind"] == "agent" and "FIFO" in brief["text"]
 
     again = await run_seed_investigations("http://testserver", cases=2, reset=True, log=quiet)
-    assert again.deleted == 10  # 7 cases (the ring brings its follow-up) + 3 disputes
-    assert len([i for i in store.investigations.values() if MARKER in (i.description or "")]) == 3  # + the ring follow-up
+    assert again.deleted == 11  # 8 cases (the ring brings its follow-up) + 3 disputes
+    assert len([i for i in store.investigations.values() if MARKER in (i.description or "")]) == 4  # + the ring follow-up and the agents' case
 
 
 @pytest.mark.asyncio
@@ -151,6 +155,6 @@ async def test_twenty_cases_as_documented_seed_without_errors(in_process):
     store = in_process
     stats = await run_seed_investigations("http://testserver", cases=20, chargebacks=0, log=lambda *_: None)
     seeded = [i for i in store.investigations.values() if MARKER in (i.description or "")]
-    assert stats.cases == len(seeded) == 21  # + the fraud ring's follow-up case
+    assert stats.cases == len(seeded) == 22  # + the fraud ring's follow-up case
     approved = [d for i in seeded for d in i.decisions or [] if d.get("review") == "approved"]
     assert approved and all(d.get("reviewed_by") != d["decided_by"] for d in approved)

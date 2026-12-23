@@ -17,6 +17,9 @@ BRUNO = "bruno@example.com"
 @pytest.fixture
 def say(client, case):  # noqa: F811
     def post(who, text, **body):
+        if "stance" in body and "item_version" not in body and body.get("target", ":").count("-") == 4:  # the version read just before
+            found = client.get(f"{case}/items/{body['target']}", headers=h(OWNER))
+            body = {**body, "item_version": found.json()["current_version"]} if found.status_code == 200 else body
         r = client.post(f"{case}/messages", json={"text": text, **body}, headers=who)
         return r.json() if r.status_code == 201 else code(r)
 
@@ -76,7 +79,7 @@ def test_a_position_holds_for_its_version_and_confirms_nothing(client, case, age
     assert inbox(tracer)["for_you"] == []  # said about v1
     say(reviewer, "Now it is there", target=doc["id"], stance="agree")
     threads = client.get(f"{case}/messages", headers=h(OWNER)).json()
-    assert {t["messages"][0]["stance"]: t["state"] for t in threads} == {"disagree": "resolved", "agree": "open"}
+    assert {t["messages"][0]["stance"]: t["state"] for t in threads} == {"disagree": "resolved", "agree": "resolved"}
     history = client.get(f"{case}/items/{doc['id']}/history", headers=h(OWNER)).json()
     assert [(p["stance"], p["item_version"]) for p in history["positions"]] == [("agree", 2)]
     assert client.get(f"{case}/items/{doc['id']}", headers=h(OWNER)).json()["status"] == doc["status"]
@@ -227,3 +230,108 @@ def test_a_reader_reads_and_a_stranger_does_not(client, case, agent, say):  # no
     page = client.get(f"{case}/collaboration", headers=h(BRUNO)).json()
     assert page["needs_you"] == [] and len(page["agents"]) == 2  # nothing here is his to settle
     assert UUID(case.rsplit("/", 1)[1]) in InMemoryStore.get_instance().investigations
+
+
+def test_the_story_names_what_was_stale_though_not_used(client, case, agent, say):  # noqa: F811
+    source, _, _ = _decided(client, case, agent, say)
+    _doc(client, case, agent("extractor"), "Report", based_on=[{"item_id": source["id"]}])
+    _version(client, case, h(OWNER), source, "v2")
+    client.post(f"{case}/items/{source['id']}/pin", json={}, headers=h(OWNER))
+    pinned = [{"item_id": source["id"], "version": 2}]
+    d = client.post(f"{case}/decisions", headers=h(OWNER), json={
+        "outcome_label": "Report", "rationale": "enough", "evidence": pinned}).json()["decisions"][-1]
+    checks = client.get(f"{case}/decisions/{d['id']}/story", headers=h(OWNER)).json()["checks"]
+    assert checks["outdated"] == [] and {o["title"] for o in checks["outdated_not_used"]} == {"Trace", "Report"}
+
+
+def test_someone_elses_opinion_does_not_answer_for_a_person(client, case, agent, say, inbox):  # noqa: F811
+    asker, other = agent("extractor"), agent("reviewer")
+    client.post(f"{case}/share", json={"email": BRUNO, "role": "editor"}, headers=h(OWNER))
+    t = say(asker, "Can the bank confirm?", to="person")
+    for who, body in ((other, {}), (h(BRUNO), {}), (other, {"to": "agents"})):
+        t = say(who, "I think so", reply_to=t["id"], **body)
+        assert (t["waiting_for"]["who"], t["waiting_for"]["answered"]) == (OWNER, False)
+    assert inbox(h(OWNER))["for_you"] == [("question", "Can the bank confirm?")]
+    assert say(h(OWNER), "Yes", reply_to=t["id"])["waiting_for"]["who"] == "extractor"
+    assert say(asker, "By letter?", reply_to=t["id"])["waiting_for"]["who"] == OWNER  # a follow-up goes back to her
+
+
+def test_two_peoples_agents_may_share_a_name(client, case, agent, say, inbox):  # noqa: F811
+    client.post(f"{case}/share", json={"email": BRUNO, "role": "editor"}, headers=h(OWNER))
+    mine, his = agent("claude"), agent("claude", BRUNO)
+    t = say(mine, "Same owner?", to="person")
+    say(his, "hello")
+    say(h(OWNER), "No", reply_to=t["id"])
+    assert inbox(his)["for_you"] == []
+    [open_] = [x for x in client.get(f"{case}/messages", headers=h(OWNER)).json() if x["id"] == t["id"]]
+    assert open_["waiting_for"]["for"] == OWNER and open_["waiting_for"]["read_at"] is None
+    assert inbox(mine)["for_you"] == [("answer", "No")]
+    assert code(client.post(f"{case}/messages/{t['id']}/state", json={"state": "resolved"}, headers=his)) == "THREAD_NOT_YOURS"
+
+
+def test_a_refused_close_leaves_nothing_behind(client, case, agent, say):  # noqa: F811
+    t = say(agent("extractor"), "one")
+    assert say(agent("reviewer"), "closing it", reply_to=t["id"], resolve=True) == "THREAD_NOT_YOURS"
+    assert len(client.get(f"{case}/messages", headers=h(OWNER)).json()[0]["messages"]) == 1
+    who = agent("extractor")
+    assert say(who, "Ana said yes", reply_to=t["id"], relayed=True, resolve=True) == "INVALID_MESSAGE"
+
+
+def test_bulk_review_refuses_anothers_words_before_touching_anything(client, case, agent, say):  # noqa: F811
+    client.post(f"{case}/share", json={"email": BRUNO, "role": "editor"}, headers=h(OWNER))
+    his = agent("tracer", BRUNO)
+    t = say(his, "ok?", to="person")
+    relay = say(his, "Bruno said yes", reply_to=t["id"], relayed=True)["messages"][1]["id"]
+    role = client.post(f"{case}/annotations", headers=his, json={"kind": "role", "targets": ["A:1"], "value": {"role": "mule"}}).json()["id"]
+    r = client.post(f"{case}/annotations/status", json={"ids": [role, relay], "status": "confirmed"}, headers=h(OWNER))
+    assert code(r) == "NOT_YOUR_WORDS"
+    assert [a["status"] for a in client.get(f"{case}/annotations?kind=role", headers=h(OWNER)).json()] == ["suggested"]
+
+
+def test_a_position_is_on_the_version_its_author_read(client, case, agent, say, inbox):  # noqa: F811
+    maker, second, critic = agent("tracer"), agent("extractor"), agent("reviewer")
+    doc = _doc(client, case, maker, "Trace")
+    _version(client, case, second, doc, "v2", expected_version=1)
+    post = lambda **b: client.post(f"{case}/messages", json={"text": "x", "target": doc["id"], "stance": "disagree", **b}, headers=critic)  # noqa: E731
+    assert code(post()) == "EXPECTED_VERSION_REQUIRED" and code(post(item_version=1)) == "ITEM_CHANGED"
+    assert post(item_version=2).status_code == 201
+    assert inbox(second)["for_you"] == [("disagreement", "Trace")]  # whoever wrote v2
+    assert inbox(maker)["for_you"] == []
+
+
+def test_a_position_in_a_thread_older_than_the_first_version_counts(client, case, agent, say):  # noqa: F811
+    query = client.post(f"{case}/items", headers=h(OWNER), json={"kind": "document", "subkind": "link", "title": "Link"}).json()
+    assert query["current_version"] == 0
+    t = say(h(OWNER), "what is this?", target=query["id"])
+    _version(client, case, h(OWNER), query, "https://example.com")
+    say(h(OWNER), "wrong page", reply_to=t["id"], stance="disagree", item_version=1)
+    history = client.get(f"{case}/items/{query['id']}/history", headers=h(OWNER)).json()
+    assert [(p["stance"], p["item_version"]) for p in history["positions"]] == [("disagree", 1)]
+
+
+def test_what_happens_later_does_not_change_how_it_was_decided(client, case, agent, say):  # noqa: F811
+    who = agent("extractor")
+    source = _doc(client, case, who)
+    report = _doc(client, case, who, "Report", based_on=[{"item_id": source["id"]}])
+    t = say(h(OWNER), "sure?", target=report["id"])
+    client.post(f"{case}/messages/{t['id']}/state", json={"state": "resolved"}, headers=h(OWNER))
+    _version(client, case, who, source, "v2")
+    check = lambda v: client.post(f"{case}/items/{report['id']}/check-sources", headers=h(OWNER),  # noqa: E731
+                                  json={"sources": [{"item_id": source["id"], "version": v}]})
+    assert code(check(1)) == "ITEM_CHANGED" and check(2).status_code == 200
+    client.post(f"{case}/items/{report['id']}/pin", json={}, headers=h(OWNER))
+    d = client.post(f"{case}/decisions", headers=h(OWNER), json={"outcome_label": "Report", "rationale": "enough"}).json()["decisions"][-1]
+    story = lambda: client.get(f"{case}/decisions/{d['id']}/story", headers=h(OWNER)).json()  # noqa: E731
+    before = story()
+    assert before["checks"]["outdated"] == [] and before["checks"]["open_threads"] == []
+    _version(client, case, who, source, "v3")
+    check(3)
+    say(h(OWNER), "or not?", reply_to=t["id"])  # opens it again
+    assert story() == before
+
+
+def test_a_live_version_is_only_for_an_item_without_one(client, case, agent):  # noqa: F811
+    source = _doc(client, case, h(OWNER))
+    r = client.post(f"{case}/items", headers=h(OWNER), json={
+        "kind": "note", "subkind": "free", "title": "n", "content": "x", "based_on": [{"item_id": source["id"], "version": 0}]})
+    assert code(r) == "INVALID_SOURCE"

@@ -5,6 +5,7 @@ the agent, suggestions where the case says so, case data as untrusted data."""
 import base64
 import json
 import sys
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -894,7 +895,7 @@ async def test_two_agents_work_one_case_and_disagree(env):
             trace = await _tool(tracer, "add_item", investigation_id=cid, kind="document", title="Trace", text="84%",
                                 based_on=[{"item_id": source["id"]}])
             await _tool(reviewer, "post_message", investigation_id=cid, target=trace["id"], stance="disagree",
-                        text="the refund is missing")
+                        item_version=1, text="the refund is missing")
             await _tool(reviewer, "add_item", investigation_id=cid, kind="document", item_id=source["id"], text="v2")
             inbox = await _tool(tracer, "my_inbox")
             assert [e["type"] for e in inbox["for_you"]] == ["disagreement", "outdated"]
@@ -903,14 +904,18 @@ async def test_two_agents_work_one_case_and_disagree(env):
             await _tool(tracer, "add_item", investigation_id=cid, kind="document", item_id=trace["id"], text="81%",
                         based_on=[{"item_id": source["id"]}])
             assert (await _tool(tracer, "my_inbox"))["for_you"] == []
-            await _tool(reviewer, "post_message", investigation_id=cid, target=trace["id"], stance="agree", text="yes")
+            await _tool(reviewer, "post_message", investigation_id=cid, target=trace["id"], stance="agree", item_version=2, text="yes")
             read = await _tool(tracer, "read_item", investigation_id=cid, item_id=trace["id"])
             assert [(p["agent_name"], p["stance"]) for p in read["history"]["positions"]] == [("reviewer", "agree")]
             asked = await _tool(tracer, "post_message", investigation_id=cid, text="Same owner?", to="reviewer")
             assert (await _tool(reviewer, "my_inbox"))["for_you"][0]["text"] == "Same owner?"
             await _tool(tracer, "post_message", investigation_id=cid, reply_to=asked["id"], resolve=True)
-            assert (await _tool(tracer, "get_case", investigation_id=cid))["open_threads"] == 1
-            threads = await _tool(reviewer, "list_messages", investigation_id=cid, state="open")
-            assert [t["messages"][0]["stance"] for t in threads["threads"]] == ["agree"]
+            assert (await _tool(tracer, "get_case", investigation_id=cid))["open_threads"] == 0  # agreeing leaves nothing open
+            threads = await _tool(reviewer, "list_messages", investigation_id=cid, target=trace["id"])
+            assert {t["messages"][0]["stance"] for t in threads["threads"]} == {"agree", "disagree"}
+            later = (datetime.now().astimezone() + timedelta(minutes=5)).astimezone(timezone.utc)
+            assert (await _tool(tracer, "list_messages", investigation_id=cid, since=later.isoformat()))["threads"] == []
+            soon = (datetime.now().astimezone() - timedelta(minutes=5)).astimezone(timezone.utc)
+            assert (await _tool(tracer, "list_messages", investigation_id=cid, since=soon.isoformat()))["threads"]
             changes = await _tool(tracer, "changes_since", investigation_id=cid)
             assert "message.posted" in {e["kind"] for e in changes["events"]}

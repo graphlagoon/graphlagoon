@@ -20,6 +20,7 @@ import { decisionAuthor } from '@/utils/decisionAuthor';
 import { Bot } from 'lucide-vue-next';
 import { methodStamp } from '@/utils/traceView';
 import { authorText } from '@/utils/caseAuthor';
+import DecisionStoryCard from '@/components/investigation/team/DecisionStoryCard.vue';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { buildPreview, isTabular, itemFileName } from '@/utils/itemPreview';
 import { renderMarkdown } from '@/utils/markdown';
@@ -311,6 +312,13 @@ function link(h: CaseAnnotation, side: Side, itemId: string) {
 function unlink(h: CaseAnnotation, side: Side, itemId: string) {
   act(() => store.updateHypothesis(h.id, { [side]: sideOf(h, side).filter((x) => x !== itemId) }), 'Could not unlink the evidence');
 }
+/** The decision whose story is open, above the summary. */
+const storyOf = ref<string | null>(null);
+async function showStory(id: string) {
+  storyOf.value = id;
+  await nextTick();
+  document.querySelector('[data-testid="decision-story"]')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+}
 const hypothesisNumber = (h: CaseAnnotation) => `H${store.hypotheses.indexOf(h) + 1}`;
 const unflag = (t: CaseItem) => act(() => store.setInDossier(t, false), 'Could not update the item');
 </script>
@@ -328,6 +336,7 @@ const unflag = (t: CaseItem) => act(() => store.setInDossier(t, false), 'Could n
 
       <div class="cols">
         <main class="main">
+          <DecisionStoryCard v-if="storyOf" :case-id="inv.id" :decision-id="storyOf" @close="storyOf = null" />
           <section class="card" data-testid="dossier-summary">
             <h2>Summary <span class="muted">built from the case and the evidence · review before deciding</span></h2>
             <p class="description">{{ inv.description || 'No description yet.' }}</p>
@@ -519,6 +528,7 @@ const unflag = (t: CaseItem) => act(() => store.setInDossier(t, false), 'Could n
                 <template v-if="d.reviewed_by"> · {{ d.review }} by {{ d.reviewed_by }}<template v-if="d.review_note"> — {{ d.review_note }}</template></template>
               </p>
               <p class="muted mono" :title="d.hash" data-testid="decision-hash">{{ d.evidence.length }} pinned version(s) · hash {{ shortHash(d.hash) }}</p>
+              <button class="btn btn-outline btn-sm no-print" :data-testid="`decision-story-${decisionNumber(d)}`" @click="showStory(d.id)">How this was decided</button>
               <div v-if="canReview(d)" class="review" data-testid="decision-review-actions">
                 <input v-model="reviewNote" type="text" class="form-control" placeholder="Note (optional)" data-testid="decision-review-note" />
                 <button class="btn btn-primary btn-sm" data-testid="decision-approve" @click="review(d, true)">Approve</button>

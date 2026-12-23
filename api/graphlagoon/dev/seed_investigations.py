@@ -18,6 +18,9 @@ generated cases:
    same_as suggestion and brief.
 4. **Insider data access**: access log CSV (who read what, when, how much),
    hypotheses and notes.
+5. **Three agents on one case** (``plans/agent-collaboration``; needs agent
+   tokens): one makes, one disagrees, a source moves on, one report stays out
+   of date, and two things wait for a person. ``--cases 0`` seeds only this one.
 
 Agent writes use an agent token (``GRAPH_LAGOON_AGENTS_ENABLED=true``;
 without it the owner writes them). Seeded cases carry ``[seed:investigations]``
@@ -472,8 +475,8 @@ class Agent:
     """Requests as the owner's agent token (Bearer glt_…); the owner itself when
     agents are disabled on the server or the token cannot be minted."""
 
-    def __init__(self, client: SeedClient, owner: str, enabled: bool):
-        self.client, self.owner, self.enabled = client, owner, enabled
+    def __init__(self, client: SeedClient, owner: str, enabled: bool, name: str = "Analysis agent (seed)"):
+        self.client, self.owner, self.enabled, self.name = client, owner, enabled, name
         self.token: Optional[str] = None
         self.used = 0
 
@@ -481,7 +484,7 @@ class Agent:
         if self.enabled and (self.token is None or self.used >= AGENT_TOKEN_BUDGET):
             try:
                 created = await self.client.request(
-                    "POST", "/api/agent-tokens", self.owner, json={"name": "Analysis agent (seed)"}
+                    "POST", "/api/agent-tokens", self.owner, json={"name": self.name}
                 )
                 self.token, self.used = created.json()["token"], 0
             except SeedError:
@@ -882,6 +885,65 @@ async def seed_chargebacks(client: SeedClient, rng: random.Random, stats: InvSta
         stats.statuses["open"] += 1
 
 
+PASS_THROUGH = {
+    "nodes": [{"id": i, "type": "Account", "properties": {"name": i}} for i in ("4471-0", "88-1", "Exchange K", "Card 5520")],
+    "edges": [
+        {"id": f"e{n}", "source": a, "target": b, "type": "SENT", "properties": {"amount": amount}}
+        for n, (a, b, amount) in enumerate(
+            (("4471-0", "88-1", 22900), ("4471-0", "Exchange K", 17500), ("88-1", "Card 5520", 9000), ("Exchange K", "Card 5520", 4100)))
+    ],
+}
+
+
+async def seed_team(client, rng, stats) -> dict:
+    """Agents ``extractor`` and ``reviewer`` act for the owner, ``tracer`` for a colleague."""
+    owner, colleague = ANALYSTS[0], ANALYSTS[1]
+    case, url = await new_case(client, owner, rng, "Pass-through account 4471-0",
+                               "Money enters and leaves within minutes; three agents look for where it goes.", stats)
+    await client.request("POST", f"{url}/share", owner, json={"email": colleague, "role": "editor"})
+    extractor, reviewer = (Agent(client, owner, True, n) for n in ("extractor", "reviewer"))
+    tracer = Agent(client, colleague, True, "tracer")
+
+    async def rewrite(who, item: dict, text: str, sources: list[dict]) -> dict:
+        stats.versions += 1
+        return (await who.request("POST", f"{url}/items/{item['id']}/versions", json={
+            "content": text, "expected_version": item["current_version"], "based_on": [{"item_id": s["id"]} for s in sources]})).json()
+
+    async def say(who, text: str, **body) -> dict:
+        return (await who.request("POST", f"{url}/messages", json={"text": text, **body})).json()
+
+    async def task(title: str) -> str:
+        return (await annotate(owner_client(client, owner), url, stats, "task", [], {"title": title, "assignee_kind": "agent"}))["id"]
+
+    await add_item(extractor, url, stats, kind="graph", subkind="snapshot", title="Accounts", content_json=PASS_THROUGH)
+    markdown = {"kind": "document", "subkind": "markdown"}
+    statement = await add_item(extractor, url, stats, **markdown, title="Statement 4471-0",
+                               content="# Statement 4471-0\n\n- 14 transfers in: 48,000.00\n- to 88-1: 24,500.00\n- to Exchange K: 19,100.00\n")
+    todo = await task("Trace the money")
+    await tracer.request("POST", f"{url}/annotations/{todo}/claim", json={})
+    trace = await add_item(tracer, url, stats, **markdown, title="Money trace", based_on=[{"item_id": statement["id"]}],
+                           content="# Where the 48,000.00 went\n\n- 88-1: 24,500.00\n- Exchange K: 19,100.00\n- stayed: 4,400.00\n")
+    await tracer.request("PATCH", f"{url}/annotations/{todo}", json={"value": {
+        "state": "done", "handoff": {"done": "traced first in, first out", "uncertain": "whether 88-1 is the same owner"}}})
+    await add_item(extractor, url, stats, **markdown, title="Suspicion report", based_on=[{"item_id": trace["id"]}],
+                   content="# Suspicion report\n\n91% of the money leaves the account within minutes, most of it to 88-1.\n")
+    objection = await say(reviewer, "The refund of 12 Mar is missing: 3,200.00", target=trace["id"], stance="disagree", item_version=1)
+    statement = await rewrite(extractor, statement, "# Statement 4471-0\n\n- 14 transfers in: 48,000.00\n- to 88-1: 24,500.00\n"
+                              "- to Exchange K: 19,100.00\n- 12 Mar, refund: 3,200.00\n", [])
+    await say(extractor, "Added in the new version of the statement", reply_to=objection["id"])
+    trace = await rewrite(tracer, trace, "# Where the 48,000.00 went\n\n- 88-1: 22,900.00\n- Exchange K: 17,500.00\n- stayed: 7,600.00\n",
+                          [statement])
+    for who in (reviewer, extractor):
+        await say(who, "The totals match the statement", target=trace["id"], stance="agree", item_version=2)
+    accounts = uids_of(await graph_nodes(client, url, owner), ["4471-0", "88-1"])
+    same = await annotate(tracer, url, stats, "same_as", accounts[:2], {}, "opened with the same phone, one day apart")
+    await say(reviewer, "The tax ids differ, and the phone belongs to a shop many people use", target=same["id"], stance="disagree")
+    await say(extractor, "Can the bank confirm the refund of 12 Mar?", target=statement["id"], to="person")
+    await extractor.request("POST", f"{url}/annotations/{await task('Get the owner file of 88-1')}/claim", json={"minutes": 240})
+    await finish(client, url, owner, "analysis", stats)
+    return case
+
+
 SCENARIOS = (seed_mule_network, seed_fraud_ring, seed_credit_review, seed_insider, seed_pix_scam)
 
 
@@ -916,6 +978,9 @@ async def run_seed_investigations(api: str, *, cases: int = 8, seed: int = 42, r
             else:
                 case = await seed_extra(client, owner, agent, rng, stats, log, i - len(SCENARIOS))
             log(f"  [{i + 1}/{cases}] {case['title']}")
+        if stats.agent:
+            case = await seed_team(client, rng, stats)
+            log(f"  [agents] {case['title']}: {ui.rstrip('/')}/investigations/{case['id']}")
         if chargebacks and stats.case_types:
             await seed_chargebacks(client, rng, stats, chargebacks)
             log(f"  + {chargebacks} chargeback disputes")

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Footer chip "N active agents" (05 §6): the caller's active agent tokens
+ * Footer chip "N of your agents can open this case" (who works on it is in the summary) (05 §6): the caller's active agent tokens
  * that can reach this case (scope user, or a case token naming it), linking to
  * /settings/agents. Silent when agents are off or the list cannot be read.
  */
@@ -33,7 +33,7 @@ onMounted(async () => {
     data-testid="status-agents"
     :title="active.map((t) => t.name).join(', ')"
   >
-    ◆ {{ active.length }} {{ active.length === 1 ? 'active agent' : 'active agents' }}
+    ◆ {{ active.length }} of your agents can open this case
   </RouterLink>
 </template>
 

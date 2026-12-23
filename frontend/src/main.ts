@@ -5,6 +5,7 @@ import Aura from '@primevue/themes/aura';
 import App from './App.vue';
 import router from './router';
 import './assets/main.css';
+import './assets/case-team.css';
 
 async function bootstrap() {
   // In dev mode (Vite), fetch config from backend API since it's not injected via template

@@ -71,7 +71,7 @@ describe('CaseItemsPanel', () => {
     expect(getByTestId('item-g1').textContent).toContain('G1')
     expect(getByTestId('item-q1').textContent).toContain('Q1')
     expect(getByTestId('item-q1').textContent).toContain('12 rows · 310 ms')
-    expect(getByTestId('item-author-d1').textContent).toContain('agent')
+    expect(getByTestId('item-author-d1').querySelector('[aria-label^="agent"]')).not.toBeNull() // by its icon: the title needs the room
     expect(getByTestId('item-pinned-d1').textContent).toContain('v1')
     expect(getByTestId('item-suggested-n1')).toBeTruthy()
     expect(getByTestId('item-n1').classList).toContain('suggested')

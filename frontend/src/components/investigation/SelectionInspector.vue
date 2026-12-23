@@ -32,6 +32,9 @@ import EnrichmentTab from '@/components/investigation/EnrichmentTab.vue';
 import DecisionPanel from '@/components/investigation/DecisionPanel.vue';
 import ItemPreview from '@/components/investigation/ItemPreview.vue';
 import ItemDetails from '@/components/investigation/ItemDetails.vue';
+import ItemHistory from '@/components/investigation/team/ItemHistory.vue';
+import TeamSummary from '@/components/investigation/team/TeamSummary.vue';
+import { useCaseTeamStore } from '@/stores/caseTeam';
 import SeenInOtherCases from '@/components/investigation/SeenInOtherCases.vue';
 import type { CaseAnnotation, CaseItem } from '@/types/investigation';
 
@@ -48,10 +51,15 @@ const emit = defineEmits<{
   'path-from': [id: string];
   /** Every property of the selection in the full modal (the explorer's DetailModal). */
   'open-details': [];
+  'open-thread': [id: string];
+  'open-tab': [tab: 'tasks' | 'suggestions'];
+  decide: [];
 }>();
 
 const store = useInvestigationStore();
 const itemViewer = useItemViewerStore();
+const team = useCaseTeamStore();
+const pickItem = (id: string) => emit('select-item', store.items.find((i) => i.id === id) ?? null);
 const graph = useGraphStore();
 const auth = useAuthStore();
 const toast = useToast();
@@ -570,8 +578,10 @@ const formatTime = (iso: string) => formatDate(iso);
 
     <!-- item -->
     <template v-else-if="item">
+      <button v-if="team.needs.length" class="link-btn back" data-testid="inspector-back" @click="itemViewer.close(); emit('select-item', null)">← Needs you · {{ team.needs.length }}</button>
       <div class="muted">{{ itemKindLabel(item.kind) }} / {{ item.subkind }}<template v-if="item.provenance?.tool"> · {{ item.provenance.tool }}</template></div>
       <h3 class="entity" data-testid="inspector-item-title">{{ item.title }}</h3>
+      <p v-if="item.outdated_sources?.length" class="ct-row" data-testid="inspector-outdated"><span class="ct-tag old">Out of date</span><span class="muted">made from {{ item.outdated_sources.map((s) => `${s.title} v${s.version}`).join(', ') }}, which changed since</span></p>
       <p v-if="item.description" class="muted">{{ item.description }}</p>
       <div v-if="item.status === 'suggested' && !inReader" class="suggestions" data-testid="item-suggested">
         <div class="suggestion">
@@ -609,11 +619,13 @@ const formatTime = (iso: string) => formatDate(iso);
           {{ inDossier ? '✓ In the dossier' : 'Use in the dossier' }}
         </button>
       </div>
+      <ItemHistory :key="`history:${item.id}`" :item="item" :can-edit="canEdit" @select-item="pickItem" @open-thread="emit('open-thread', $event)" />
       <ItemDetails :key="`details:${item.id}`" :item="item" :can-edit="canEdit" />
     </template>
 
     <template v-else>
-      <p class="muted">Select a node to see its data and where it came from, shift-click for a selection, or pick an item of the material.</p>
+      <TeamSummary :can-edit="canEdit" @open-thread="emit('open-thread', $event)" @select-item="pickItem" @open-tab="emit('open-tab', $event)" @decide="emit('decide')" />
+      <p class="muted hint">Select a node to see its data and where it came from, shift-click for a selection, or pick an item of the material.</p>
       <section v-if="store.current?.decisions?.length" class="decisions-so-far" data-testid="inspector-decisions">
         <h4>Decisions so far</h4>
         <div v-for="(d, i) in store.current.decisions" :key="d.id" class="decision-row" :data-testid="`inspector-decision-${d.id}`">
@@ -630,6 +642,15 @@ const formatTime = (iso: string) => formatDate(iso);
 </template>
 
 <style scoped>
+.hint {
+  margin-top: 14px;
+}
+
+.back {
+  display: block;
+  margin-bottom: 8px;
+}
+
 .decisions-so-far {
   margin-top: 14px;
 }

@@ -340,6 +340,16 @@ async def lock_row(session, row: Any) -> None:
         await session.refresh(row, with_for_update=True)
 
 
+async def advisory_lock(session, name: str, investigation_id: UUID, shared: bool = False) -> None:
+    """A lock on one aspect of a case, until the transaction ends (Postgres; memory mode has one loop)."""
+    if session is None or session.get_bind().dialect.name != "postgresql":
+        return
+    from sqlalchemy import text
+
+    fn = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
+    await session.execute(text(f"SELECT {fn}(hashtextextended(:key, 0))"), {"key": f"{name}:{investigation_id}"})
+
+
 async def update_row(session, table: str, row: Any, **changes: Any) -> Any:
     if session is None:
         return get_memory_store().update_investigation_child(table, row.id, **changes)
@@ -380,7 +390,10 @@ async def _save_case(session, inv: Any, **changes: Any) -> None:
 
 
 async def load_case(session, investigation_id: UUID, user_email: str, need: str = "read") -> Any:
-    """The case row if the caller has ``need`` ("read" | "write" | "manage")."""
+    """The case row if the caller has ``need`` ("read" | "write" | "manage"). A writer holds the
+    journal (shared) from here on, before any other lock, so writers cannot wait on each other in a circle."""
+    if need != "read":
+        await advisory_lock(session, "journal", investigation_id, shared=True)
     if session is None:
         inv = get_memory_store().get_investigation(investigation_id)
     else:
@@ -464,6 +477,8 @@ async def _list_events(session, investigation_id: UUID) -> list:
 
 async def append_event(session, investigation_id: UUID, actor_email: str, kind: str, payload: dict) -> Any:
     """Adds one journal event (the caller commits); an agent's carries its token."""
+    # Held already by whoever loaded the case to write; a decision waits for it (see record_decision).
+    await advisory_lock(session, "journal", investigation_id, shared=True)
     agent = get_current_actor()
     fields = {
         "investigation_id": investigation_id,
@@ -1152,6 +1167,8 @@ async def record_decision(investigation_id: UUID, user_email: str, data: dict) -
     if not rationale:
         raise InvestigationError(422, "RATIONALE_REQUIRED", "A decision needs its rationale")
     async with _session() as session:
+        # Alone with the journal: its hash covers every line up to it, and none is still being written.
+        await advisory_lock(session, "journal", investigation_id)
         inv = await load_case(session, investigation_id, user_email, "write")
         ensure_not_closed(inv)
         kind = await case_types.require_case_type(inv.case_type)

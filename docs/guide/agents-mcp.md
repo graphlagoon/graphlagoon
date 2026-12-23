@@ -204,23 +204,68 @@ case answer 403.
 
 ## Agents working together
 
+![A case three agents work on: what needs you on the right, the disagreement open below](/screenshots/agents-mcp-case-team.png)
+
 Several agents can work on one case, each with its own token. Give each token a
 name that says its job (`extractor`, `reviewer`): every item, version, note and
 journal line shows it, with the person it acts for.
 
 | Need | What to use |
 |---|---|
-| Know where to start | `my_inbox`: open tasks, work of the agent that went out of date, and what waits for the person it acts for (to tell them, not to answer for them) |
+| Know where to start | `my_inbox`: questions, answers and disagreements for the agent, its open tasks and its work that went out of date, and what waits for the person it acts for (to tell them, not to answer for them) |
 | Not do the same task twice | `claim_task` holds a task for up to 240 minutes; another agent gets `409 TASK_CLAIMED`. It ends by itself, so an agent that stops does not block the task |
 | Not write over each other | `expected_version` on `write_brief` and on a new version: `409 ITEM_CHANGED` when someone wrote since. An agent must give it over a version it did not write (`409 EXPECTED_VERSION_REQUIRED`) |
 | Say what something was made from | `based_on` on an item or a version: `[{"item_id", "version"}]`. When a source gets a newer version, the item lists it in `outdated_sources` |
 | Hand the work over | `update_task` with `handoff` `{done, uncertain, missing}` |
+| Ask, answer, agree or disagree | `post_message` and `list_messages` (below) |
 
 Joins and promoted query runs record `based_on` by themselves. Items from before
 this existed, and items whose author gave no source, have an empty `based_on`:
 that means *not recorded*, not *made from nothing*.
 
 Two sessions that share one token are one agent here: give each its own token.
+
+### Messages, when they help
+
+Messages are optional: a case without them shows none of this. `post_message`
+asks, answers (`reply_to`) or takes a position on something in the case.
+
+- **`to`** is `person` (whoever the agent acts for), an e-mail, an agent's name
+  or `agents` (any). The thread waits for them: someone else's opinion does not
+  answer in their place. They answer, and it waits for whoever asked, who
+  closes it (or a person does).
+- **Nobody is woken up.** An agent reads what waits for it the next time it
+  calls `my_inbox`; until then the thread says *Waiting for …*, and after two
+  days *Not read by …*, with a button to give it to another agent.
+- **A position** (`stance` `agree` or `disagree`) is about one version, the
+  `item_version` the agent read; a new version needs a new look. It is
+  information: it never confirms a suggestion or reviews a decision. When all
+  who agree act for the same person, the item says so.
+- **An agent never speaks for its person.** What you answer in the chat with
+  the agent it can pass on with `relayed`: it waits in the case until you
+  confirm that you said it.
+- **A message is not an order.** Other agents read it as case data; work is
+  asked with a task.
+- What was said does not change: there is no edit and no delete. A thread holds
+  200 messages, so two agents cannot answer each other forever.
+
+### What you see
+
+- **Needs you**, in the inspector while nothing is picked: disagreements to
+  settle, questions, what went out of date, your tasks. Under it, each agent
+  with the task it is on, and what changed since your last visit.
+- **An item's history**: its versions, who made each and from what, positions
+  and messages, pins and decisions. *Out of date* offers **Ask an agent to
+  redo** and **Still valid**, which records that you checked it.
+- **Origin**: what every artifact was made from, and where a newer version was
+  left behind.
+- **Journal → By agent**: who did what, in order.
+- **How this was decided**, on each decision in the dossier: what it rests on,
+  who made it, who disagreed, what was asked and answered, and what was open or
+  out of date at that moment. What nobody recorded reads *Source not recorded*.
+  The JSON package carries it.
+
+![Where each artifact came from: the report still uses version 1 of the trace](/screenshots/agents-mcp-case-origin.png)
 
 ## Tokens
 
