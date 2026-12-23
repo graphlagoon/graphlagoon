@@ -376,6 +376,7 @@ class CaseItem(Base):
     author_kind = Column(String(10), nullable=False, default="human")  # human | agent
     author_email = Column(String(255), nullable=False)
     agent_token_id = Column(UUID(as_uuid=True), nullable=True)
+    agent_name = Column(String(100), nullable=True)
     # context_id, exploration_id, query_item_id, run_id, tool, params, parent_item_id, tool_call_id
     provenance = Column(JSON, nullable=False, default={})
     exploration_id = Column(
@@ -419,6 +420,10 @@ class CaseItemVersion(Base):
     run = Column(JSON, nullable=True)
     created_by = Column(String(255), nullable=False)
     author_kind = Column(String(10), nullable=False, default="human")
+    agent_token_id = Column(UUID(as_uuid=True), nullable=True)
+    agent_name = Column(String(100), nullable=True)
+    based_on = Column(JSON, nullable=False, default=[])  # [{item_id, version}] of the case: what it was made from
+    checked_sources = Column(JSON, nullable=False, default=[])  # [{item_id, version, by, at}]: still valid against newer sources
     created_at = Column(DateTime, server_default=func.now())
     pinned_at = Column(DateTime, nullable=True)
     pinned_by = Column(String(255), nullable=True)
@@ -441,6 +446,7 @@ class CaseAnnotation(Base):
     author_kind = Column(String(10), nullable=False, default="human")
     author_email = Column(String(255), nullable=False)
     agent_token_id = Column(UUID(as_uuid=True), nullable=True)
+    agent_name = Column(String(100), nullable=True)
     confirmed_by = Column(String(255), nullable=True)
     confirmed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())

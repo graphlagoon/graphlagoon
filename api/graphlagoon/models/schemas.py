@@ -2783,6 +2783,21 @@ class ItemState(BaseModel):
     look: Optional[GraphLook] = None
 
 
+class SourceRef(BaseModel):
+    """A version of another item of the case; the current one when ``version`` is omitted."""
+
+    item_id: UUID
+    version: Optional[int] = Field(default=None, ge=0)
+
+
+class OutdatedSource(BaseModel):
+    item_id: UUID
+    title: str
+    #: What the item was made from, and what the source is at now.
+    version: int
+    current_version: int
+
+
 class ItemCreate(BaseModel):
     kind: ItemKind
     subkind: str = Field(min_length=1, max_length=30)
@@ -2799,6 +2814,8 @@ class ItemCreate(BaseModel):
     # Version 1: text (markdown, notes, csv) or JSON (snapshots, results)
     content: Optional[str] = Field(default=None, max_length=4_000_000)
     content_json: Optional[Any] = None
+    # What version 1 was made from
+    based_on: list[SourceRef] = Field(default_factory=list, max_length=200)
 
 
 class ItemUpdate(BaseModel):
@@ -2815,6 +2832,9 @@ class ItemUpdate(BaseModel):
 class ItemVersionCreate(BaseModel):
     content: Optional[str] = Field(default=None, max_length=4_000_000)
     content_json: Optional[Any] = None
+    based_on: list[SourceRef] = Field(default_factory=list, max_length=200)
+    # The version the writer read: 409 ITEM_CHANGED when it is no longer the current one
+    expected_version: Optional[int] = Field(default=None, ge=0)
 
 
 class ItemVersionResponse(BaseModel):
@@ -2828,6 +2848,11 @@ class ItemVersionResponse(BaseModel):
     run: Optional[dict[str, Any]] = None
     created_by: str
     author_kind: AuthorKind = "human"
+    agent_token_id: Optional[UUID] = None
+    agent_name: Optional[str] = None
+    based_on: list[SourceRef] = Field(default_factory=list)
+    # A person said the version still holds against these newer sources
+    checked_sources: list[dict[str, Any]] = Field(default_factory=list)
     created_at: Optional[datetime] = None
     pinned_at: Optional[datetime] = None
     pinned_by: Optional[str] = None
@@ -2845,6 +2870,7 @@ class ItemResponse(BaseModel):
     author_kind: AuthorKind = "human"
     author_email: str
     agent_token_id: Optional[UUID] = None
+    agent_name: Optional[str] = None
     provenance: dict[str, Any] = Field(default_factory=dict)
     exploration_id: Optional[UUID] = None
     context_id: Optional[UUID] = None
@@ -2860,6 +2886,8 @@ class ItemResponse(BaseModel):
     # False when the item's graph context is not readable by the caller
     accessible: bool = True
     latest: Optional[ItemVersionResponse] = None
+    # Sources of the latest version that have a newer version now
+    outdated_sources: list[OutdatedSource] = Field(default_factory=list)
     pinned: list[ItemVersionResponse] = Field(default_factory=list)
 
 
@@ -2917,6 +2945,8 @@ class ItemTextResponse(BaseModel):
 
 class BriefUpdate(BaseModel):
     text: str = Field(max_length=1_000_000)
+    expected_version: Optional[int] = Field(default=None, ge=0)
+    based_on: list[SourceRef] = Field(default_factory=list, max_length=200)
 
 
 class BriefResponse(BaseModel):
@@ -2959,9 +2989,16 @@ class AnnotationResponse(BaseModel):
     author_kind: AuthorKind = "human"
     author_email: str
     agent_token_id: Optional[UUID] = None
+    agent_name: Optional[str] = None
     confirmed_by: Optional[str] = None
     confirmed_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
+
+
+class TaskClaim(BaseModel):
+    """``POST …/annotations/{id}/claim``: how long the agent holds the task; 0 lets it go."""
+
+    minutes: int = Field(default=30, ge=0, le=240)
 
 
 class AnnotationStatusBulk(BaseModel):
@@ -3020,6 +3057,27 @@ class TaskResponse(AnnotationResponse):
     case_title: str
     case_status: str
     overdue: bool = False
+
+
+class InboxEntry(BaseModel):
+    investigation_id: UUID
+    case_title: str
+    type: Literal["task", "outdated", "decision_proposal", "suggestions"]
+    id: str
+    text: Optional[str] = None
+    at: Optional[datetime] = None
+    due_at: Optional[str] = None
+    overdue: bool = False
+    claimed_by: Optional[dict[str, Any]] = None
+    sources: list[OutdatedSource] = Field(default_factory=list)
+
+
+class InboxResponse(BaseModel):
+    """``GET /api/investigations/inbox``."""
+
+    for_you: list[InboxEntry]
+    #: Only for an agent: what waits for the person it acts for.
+    for_your_person: list[InboxEntry]
 
 
 class FileEnrichmentInput(BaseModel):

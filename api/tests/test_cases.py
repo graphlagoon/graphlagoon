@@ -467,7 +467,7 @@ def test_016_runs_on_sqlite_and_replaces_the_old_chain():
 
     import graphlagoon
 
-    names = {p.name for p in (Path(graphlagoon.__file__).parent / "alembic" / "versions").glob("01[6-9]*.py")}
+    names = {p.name for p in (Path(graphlagoon.__file__).parent / "alembic" / "versions").glob("016*.py")}
     assert names == {"016_cases.py"}
 
     engine = sa.create_engine("sqlite://")

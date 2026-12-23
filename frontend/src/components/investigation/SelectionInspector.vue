@@ -23,6 +23,7 @@ import { itemKindLabel } from '@/utils/investigationStatus';
 import { explorationUrl } from '@/utils/investigationLinks';
 import type { ItemRef } from '@/utils/itemReference';
 import { isTabular } from '@/utils/itemPreview';
+import { authorText } from '@/utils/caseAuthor';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { GROUP_COLORS } from '@/utils/caseVocabulary';
 import { baseSourceId, nodeSourceIds, type UnifiedEdge, type UnifiedNode } from '@/utils/unifyGraph';
@@ -421,7 +422,7 @@ const formatTime = (iso: string) => formatDate(iso);
         <div v-for="a in selectedSuggestions" :key="a.id" class="suggestion" :data-testid="`suggestion-${a.id}`">
           <span>
             <strong>{{ describeAnnotation(a) }}</strong>
-            <span class="muted"> · suggested by {{ a.author_kind === 'agent' ? 'agent' : a.author_email }}</span>
+            <span class="muted"> · suggested by {{ authorText(a, auth.email) }}</span>
             <span v-if="a.reason" class="muted"> — {{ a.reason }}</span>
           </span>
           <span v-if="canEdit" class="row">
@@ -463,7 +464,7 @@ const formatTime = (iso: string) => formatDate(iso);
           <dd class="section"></dd>
           <template v-for="e in selectedEvents" :key="e.id">
             <dt class="muted">{{ formatTime(e.at) }}</dt>
-            <dd class="muted">{{ e.kind }} · {{ e.actor_kind === 'agent' ? 'agent' : e.actor_email }}</dd>
+            <dd class="muted">{{ e.kind }} · {{ e.actor_kind === 'agent' ? `agent ${e.agent_name ?? ''}` : e.actor_email }}</dd>
           </template>
         </dl>
       </div>
@@ -478,7 +479,7 @@ const formatTime = (iso: string) => formatDate(iso);
         <div v-for="n in selectedNotes" :key="n.id" class="note" data-testid="note">
           <p>{{ n.description ?? n.title }}</p>
           <div class="muted">
-            {{ n.author_kind === 'agent' ? 'agent · ' : '' }}{{ n.author_email }} · {{ n.created_at ? formatTime(n.created_at) : '' }}
+            {{ authorText(n, auth.email) }} · {{ n.created_at ? formatTime(n.created_at) : '' }}
             <button v-if="canEdit && n.author_email === auth.email" class="link-btn" @click="deleteNote(n)">delete</button>
           </div>
         </div>
@@ -539,7 +540,7 @@ const formatTime = (iso: string) => formatDate(iso);
         <div v-for="n in edgeNotes" :key="n.id" class="note" data-testid="note">
           <p>{{ n.description ?? n.title }}</p>
           <div class="muted">
-            {{ n.author_kind === 'agent' ? 'agent · ' : '' }}{{ n.author_email }} · {{ n.created_at ? formatTime(n.created_at) : '' }}
+            {{ authorText(n, auth.email) }} · {{ n.created_at ? formatTime(n.created_at) : '' }}
             <button v-if="canEdit && n.author_email === auth.email" class="link-btn" @click="deleteNote(n)">delete</button>
           </div>
         </div>
@@ -574,7 +575,7 @@ const formatTime = (iso: string) => formatDate(iso);
       <p v-if="item.description" class="muted">{{ item.description }}</p>
       <div v-if="item.status === 'suggested' && !inReader" class="suggestions" data-testid="item-suggested">
         <div class="suggestion">
-          <span><strong>Suggested</strong><span class="muted"> · by {{ item.author_kind === 'agent' ? 'agent' : item.author_email }}</span></span>
+          <span><strong>Suggested</strong><span class="muted"> · by {{ authorText(item, auth.email) }}</span></span>
           <span v-if="canEdit" class="row">
             <button class="link-btn ok" data-testid="item-confirm" @click="run(() => store.setItemStatus(item!.id, 'confirmed'), 'Failed to confirm')">✓ Confirm</button>
             <button class="link-btn danger" data-testid="item-reject" @click="run(() => store.setItemStatus(item!.id, 'rejected'), 'Failed to reject')">✕ Reject</button>
@@ -583,7 +584,7 @@ const formatTime = (iso: string) => formatDate(iso);
       </div>
       <ItemPreview v-if="item.current_version && store.current" :key="`${item.id}:${item.current_version}`" :item="item" :investigation-id="store.current.id" />
       <dl class="props">
-        <dt>Author</dt><dd>{{ item.author_kind === 'agent' ? 'agent · ' : '' }}{{ item.author_email }}</dd>
+        <dt>Author</dt><dd>{{ authorText(item, auth.email) }}</dd>
         <dt>Status</dt><dd>{{ item.status }}</dd>
         <dt>Versions</dt><dd>{{ item.current_version }}<template v-if="item.pinned.length"> · {{ item.pinned.length }} pinned</template></dd>
         <template v-if="item.latest"><dt>Hash</dt><dd class="mono">{{ item.latest.sha256.slice(0, 12) }}…</dd></template>

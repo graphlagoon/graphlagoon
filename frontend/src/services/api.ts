@@ -918,7 +918,7 @@ class ApiService {
     return response.data;
   }
 
-  async addInvestigationItemVersion(id: string, itemId: string, body: { content?: string; content_json?: unknown }): Promise<CaseItem> {
+  async addInvestigationItemVersion(id: string, itemId: string, body: { content?: string; content_json?: unknown; expected_version?: number }): Promise<CaseItem> {
     const response = await this.client.post(`/api/investigations/${id}/items/${itemId}/versions`, body);
     return response.data;
   }
@@ -1090,8 +1090,8 @@ class ApiService {
     return response.data;
   }
 
-  async putInvestigationBrief(id: string, text: string): Promise<CaseBrief> {
-    const response = await this.client.put(`/api/investigations/${id}/brief`, { text });
+  async putInvestigationBrief(id: string, text: string, expectedVersion?: number): Promise<CaseBrief> {
+    const response = await this.client.put(`/api/investigations/${id}/brief`, { text, expected_version: expectedVersion });
     return response.data;
   }
 

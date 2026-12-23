@@ -15,6 +15,7 @@ import { useToast } from '@/composables/useToast';
 import { confirmAction } from '@/composables/useConfirm';
 import { useAuthStore } from '@/stores/auth';
 import { describeAnnotation, describeEvent, eventTargets, isQuietEvent } from '@/utils/investigationEvents';
+import { authorText } from '@/utils/caseAuthor';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { formatDate } from '@/utils/format';
 import { annotationKindLabel, itemKindLabel } from '@/utils/investigationStatus';
@@ -124,8 +125,8 @@ const bySource = computed(() => {
   const groups = new Map<string, { label: string; annotations: string[]; items: string[]; rows: SuggestionRow[] }>();
   for (const s of store.suggestions) {
     if (s.kind === 'annotation' && s.annotation.kind === 'decision_proposal') continue; // reviewed in the decision panel
-    const key = s.kind === 'annotation' ? `${s.annotation.kind}:${s.annotation.value?.tool ?? s.annotation.author_kind}` : `${s.item.provenance?.tool ?? s.item.subkind}:${s.item.author_kind}`;
-    const label = s.kind === 'annotation' ? `${annotationKindLabel(s.annotation.kind)} · ${s.annotation.author_kind === 'agent' ? 'agent' : s.annotation.author_email}` : `${itemKindLabel(s.item.kind)}/${s.item.subkind} · ${s.item.author_kind === 'agent' ? 'agent' : s.item.author_email}`;
+    const key = s.kind === 'annotation' ? `${s.annotation.kind}:${s.annotation.value?.tool ?? s.annotation.agent_name ?? s.annotation.author_kind}` : `${s.item.provenance?.tool ?? s.item.subkind}:${s.item.agent_name ?? s.item.author_kind}`;
+    const label = s.kind === 'annotation' ? `${annotationKindLabel(s.annotation.kind)} · ${authorText(s.annotation, auth.email)}` : `${itemKindLabel(s.item.kind)}/${s.item.subkind} · ${authorText(s.item, auth.email)}`;
     const g = groups.get(key) ?? { label, annotations: [], items: [], rows: [] };
     // Each suggestion is listed: confirming agent output in bulk without seeing it defeats the review.
     if (s.kind === 'annotation') {

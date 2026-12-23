@@ -503,9 +503,10 @@ export const useInvestigationStore = defineStore('investigation', () => {
   }
 
   /** A new text version of a note or markdown document; a note's description follows it. */
-  async function editItemText(item: CaseItem, text: string) {
+  /** `expected`: the version the person started from; the server answers 409 when it moved on. */
+  async function editItemText(item: CaseItem, text: string, expected?: number) {
     if (!current.value) return;
-    let next = await api.addInvestigationItemVersion(current.value.id, item.id, { content: text });
+    let next = await api.addInvestigationItemVersion(current.value.id, item.id, { content: text, expected_version: expected });
     if (item.kind === 'note') {
       next = await api.updateInvestigationItem(current.value.id, item.id, {
         description: text,
@@ -647,9 +648,9 @@ export const useInvestigationStore = defineStore('investigation', () => {
     }
   }
 
-  async function saveBrief(text: string) {
+  async function saveBrief(text: string, expected?: number) {
     if (!current.value) return;
-    brief.value = await api.putInvestigationBrief(current.value.id, text);
+    brief.value = await api.putInvestigationBrief(current.value.id, text, expected);
     if (brief.value.item) upsertItem(brief.value.item);
     void fetchEvents();
   }

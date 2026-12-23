@@ -106,7 +106,7 @@ describe('CaseItemsPanel', () => {
     await fireEvent.update(getByTestId('brief-input'), '# v2')
     await fireEvent.click(getByTestId('brief-save'))
     await flushPromises()
-    expect(api.putInvestigationBrief).toHaveBeenCalledWith('inv', '# v2')
+    expect(api.putInvestigationBrief).toHaveBeenCalledWith('inv', '# v2', 1)
     expect(getByTestId('brief-text').innerHTML).toContain('<h3>v2</h3>') // rendered as markdown
   })
 

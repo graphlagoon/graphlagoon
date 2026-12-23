@@ -206,6 +206,7 @@ class MemoryCaseItem:
     status: str = "confirmed"
     author_kind: str = "human"
     agent_token_id: Optional[UUID] = None
+    agent_name: Optional[str] = None
     provenance: Dict[str, Any] = field(default_factory=dict)
     exploration_id: Optional[UUID] = None
     context_id: Optional[UUID] = None
@@ -234,6 +235,10 @@ class MemoryCaseItemVersion:
     text_blob_key: Optional[str] = None
     run: Optional[Dict[str, Any]] = None
     author_kind: str = "human"
+    agent_token_id: Optional[UUID] = None
+    agent_name: Optional[str] = None
+    based_on: List[Any] = field(default_factory=list)
+    checked_sources: List[Any] = field(default_factory=list)
     created_at: datetime = field(default_factory=datetime.now)
     pinned_at: Optional[datetime] = None
     pinned_by: Optional[str] = None
@@ -252,6 +257,7 @@ class MemoryCaseAnnotation:
     status: str = "confirmed"
     author_kind: str = "human"
     agent_token_id: Optional[UUID] = None
+    agent_name: Optional[str] = None
     confirmed_by: Optional[str] = None
     confirmed_at: Optional[datetime] = None
     created_at: datetime = field(default_factory=datetime.now)

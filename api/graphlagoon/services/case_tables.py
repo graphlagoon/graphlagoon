@@ -144,12 +144,13 @@ async def join_tables(
         raise _invalid("Pick at least two tables to join")
     async with _session() as session:
         await load_case(session, investigation_id, user_email, "write")
-        tables, contexts = [], set()
+        tables, contexts, based_on = [], set(), []
         for item_id in item_ids:
             item = await case_items.item_row(session, investigation_id, item_id)
             cols, rows = await load_table(session, investigation_id, item, user_email)
             tables.append((item.title, cols, rows))
             contexts |= case_items.source_contexts(item)
+            based_on.append({"item_id": item.id, "version": item.current_version})
     key = key_column or common_key([t[1] for t in tables])
     if not key:
         raise _invalid("The tables share no column; give the key column")
@@ -162,6 +163,7 @@ async def join_tables(
         {
             "kind": "table",
             "subkind": "result",
+            "based_on": based_on,
             "title": title or f"{' + '.join(t[0] for t in tables)} por {key}",
             "provenance": {
                 "tool": "join",
@@ -307,6 +309,7 @@ async def promote(investigation_id: UUID, user_email: str, item_ids: list[UUID],
                 {
                     "kind": "table",
                     "subkind": "result",
+                    "based_on": [{"item_id": item.id, "version": run_version.version}],
                     "title": f"{item.title} · run {run_version.version}",
                     "provenance": {
                         "query_item_id": str(item.id),

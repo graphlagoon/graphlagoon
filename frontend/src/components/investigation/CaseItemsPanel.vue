@@ -20,6 +20,7 @@ import { usePermissions } from '@/composables/usePermissions';
 import { useToast } from '@/composables/useToast';
 import { confirmAction } from '@/composables/useConfirm';
 import { useAddToCase } from '@/composables/useAddToCase';
+import { authorText } from '@/utils/caseAuthor';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { formatRelative } from '@/utils/format';
 import { ITEM_KIND_PLURALS } from '@/utils/investigationStatus';
@@ -194,7 +195,10 @@ async function run(id: string, action: () => Promise<unknown>, fallback: string)
   }
 }
 
+/** The version the draft started from: a newer one is not overwritten without the person seeing it. */
+const briefFrom = ref(0);
 function startBrief() {
+  briefFrom.value = store.brief.item?.current_version ?? 0;
   briefDraft.value = store.brief.text;
   editingBrief.value = true;
 }
@@ -219,7 +223,13 @@ async function copyBriefPrompt() {
 
 function saveBrief() {
   run('brief', async () => {
-    await store.saveBrief(briefDraft.value);
+    try {
+      await store.saveBrief(briefDraft.value, briefFrom.value || undefined);
+    } catch (e) {
+      await store.fetchBrief();
+      briefFrom.value = store.brief.item?.current_version ?? 0;
+      throw e;
+    }
     editingBrief.value = false;
   }, 'Failed to save the brief');
 }
@@ -286,7 +296,7 @@ function rerun(item: CaseItem) {
   }, 'Failed to run the query');
 }
 
-const authorChip = (item: CaseItem) => (item.author_kind === 'agent' ? 'agent' : item.author_email === auth.email ? 'you' : item.author_email.split('@')[0]);
+const authorChip = (item: CaseItem) => (item.author_kind === 'agent' ? item.agent_name || 'agent' : item.author_email === auth.email ? 'you' : item.author_email.split('@')[0]);
 const lastRun = (item: CaseItem) => item.latest?.run as { row_count?: number; duration_ms?: number; run_by?: string; author_kind?: string } | null | undefined;
 const timeAgo = (iso?: string | null) => formatRelative(iso);
 </script>
@@ -335,6 +345,9 @@ const timeAgo = (iso?: string | null) => formatRelative(iso);
       <template v-if="editingBrief">
         <textarea v-model="briefDraft" rows="6" class="form-control mono" placeholder="# What this case is about…" data-testid="brief-input"></textarea>
         <div class="row">
+          <p v-if="store.brief.item && briefFrom !== store.brief.item.current_version" class="conflict" data-testid="brief-conflict">
+            {{ store.brief.item.latest ? authorText(store.brief.item.latest, auth.email) : 'Someone' }} rewrote the brief while you were editing. <button type="button" class="link-btn" @click="readBrief">Read it</button> before saving over it.
+          </p>
           <button class="btn btn-primary btn-sm" :disabled="busy === 'brief'" data-testid="brief-save" @click="saveBrief">Save version</button>
           <button class="btn btn-outline btn-sm" @click="editingBrief = false">Cancel</button>
         </div>
@@ -412,7 +425,7 @@ const timeAgo = (iso?: string | null) => formatRelative(iso);
           <span v-if="isNew(item)" class="new-dot" title="New since your last visit" aria-label="New since your last visit" :data-testid="`item-new-${item.id}`"></span>
           <span class="short muted">{{ shortIds.get(item.id) }}</span>
           <!-- Only an agent's work is marked: "you" on every row said nothing and took the title's room. -->
-          <span v-if="item.author_kind === 'agent' || item.author_email !== auth.email" class="chip" :class="item.author_kind" :title="item.author_email" :data-testid="`item-author-${item.id}`">
+          <span v-if="item.author_kind === 'agent' || item.author_email !== auth.email" class="chip" :class="item.author_kind" :title="authorText(item, auth.email)" :data-testid="`item-author-${item.id}`">
             <Bot v-if="item.author_kind === 'agent'" :size="11" /><User v-else :size="11" />{{ authorChip(item) }}
           </span>
           <span v-if="item.pinned.length" class="badge pin" :title="`${item.pinned.length} pinned version(s)`" :data-testid="`item-pinned-${item.id}`">
@@ -843,5 +856,11 @@ a.badge.live {
 
 .muted {
   color: var(--text-muted);
+}
+.conflict {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-suggested-fg);
 }
 </style>

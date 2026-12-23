@@ -517,6 +517,9 @@ def build_server():
             "sources, with the author's description of what they mean), then "
             "query_context (read-only SQL or Cypher over its tables) or "
             "query_source (one declared source, by name). These four only read. "
+            "Start with my_inbox: your tasks, your work that went out of date and what waits for your person. Other "
+            "agents may be on the same case: claim_task before starting a task, say what you built on (based_on), "
+            "and write over a version only after reading it (expected_version). "
             "whoami says who you act for, what that person may do and what is left to people. "
             "Configuration: describe_config and validate_config (a dry run) for any token; apply_config "
             "only with an author-scoped token, and its contexts stay private, its code off and its case "
@@ -781,16 +784,21 @@ def build_server():
         return _out(await _call(reports.render_report(investigation_id, user, template, title)))
 
     @tool("write_brief")
-    async def write_brief(ctx: Context, investigation_id: UUID, text: str) -> dict:
+    async def write_brief(ctx: Context, investigation_id: UUID, text: str, expected_version: Optional[int] = None,
+                          based_on: Optional[list[dict[str, Any]]] = None) -> dict:
         """Write the case brief: a new version of the brief item, attributed to
         you. It is the first thing a person reads on the case, in the shape the
         server instructions give (What this case is about / Who is involved /
         What is established / Still unknown / Suggested next steps), each
         established point naming the item it rests on by its exact title. On a
         rewrite, read get_brief first and keep the unchanged lines as they
-        were: the person sees a line diff. Never invent facts."""
+        were: the person sees a line diff. ``expected_version`` is the version
+        get_brief gave you (``item.current_version``), needed over a brief you
+        did not write last: ITEM_CHANGED means someone rewrote it meanwhile, so
+        read it again and add yours to it. ``based_on`` as in add_item. Never
+        invent facts."""
         user = _agent(ctx)
-        brief = await _call(case_items.put_brief(investigation_id, user, text))
+        brief = await _call(case_items.put_brief(investigation_id, user, text, expected_version, based_on))
         lowered = text.lower()
         missing = [h for h in BRIEF_HEADINGS if f"## {h.lower()}" not in lowered]
         return _out({**brief, "version": (brief["item"] or {}).get("current_version"), "missing_headings": missing})
@@ -914,6 +922,8 @@ def build_server():
         anchor: Optional[dict[str, Any]] = None,
         provenance: Optional[dict[str, Any]] = None,
         item_id: Optional[UUID] = None,
+        based_on: Optional[list[dict[str, Any]]] = None,
+        expected_version: Optional[int] = None,
     ) -> dict:
         """Add material to the case, one item per finding (a person reads them
         one at a time). The usual ones:
@@ -940,13 +950,19 @@ def build_server():
         anchored, document markdown or link, table result, query by language).
         ``item_id`` adds ``text`` or ``content_json`` as a new version of that
         item (with ``mapping`` / ``anchor``, those change too).
-        ``provenance.tool/params`` stamps an analysis result."""
+        Over a version you did not write, give ``expected_version`` (the
+        ``current_version`` you read); ITEM_CHANGED means it moved on, read again.
+        ``provenance.tool/params`` stamps an analysis result.
+        ``based_on`` [{"item_id", "version"?}]: the case items it was made from
+        (their current version when omitted), so that people see where it came
+        from and when it goes out of date."""
         user = _agent(ctx)
         if item_id is not None:
             content, content_type = case_items.encode_content(text, content_json)
             if content is None:
                 raise _tool_error("INVALID_BODY", "A new version needs text or content_json")
-            version = await _call(case_items.add_version(investigation_id, user, item_id, content, content_type))
+            version = await _call(case_items.add_version(investigation_id, user, item_id, content, content_type,
+                                                         based_on=based_on, expected_version=expected_version))
             return _out(await _version_with_changes(investigation_id, user, item_id, version, mapping, anchor))
         if entity_ids:
             anchor = {**(anchor or {}), "entity_ids": list(entity_ids)}
@@ -976,7 +992,7 @@ def build_server():
             await _permission(user, "investigation.upload")
         data = dict(kind=kind, subkind=subkind, title=title, description=description, tags=tags or [],
                     provenance=provenance, exploration_id=exploration_id, context_id=context_id,
-                    query=query, mapping=mapping, anchor=anchor)
+                    query=query, mapping=mapping, anchor=anchor, based_on=based_on or [])
         return _out(await _built(investigation_id, user, await _create(investigation_id, user, data, text, content_json)))
 
     @tool("upload_file")
@@ -986,7 +1002,9 @@ def build_server():
                           subkind: Optional[str] = None, title: Optional[str] = None,
                           description: Optional[str] = None, tags: Optional[list[str]] = None,
                           mapping: Optional[dict[str, Any]] = None,
-                          item_id: Optional[UUID] = None, anchor: Optional[dict[str, Any]] = None) -> dict:
+                          item_id: Optional[UUID] = None, anchor: Optional[dict[str, Any]] = None,
+                          based_on: Optional[list[dict[str, Any]]] = None,
+                          expected_version: Optional[int] = None) -> dict:
         """Add a file to the case: ``text`` for a text file (CSV, TSV,
         fixed-width, JSON, markdown, an HTML page) or ``content_base64`` for any
         bytes (PDF, DOCX, XLSX, an image), up to agent_upload_max_bytes (10 MB
@@ -1019,7 +1037,8 @@ def build_server():
         adds its columns as properties of the nodes (or edges) already on the
         canvas whose key matches; values already there win unless overwrite.
         ``item_id`` adds the file as a new version of that item (with
-        ``mapping``, the item's mapping is replaced too). ``anchor``
+        ``mapping``, the item's mapping is replaced too); ``expected_version``
+        and ``based_on`` as in add_item. ``anchor``
         {"entity_ids": [...]} ties it to the entities it is about (get_entity
         lists it). Text, CSV, JSON, PDF and DOCX get a text extraction
         read_item returns; PNG, JPEG, GIF and WebP come back as image content.
@@ -1060,7 +1079,8 @@ def build_server():
         media_type = case_items.normalize_content_type(content_type) or mimetypes.guess_type(name)[0] \
             or "application/octet-stream"
         if item_id is not None:
-            version = await _call(case_items.add_version(investigation_id, user, item_id, data, media_type))
+            version = await _call(case_items.add_version(investigation_id, user, item_id, data, media_type,
+                                                         based_on=based_on, expected_version=expected_version))
             version = await _version_with_changes(investigation_id, user, item_id, version, mapping, anchor)
             return _out({**version, "shown_as": shown_as(media_type, mapping)})
         # A mapping means a table (that is what goes on the canvas); anything else is material to read.
@@ -1071,7 +1091,7 @@ def build_server():
         except service.InvestigationError as exc:
             raise _tool_error(exc.code, exc.message) from exc
         fields = dict(kind=kind, subkind=subkind, title=title or name, description=description, tags=tags or [],
-                      mapping=mapping, anchor=anchor, provenance={"filename": name})
+                      mapping=mapping, anchor=anchor, provenance={"filename": name}, based_on=based_on or [])
         from graphlagoon.models.schemas import ItemCreate
 
         body = _validated(ItemCreate, **fields).model_dump(exclude={"content", "content_json"})
@@ -1796,6 +1816,33 @@ def build_server():
             rows = [r for r in rows if str(r["investigation_id"]) == str(investigation_id)]
         return _out({"tasks": rows})
 
+    @tool("my_inbox")
+    async def my_inbox(ctx: Context, investigation_id: Optional[UUID] = None) -> dict:
+        """Call it first when you start, or come back: what waits for you across the
+        cases you read (or in ``investigation_id``). ``for_you``: tasks assigned
+        to you and free to take (claim_task), and what you wrote that rests on
+        an older version of a source (redo it, or say why it still holds).
+        ``for_your_person``: what only the person you act for can settle (their
+        tasks, decision proposals, suggestions, outdated material): tell them,
+        never answer for them. Empty lists: nothing waits."""
+        from graphlagoon.services import case_inbox
+
+        user = _agent(ctx)
+        rows = await _call(case_inbox.inbox(user, investigation_id))
+        await _audit_read(user, "my_inbox", investigation_id)
+        return _out(rows)
+
+    @tool("claim_task")
+    async def claim_task(ctx: Context, investigation_id: UUID, task_id: UUID, minutes: int = 30) -> dict:
+        """Take a task before you start it, so that no other agent does it too:
+        yours for ``minutes`` (up to 240), shown to people as working on it.
+        Call again to renew, 0 to let it go; it ends by itself, and when you
+        mark the task done. TASK_CLAIMED: another agent is on it, pick another."""
+        user = _agent(ctx)
+        if not 0 <= minutes <= 240:
+            raise _tool_error("INVALID_BODY", "minutes is between 0 and 240")
+        return _out(await _call(case_annotations.claim_task(investigation_id, user, task_id, minutes)))
+
     @tool("add_task")
     async def add_task(ctx: Context, investigation_id: UUID, title: str, assignee: Optional[str] = None,
                        assignee_kind: str = "human", agent_name: Optional[str] = None,
@@ -1814,12 +1861,13 @@ def build_server():
     @tool("update_task")
     async def update_task(ctx: Context, investigation_id: UUID, task_id: UUID, state: Optional[str] = None,
                           title: Optional[str] = None, due_at: Optional[str] = None,
-                          note: Optional[str] = None) -> dict:
+                          note: Optional[str] = None, handoff: Optional[dict[str, str]] = None) -> dict:
         """Move a task you wrote or that is assigned to you (agent): ``state``
         done | cancelled | open, a new ``title`` or ``due_at``; ``note`` says what
-        was done (kept as the task's reason). Works on a closed case too."""
+        was done (kept as the task's reason); ``handoff`` {"done", "uncertain",
+        "missing"} is what the next one needs to know, in a line each. Works on a closed case too."""
         user = _agent(ctx)
-        value = {k: v for k, v in {"state": state, "title": title, "due_at": due_at}.items() if v is not None}
+        value = {k: v for k, v in {"state": state, "title": title, "due_at": due_at, "handoff": handoff}.items() if v is not None}
         changes = {"value": value, **({"reason": note} if note else {})}
         return _out(await _call(case_annotations.update_annotation(investigation_id, user, task_id, changes, kind="task")))
 

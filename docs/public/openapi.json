@@ -4846,6 +4846,57 @@
         }
       }
     },
+    "/graphlagoon/api/investigations/inbox": {
+      "get": {
+        "tags": [
+          "annotations & tasks"
+        ],
+        "summary": "Get Inbox",
+        "description": "What waits for you in the cases you read (or in one): your open tasks, what you wrote\nthat rests on an older version of a source, proposals and suggestions to review. For an\nagent, `for_your_person` is what only the person it acts for can settle.",
+        "operationId": "annotations_tasks_get_inbox",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Investigation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/investigations/{investigation_id}": {
       "get": {
         "tags": [
@@ -5412,7 +5463,7 @@
           "case items"
         ],
         "summary": "Create Item",
-        "description": "Add an item. JSON body (`ItemCreate`) for text or JSON content, links, saved queries and\nexploration references; or the raw file bytes with `?kind=&subkind=&filename=` (and\n`Content-Type`) for an upload, streamed to the case storage with its sha256. An agent's\nitem may arrive suggested.",
+        "description": "Add an item. JSON body (`ItemCreate`) for text or JSON content, links, saved queries and\nexploration references; or the raw file bytes with `?kind=&subkind=&filename=` (and\n`Content-Type`) for an upload, streamed to the case storage with its sha256. An agent's\nitem may arrive suggested. `based_on` names the items it was made from (raw bytes:\n`?based_on=<item id>` or `<item id>:<version>`, repeated).",
         "operationId": "case_items_create_item",
         "parameters": [
           {
@@ -5487,6 +5538,25 @@
                 }
               ],
               "title": "Filename"
+            }
+          },
+          {
+            "name": "based_on",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Based On"
             }
           }
         ],
@@ -5960,7 +6030,7 @@
           "case items"
         ],
         "summary": "Add Version",
-        "description": "A new immutable version of an item: JSON body (`content` or `content_json`) or raw bytes.\nPinned versions never change.",
+        "description": "A new immutable version of an item: JSON body (`content` or `content_json`) or raw bytes.\nPinned versions never change. `expected_version` (in the body, or the query for raw bytes) is\nthe version you read: `409 ITEM_CHANGED` when someone wrote another since; an agent must give\nit over a version it did not write. `based_on` as when adding an item.",
         "operationId": "case_items_add_version",
         "parameters": [
           {
@@ -5981,6 +6051,41 @@
               "type": "string",
               "format": "uuid",
               "title": "Item Id"
+            }
+          },
+          {
+            "name": "expected_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Version"
+            }
+          },
+          {
+            "name": "based_on",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Based On"
             }
           }
         ],
@@ -6708,6 +6813,70 @@
         }
       }
     },
+    "/graphlagoon/api/investigations/{investigation_id}/annotations/{annotation_id}/claim": {
+      "post": {
+        "tags": [
+          "annotations & tasks"
+        ],
+        "summary": "Claim Task",
+        "description": "An agent takes a task for some minutes so no other agent starts it (`409 TASK_CLAIMED`);\n`minutes: 0` lets it go. The claim expires by itself; a person may only let one go.",
+        "operationId": "annotations_tasks_claim_task",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          },
+          {
+            "name": "annotation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Annotation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskClaim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/investigations/{investigation_id}/annotations/{annotation_id}/confirm": {
       "post": {
         "tags": [
@@ -7394,7 +7563,7 @@
           "cases"
         ],
         "summary": "Put Brief",
-        "description": "The single ``document/brief`` item: a new version per save (05 §6).",
+        "description": "The single ``document/brief`` item: a new version per save (05 §6). `expected_version`\nis the version you read: `409 ITEM_CHANGED` when someone rewrote it since.",
         "operationId": "cases_put_brief",
         "parameters": [
           {
@@ -9271,6 +9440,17 @@
             ],
             "title": "Agent Token Id"
           },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
           "confirmed_by": {
             "anyOf": [
               {
@@ -9540,6 +9720,26 @@
             "type": "string",
             "maxLength": 1000000,
             "title": "Text"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "based_on": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRef"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Based On"
           }
         },
         "type": "object",
@@ -13970,6 +14170,124 @@
         ],
         "title": "IdentityKey"
       },
+      "InboxEntry": {
+        "properties": {
+          "investigation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Investigation Id"
+          },
+          "case_title": {
+            "type": "string",
+            "title": "Case Title"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "task",
+              "outdated",
+              "decision_proposal",
+              "suggestions"
+            ],
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "overdue": {
+            "type": "boolean",
+            "title": "Overdue",
+            "default": false
+          },
+          "claimed_by": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed By"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/OutdatedSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "investigation_id",
+          "case_title",
+          "type",
+          "id"
+        ],
+        "title": "InboxEntry"
+      },
+      "InboxResponse": {
+        "properties": {
+          "for_you": {
+            "items": {
+              "$ref": "#/components/schemas/InboxEntry"
+            },
+            "type": "array",
+            "title": "For You"
+          },
+          "for_your_person": {
+            "items": {
+              "$ref": "#/components/schemas/InboxEntry"
+            },
+            "type": "array",
+            "title": "For Your Person"
+          }
+        },
+        "type": "object",
+        "required": [
+          "for_you",
+          "for_your_person"
+        ],
+        "title": "InboxResponse",
+        "description": "``GET /api/investigations/inbox``."
+      },
       "InvestigationCreate": {
         "properties": {
           "title": {
@@ -14932,6 +15250,17 @@
             ],
             "title": "Agent Token Id"
           },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
           "provenance": {
             "additionalProperties": true,
             "type": "object",
@@ -15069,6 +15398,13 @@
                 "type": "null"
               }
             ]
+          },
+          "outdated_sources": {
+            "items": {
+              "$ref": "#/components/schemas/OutdatedSource"
+            },
+            "type": "array",
+            "title": "Outdated Sources"
           },
           "pinned": {
             "items": {
@@ -15178,6 +15514,17 @@
             ],
             "title": "Agent Token Id"
           },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
           "provenance": {
             "additionalProperties": true,
             "type": "object",
@@ -15315,6 +15662,13 @@
                 "type": "null"
               }
             ]
+          },
+          "outdated_sources": {
+            "items": {
+              "$ref": "#/components/schemas/OutdatedSource"
+            },
+            "type": "array",
+            "title": "Outdated Sources"
           },
           "pinned": {
             "items": {
@@ -15563,6 +15917,44 @@
             ],
             "title": "Author Kind",
             "default": "human"
+          },
+          "agent_token_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Token Id"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "based_on": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRef"
+            },
+            "type": "array",
+            "title": "Based On"
+          },
+          "checked_sources": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Checked Sources"
           },
           "created_at": {
             "anyOf": [
@@ -16389,6 +16781,35 @@
           "body"
         ],
         "title": "OrgLibraryDocUpdate"
+      },
+      "OutdatedSource": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Item Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "current_version": {
+            "type": "integer",
+            "title": "Current Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "title",
+          "version",
+          "current_version"
+        ],
+        "title": "OutdatedSource"
       },
       "OverlayEnrichment": {
         "properties": {
@@ -17987,6 +18408,33 @@
         ],
         "title": "SnapshotNode"
       },
+      "SourceRef": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Item Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "title": "SourceRef",
+        "description": "A version of another item of the case; the current one when ``version`` is omitted."
+      },
       "StylePreset": {
         "properties": {
           "preset_version": {
@@ -18955,6 +19403,20 @@
         "title": "TableSourceRequest",
         "description": "A table source asked directly: the open parameters and, optionally, the item it is about."
       },
+      "TaskClaim": {
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 0.0,
+            "title": "Minutes",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "title": "TaskClaim",
+        "description": "``POST …/annotations/{id}/claim``: how long the agent holds the task; 0 lets it go."
+      },
       "TaskResponse": {
         "properties": {
           "id": {
@@ -19021,6 +19483,17 @@
               }
             ],
             "title": "Agent Token Id"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
           },
           "confirmed_by": {
             "anyOf": [

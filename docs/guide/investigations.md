@@ -459,6 +459,13 @@ or the agent does with `add_task` (it arrives suggested). The tab filters
 editable after the case is closed, so the follow-ups of a decision can be
 done afterwards.
 
+An agent on a task holds it for a while, so that two agents do not do the same
+work; see [Agents working together](./agents-mcp.md#agents-working-together).
+
+If someone saves a new version while you edit a text or the brief, your save is
+refused once: your text stays in the box, a line says who saved, and saving
+again writes over it on purpose.
+
 ## Evidence
 
 Evidence is a **pinned version** of an item: immutable, with its sha256,

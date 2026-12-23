@@ -73,6 +73,8 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "decide_case": [("POST", f"{_CASE}/decisions")],
     "find_entity_cases": [("GET", "/api/investigations/entities/cases")],
     "list_tasks": [("GET", "/api/investigations/tasks"), ("GET", f"{_CASE}/annotations")],
+    "my_inbox": [("GET", "/api/investigations/inbox")],
+    "claim_task": [("POST", f"{_ANNOTATION}/claim")],
     "add_task": [("POST", f"{_CASE}/annotations")],
     "update_task": [("PATCH", _ANNOTATION)],
     "annotate": [("POST", f"{_CASE}/annotations")],
