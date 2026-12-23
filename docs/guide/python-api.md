@@ -179,6 +179,8 @@ The provider is a process-wide global: one per interpreter, cleared with
 
 ### Claims from an identity provider: `ExternalIdentity`
 
+The full setup (IdP roles, groups, inspector, settings) is in [Use an identity provider as a first layer](./identity-provider.md).
+
 When an identity layer sits in front of graphlagoon (Entra ID, Okta, Keycloak,
 your own OIDC gate), the provider can hand over the roles or groups that layer
 returned, so an admin can map them to [groups](./permissions.md#groups-from-your-identity-provider):

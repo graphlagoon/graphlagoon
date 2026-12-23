@@ -215,6 +215,8 @@ email and Databricks members work as before.
 The inspector shows where a user's claims came from: on this request,
 persisted (and how old), or expired.
 
+Step by step, from the Entra app roles to the inspector: [Use an identity provider as a first layer](./identity-provider.md).
+
 ## When something is wrong
 
 | Symptom | What is happening | What to do |
