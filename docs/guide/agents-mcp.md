@@ -202,6 +202,26 @@ otherwise). Over REST it reaches its cases,
 `/api/org/…` and `/api/config`; explorations and context queries outside a
 case answer 403.
 
+## Agents working together
+
+Several agents can work on one case, each with its own token. Give each token a
+name that says its job (`extractor`, `reviewer`): every item, version, note and
+journal line shows it, with the person it acts for.
+
+| Need | What to use |
+|---|---|
+| Know where to start | `my_inbox`: open tasks, work of the agent that went out of date, and what waits for the person it acts for (to tell them, not to answer for them) |
+| Not do the same task twice | `claim_task` holds a task for up to 240 minutes; another agent gets `409 TASK_CLAIMED`. It ends by itself, so an agent that stops does not block the task |
+| Not write over each other | `expected_version` on `write_brief` and on a new version: `409 ITEM_CHANGED` when someone wrote since. An agent must give it over a version it did not write (`409 EXPECTED_VERSION_REQUIRED`) |
+| Say what something was made from | `based_on` on an item or a version: `[{"item_id", "version"}]`. When a source gets a newer version, the item lists it in `outdated_sources` |
+| Hand the work over | `update_task` with `handoff` `{done, uncertain, missing}` |
+
+Joins and promoted query runs record `based_on` by themselves. Items from before
+this existed, and items whose author gave no source, have an empty `based_on`:
+that means *not recorded*, not *made from nothing*.
+
+Two sessions that share one token are one agent here: give each its own token.
+
 ## Tokens
 
 A token is **your identity plus a short human-only list**; it has no

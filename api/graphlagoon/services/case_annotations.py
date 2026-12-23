@@ -16,7 +16,9 @@ Values by kind:
               (06 P8, A4); always suggested, taken up by the decision that names it, or rejected
 - task        targets=[entity…]?, value={"title", "state": open|done|cancelled, "assignee_kind": human|agent,
               "assignee"?: email, "agent_name"?: the agent token's name, "due_at"?: ISO datetime,
-              "action"?: the case type's action, "decision_id"?: the decision that set it in motion}
+              "action"?: the case type's action, "decision_id"?: the decision that set it in motion,
+              "handoff"?: {"done", "uncertain", "missing"}: what the next one needs to know,
+              "claimed_by"?, "claimed_until"?: the agent on it now (``claim_task``; the server's, never the client's)}
 
 Tasks are how people and agents coordinate (06 §1): they stay outside the freeze
 (a closed case still gets its follow-ups done) and an agent edits only the tasks it
@@ -25,7 +27,7 @@ wrote or that are assigned to agents (its own name, or any agent when unnamed).
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Optional
 from uuid import UUID
 
@@ -42,6 +44,7 @@ from graphlagoon.services.cases import (
     get_row,
     list_rows,
     load_case,
+    lock_row,
     update_row,
     write_status,
 )
@@ -51,6 +54,8 @@ KINDS = ("role", "tag", "group", "same_as", "hypothesis", "hypothesis_status", "
          "decision_proposal")
 HYPOTHESIS_STATUSES = ("open", "supported", "refuted")
 TASK_STATES = ("open", "done", "cancelled")
+HANDOFF_FIELDS = ("done", "uncertain", "missing")
+_CLAIM_FIELDS = ("claimed_by", "claimed_until")
 # Kinds a closed case still takes: follow-ups outlive the decision.
 FREEZE_EXEMPT = frozenset({"task"})
 
@@ -113,6 +118,29 @@ def _validate_task(value: dict) -> None:
             datetime.fromisoformat(str(value["due_at"]).replace("Z", "+00:00"))
         except ValueError:
             raise _invalid("task due_at is an ISO datetime")
+    handoff = value.get("handoff")
+    if handoff is not None and not (
+        isinstance(handoff, dict) and set(handoff) <= set(HANDOFF_FIELDS)
+        and all(isinstance(v, str) and len(v) <= 2000 for v in handoff.values())
+    ):
+        raise _invalid(f"task handoff is {{{', '.join(HANDOFF_FIELDS)}}}, each a text up to 2000 characters")
+
+
+def active_claim(value: dict, now: Optional[datetime] = None) -> Optional[dict]:
+    """The agent holding a task now, ``{token_id, name, for, until}``, or None."""
+    until = value.get("claimed_until")
+    if not until or value.get("state") != "open" or datetime.fromisoformat(until) <= (now or datetime.now()):
+        return None
+    return {**value["claimed_by"], "until": until}
+
+
+def _refuse_if_claimed(row: Any) -> None:
+    """An agent leaves alone a task another agent is on; a person moves it anyway."""
+    actor, claim = get_current_actor(), active_claim(row.value or {})
+    if actor and claim and claim["token_id"] != str(actor["token_id"]):
+        raise InvestigationError(
+            409, "TASK_CLAIMED", f"agent {claim['name']} is on this task until {claim['until'][:16]}; pick another one"
+        )
 
 
 async def _check_proposal(inv: Any, value: dict) -> None:
@@ -166,6 +194,7 @@ def serialize(a: Any) -> dict:
         "author_kind": a.author_kind,
         "author_email": a.author_email,
         "agent_token_id": a.agent_token_id,
+        "agent_name": a.agent_name,
         "confirmed_by": a.confirmed_by,
         "confirmed_at": a.confirmed_at,
         "created_at": a.created_at,
@@ -211,7 +240,7 @@ async def create_annotation(
     if kind == "hypothesis":
         value.setdefault("status", "open")
     if kind == "task":
-        value = _task_defaults(value)
+        value = _task_defaults({k: v for k, v in value.items() if k not in _CLAIM_FIELDS})
     validate(kind, targets, value)
     async with _session() as session:
         inv = await load_case(session, investigation_id, user_email, "write")
@@ -286,9 +315,16 @@ async def update_annotation(
                 raise InvestigationError(403, "TASK_NOT_YOURS", "An agent edits the tasks it wrote or that are assigned to it")
             raise InvestigationError(403, "ANNOTATION_NOT_YOURS", "An agent edits only what agents wrote; propose a change instead")
         targets = [str(t) for t in changes.get("targets", row.targets) or []]
-        value = {**(row.value or {}), **(changes.get("value") or {})}
+        given = changes.get("value") or {}
+        if row.kind == "task":
+            await lock_row(session, row)
+            _refuse_if_claimed(row)
+            given = {k: v for k, v in given.items() if k not in _CLAIM_FIELDS}
+        value = {**(row.value or {}), **given}
         if row.kind == "task":
             value = _task_defaults(value)
+            if value["state"] != "open":
+                value = {k: v for k, v in value.items() if k not in _CLAIM_FIELDS}
         agent = get_current_actor()
         if agent and row.kind == "hypothesis" and value.get("status") != (row.value or {}).get("status"):
             raise InvestigationError(
@@ -304,6 +340,38 @@ async def update_annotation(
         await append_event(
             session, investigation_id, user_email, f"{row.kind}.updated",
             {"annotation_id": str(annotation_id), "targets": targets, "value": value},
+        )
+        await commit(session)
+        return serialize(row)
+
+
+async def claim_task(investigation_id: UUID, user_email: str, annotation_id: UUID, minutes: int = 30) -> dict:
+    """An agent takes a task for ``minutes`` (again: renews; 0: lets it go), so that no other
+    agent starts it. It expires by itself. A person only lets go of an agent's claim."""
+    async with _session() as session:
+        await load_case(session, investigation_id, user_email, "write")
+        row = await _row(session, investigation_id, annotation_id)
+        if row.kind != "task":
+            raise InvestigationError(404, "ANNOTATION_NOT_FOUND", f"No task with id '{annotation_id}'")
+        await lock_row(session, row)
+        actor, value = get_current_actor(), dict(row.value or {})
+        if minutes and not actor:
+            raise InvestigationError(422, "INVALID_ANNOTATION", "Only agents claim tasks; assign it to a person instead")
+        if actor and not _is_mine(row, user_email):
+            raise InvestigationError(403, "TASK_NOT_YOURS", "An agent claims the tasks assigned to it or to any agent")
+        if minutes and row.status != "confirmed":
+            raise InvestigationError(409, "TASK_NOT_CONFIRMED", "A person confirms this task before anyone starts it")
+        if minutes and value.get("state") != "open":
+            raise InvestigationError(409, "TASK_NOT_OPEN", f"This task is {value.get('state')}")
+        _refuse_if_claimed(row)
+        value = {k: v for k, v in value.items() if k not in _CLAIM_FIELDS}
+        if minutes:
+            value["claimed_by"] = {"token_id": str(actor["token_id"]), "name": actor["name"], "for": user_email}
+            value["claimed_until"] = (datetime.now() + timedelta(minutes=minutes)).isoformat()
+        await update_row(session, TABLE, row, value=value)
+        await append_event(
+            session, investigation_id, user_email, "task.claimed" if minutes else "task.released",
+            {"annotation_id": str(annotation_id), "targets": row.targets, "value": value},
         )
         await commit(session)
         return serialize(row)

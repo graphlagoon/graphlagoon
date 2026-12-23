@@ -137,12 +137,13 @@ DEFAULT_SUGGEST_KINDS = ("role", "tag", "hypothesis_status", "same_as", "status_
 
 
 def author_fields(user_email: str) -> dict:
-    """``author_kind``, ``author_email`` and ``agent_token_id`` of the current writer."""
+    """``author_kind``, ``author_email``, ``agent_token_id`` and ``agent_name`` of the current writer."""
     agent = get_current_actor()
     return {
         "author_kind": "agent" if agent else "human",
         "author_email": user_email,
         "agent_token_id": agent["token_id"] if agent else None,
+        "agent_name": agent["name"] if agent else None,
     }
 
 
@@ -330,6 +331,13 @@ async def list_rows(session, table: str, investigation_id: UUID) -> list:
     model = _model(table)
     result = await session.execute(select(model).where(model.investigation_id == investigation_id))
     return list(result.scalars().all())
+
+
+async def lock_row(session, row: Any) -> None:
+    """Holds the row until the transaction ends, re-read: what the caller checks next
+    is what it writes over. Memory mode has one event loop and nothing to lock."""
+    if session is not None:
+        await session.refresh(row, with_for_update=True)
 
 
 async def update_row(session, table: str, row: Any, **changes: Any) -> Any:
@@ -1052,8 +1060,18 @@ async def transfer_owner(investigation_id: UUID, admin_email: str, new_owner: st
 # ---------------------------------------------------------------------------
 
 
-def _event_doc(e: Any) -> dict:
+#: 2: the journal's agent (kind, token, name) is hashed too; a decision without a version is 1.
+HASH_VERSION = 2
+
+
+def _event_doc(e: Any, hash_version: int) -> dict:
+    agent = {} if hash_version < 2 else {
+        "actor_kind": e.actor_kind or "human",
+        "agent_token_id": str(e.agent_token_id) if e.agent_token_id else None,
+        "agent_name": e.agent_name,
+    }
     return {
+        **agent,
         "id": str(e.id),
         "kind": e.kind,
         "actor_email": e.actor_email,
@@ -1072,7 +1090,8 @@ async def decision_hash(session, inv: Any, decision_id: str) -> Optional[str]:
     )
     if cut is None:
         return None
-    doc = {"investigation_id": str(inv.id), "events": [_event_doc(e) for e in events[: cut + 1]]}
+    hash_version = int((events[cut].payload or {}).get("hash_version") or 1)
+    doc = {"investigation_id": str(inv.id), "events": [_event_doc(e, hash_version) for e in events[: cut + 1]]}
     return hashlib.sha256(canonical(doc).encode("utf-8")).hexdigest()
 
 
@@ -1173,6 +1192,7 @@ async def record_decision(investigation_id: UUID, user_email: str, data: dict) -
             "reviewer_email": reviewer,
             "decided_by": user_email,
             "decided_at": now.isoformat(),
+            "hash_version": HASH_VERSION,
         }
         if agent:  # recorded for the person, and said to be the agent's, in the hashed entry
             entry["decided_by_agent"] = {"name": agent["name"], "token_id": str(agent["token_id"])}

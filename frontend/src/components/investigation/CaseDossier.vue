@@ -19,6 +19,7 @@ import { formatDate } from '@/utils/format';
 import { decisionAuthor } from '@/utils/decisionAuthor';
 import { Bot } from 'lucide-vue-next';
 import { methodStamp } from '@/utils/traceView';
+import { authorText } from '@/utils/caseAuthor';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { buildPreview, isTabular, itemFileName } from '@/utils/itemPreview';
 import { renderMarkdown } from '@/utils/markdown';
@@ -360,7 +361,7 @@ const unflag = (t: CaseItem) => act(() => store.setInDossier(t, false), 'Could n
                   <td>
                     <strong>{{ hypothesisNumber(h) }}</strong> · {{ h.value.text }}
                     <div class="muted">
-                      {{ h.author_kind === 'agent' ? 'agent · ' : '' }}{{ h.author_email }}
+                      {{ authorText(h) }}
                       <template v-if="h.status === 'suggested'"> · suggested</template>
                     </div>
                   </td>
@@ -425,7 +426,7 @@ const unflag = (t: CaseItem) => act(() => store.setInDossier(t, false), 'Could n
               <div class="table-head">
                 <strong>{{ store.shortIds.get(w.id) }} · {{ w.title }}</strong>
                 <span class="muted">
-                  {{ w.author_kind === 'agent' ? 'agent · ' : '' }}{{ w.author_email }}<template v-if="w.created_at"> · {{ fmtTime(w.created_at) }}</template>
+                  {{ authorText(w) }}<template v-if="w.created_at"> · {{ fmtTime(w.created_at) }}</template>
                 </span>
                 <span v-if="w.status === 'suggested'" class="chip suggested">suggested</span>
               </div>

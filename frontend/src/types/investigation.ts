@@ -341,6 +341,17 @@ export interface ItemAnchor {
   item_id?: string;
 }
 
+/** A version of another item of the case. */
+export interface SourceRef {
+  item_id: string;
+  version: number;
+}
+
+export interface OutdatedSource extends SourceRef {
+  title: string;
+  current_version: number;
+}
+
 export interface CaseItemVersion {
   id: string;
   item_id: string;
@@ -353,6 +364,12 @@ export interface CaseItemVersion {
   run?: Record<string, unknown> | null;
   created_by: string;
   author_kind: AuthorKind;
+  agent_token_id?: string | null;
+  agent_name?: string | null;
+  /** The case items (and their versions) it was made from. */
+  based_on?: SourceRef[];
+  /** A person said it still holds against these newer sources. */
+  checked_sources?: (SourceRef & { by: string; at: string })[];
   created_at?: string | null;
   pinned_at?: string | null;
   pinned_by?: string | null;
@@ -370,6 +387,7 @@ export interface CaseItem {
   author_kind: AuthorKind;
   author_email: string;
   agent_token_id?: string | null;
+  agent_name?: string | null;
   provenance: ItemProvenance;
   exploration_id?: string | null;
   context_id?: string | null;
@@ -386,6 +404,8 @@ export interface CaseItem {
   /** False when the item's graph context is not readable by the caller. */
   accessible: boolean;
   latest?: CaseItemVersion | null;
+  /** Sources of the latest version that have a newer version now. */
+  outdated_sources?: OutdatedSource[];
   /** Pinned versions = the evidence. */
   pinned: CaseItemVersion[];
 }
@@ -555,6 +575,7 @@ export interface CaseAnnotation {
   author_kind: AuthorKind;
   author_email: string;
   agent_token_id?: string | null;
+  agent_name?: string | null;
   confirmed_by?: string | null;
   confirmed_at?: string | null;
   created_at?: string | null;

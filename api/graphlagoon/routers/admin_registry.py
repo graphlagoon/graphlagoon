@@ -296,6 +296,7 @@ AUDIT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
             ("POST", "/api/investigations/{investigation_id}/annotations"),
             ("PATCH", "/api/investigations/{investigation_id}/annotations/{annotation_id}"),
             ("DELETE", "/api/investigations/{investigation_id}/annotations/{annotation_id}"),
+            ("POST", "/api/investigations/{investigation_id}/annotations/{annotation_id}/claim"),
             ("POST", "/api/investigations/{investigation_id}/annotations/{annotation_id}/confirm"),
             ("POST", "/api/investigations/{investigation_id}/annotations/{annotation_id}/reject"),
             ("POST", "/api/investigations/{investigation_id}/annotations/{annotation_id}/reopen"),

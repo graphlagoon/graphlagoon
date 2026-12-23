@@ -69,7 +69,27 @@ describe('ItemDetails (UX-1)', () => {
     await fireEvent.update(getByTestId('item-text-input'), '# New text')
     await fireEvent.click(getByTestId('item-text-save'))
     await flushPromises()
-    expect(api.addInvestigationItemVersion).toHaveBeenCalledWith('inv', 'd1', { content: '# New text' })
+    expect(api.addInvestigationItemVersion).toHaveBeenCalledWith('inv', 'd1', { content: '# New text', expected_version: 2 })
+  })
+
+  it('refuses to save over a version saved meanwhile, keeps the text, and then saves on purpose', async () => {
+    const newer = { ...structuredClone(ITEM), current_version: 3, latest: { version: 3, author_kind: 'agent', agent_name: 'extractor', created_by: 'ana@x.com' } }
+    api.addInvestigationItemVersion.mockRejectedValueOnce(new Error('changed'))
+    api.getInvestigationItems.mockResolvedValueOnce([newer] as never)
+    const { getByTestId, queryByTestId, rerender } = render(ItemDetails, { props: { item: useInvestigationStore().items[0], canEdit: true } })
+    await fireEvent.click(getByTestId('item-edit-text'))
+    await flushPromises()
+    await rerender({ item: newer as any }) // the live refresh brings the agent's version
+    expect(getByTestId('item-text-conflict').textContent).toContain('extractor for ana@x.com saved version 3')
+    await fireEvent.update(getByTestId('item-text-input'), '# Mine')
+    await fireEvent.click(getByTestId('item-text-save'))
+    await flushPromises()
+    expect(api.addInvestigationItemVersion).toHaveBeenLastCalledWith('inv', 'd1', { content: '# Mine', expected_version: 2 })
+    expect((getByTestId('item-text-input') as HTMLTextAreaElement).value).toBe('# Mine')
+    expect(queryByTestId('item-text-conflict')).toBeNull()
+    await fireEvent.click(getByTestId('item-text-save'))
+    await flushPromises()
+    expect(api.addInvestigationItemVersion).toHaveBeenLastCalledWith('inv', 'd1', { content: '# Mine', expected_version: 3 })
   })
 
   it('a rejected suggestion can be reopened; a reader sees no edit', async () => {

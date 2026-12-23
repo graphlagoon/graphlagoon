@@ -14875,3 +14875,17 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 - **Not served:** the case-type and library prompts (`describe_config` and `get_case_type` already cover them, and the library prompt depends on org data), and the CSV fill and clean prompts (not configuration).
 **Tests:** vitest `agentGuides.test.ts` (freshness, example icons in the atlas, no interview text, unique topics) and the existing skill suites. pytest `test_agent_guides.py` (index and files, content checks, REST list/topic/404 for people and agent tokens, MCP tool read-only and its errors, `guide://` resource), plus `test_agent_registry` and `test_mcp_server`.
 **Public docs:** `agents-mcp.md` "Guides: the syntax the schema leaves open"; `agents-mcp-tools.md` and `openapi.json` regenerated. **Admin-area impact:** none (no table, setting or mutating route; two GET routes under `/api/org`).
+
+## [2026-12-23 16:30] - Feature Implemented: agents working together, stage 1 (who, from what, no silent overwrite)
+
+**Feature:** every item, version and annotation names the agent that wrote it; a version records the items it was made from and the item says when one moved on; writing over a version nobody read answers 409; one agent per task; `my_inbox` is the first call of an agent. Plan: `plans/agent-collaboration/`.
+**Decisions:**
+1. **`agent_name` is stored, not looked up from the token:** a renamed or deleted token must not change who did what. Migration 019 backfills items and annotations from the journal; versions never kept the token, so old ones stay unnamed.
+2. **`based_on` belongs to the version,** since v2 may rest on other sources than v1. Never guessed: only joins and promoted runs fill it on their own. Empty means *not recorded*.
+3. **An agent must send `expected_version` only over a version it did not write;** rewriting its own needs nothing. People are never forced, but the UI sends the version the edit started from.
+4. **Claims expire** instead of needing a release: an agent that stops must not block a task. The claim lives in the task's `value` but only the server writes it.
+5. **The decision hash now covers the agent** (kind, token, name): before, changing which agent acted went undetected. `hash_version` is in the hashed entry; decisions without it verify by the old formula.
+**Verified on Postgres** (a throwaway container): 018 with old rows → 019 → down → up; six simultaneous writers with the same `expected_version`, and six simultaneous claims: one wins each.
+**Tests:** pytest `test_case_collaboration.py`; vitest `caseAuthor`, `ItemDetails`. `test_016…` listed every migration from 016 on and was red since 017: it now checks its own file.
+**Gates:** 2.4b no new permission (writing on a case is already gated by access). **Public docs:** `agents-mcp.md` "Agents working together", `investigations.md`, tool reference and `openapi.json`. **Admin-area impact:** the claim route is journaled (audit-exempt registry).
+**Known limitations:** two sessions sharing one token are one agent.

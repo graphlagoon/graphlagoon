@@ -29,6 +29,7 @@ from graphlagoon.models.schemas import (
     BriefUpdate,
     InvestigationCreate,
     InvestigationDecisionCreate,
+    InboxResponse,
     InvestigationEventCreate,
     InvestigationEventResponse,
     InvestigationPage,
@@ -38,6 +39,7 @@ from graphlagoon.models.schemas import (
     EntityCase,
     ItemCreate,
     ReportCreate,
+    TaskClaim,
     TaskResponse,
     ItemPinRequest,
     ItemResponse,
@@ -53,7 +55,7 @@ from graphlagoon.models.schemas import (
     TablePromoteRequest,
     TraceRequest,
 )
-from graphlagoon.services import audit, case_annotations, case_items, case_queries, case_tables
+from graphlagoon.services import audit, case_annotations, case_inbox, case_items, case_queries, case_tables
 from graphlagoon.services import cases as service
 from graphlagoon.services import investigation_exports as exports
 from graphlagoon.services import investigation_storage as storage
@@ -138,6 +140,17 @@ async def list_tasks(
     ``mine``: a person's are assigned to them; an agent's are assigned to agents
     under its token name (or to any agent)."""
     return await case_annotations.list_tasks(get_current_user(request), mine, state, overdue, limit)
+
+
+@router.get("/inbox", tags=["annotations & tasks"], response_model=InboxResponse)
+async def get_inbox(request: Request, investigation_id: Optional[UUID] = None):
+    """What waits for you in the cases you read (or in one): your open tasks, what you wrote
+    that rests on an older version of a source, proposals and suggestions to review. For an
+    agent, `for_your_person` is what only the person it acts for can settle."""
+    try:
+        return await case_inbox.inbox(get_current_user(request), investigation_id)
+    except service.InvestigationError as exc:
+        raise _http(exc)
 
 
 @router.post("", tags=["cases"], response_model=InvestigationResponse, status_code=201)
@@ -366,6 +379,15 @@ async def _receive_upload(request: Request, investigation_id: UUID, user_email: 
         )
 
 
+def _sources_param(values: Optional[list[str]]) -> list[dict]:
+    """``<item id>`` or ``<item id>:<version>`` → ``{item_id, version}``."""
+    out = []
+    for value in values or []:
+        item_id, _, version = value.partition(":")
+        out.append({"item_id": item_id, "version": version or None})
+    return out
+
+
 def _is_json(request: Request) -> bool:
     return request.headers.get("content-type", "").startswith("application/json")
 
@@ -425,11 +447,13 @@ async def create_item(
     subkind: Optional[str] = None,
     title: Optional[str] = None,
     filename: Optional[str] = None,
+    based_on: Optional[list[str]] = Query(None),
 ):
     """Add an item. JSON body (`ItemCreate`) for text or JSON content, links, saved queries and
     exploration references; or the raw file bytes with `?kind=&subkind=&filename=` (and
     `Content-Type`) for an upload, streamed to the case storage with its sha256. An agent's
-    item may arrive suggested."""
+    item may arrive suggested. `based_on` names the items it was made from (raw bytes:
+    `?based_on=<item id>` or `<item id>:<version>`, repeated)."""
     user_email = get_current_user(request)
     try:
         if _is_json(request):
@@ -445,6 +469,7 @@ async def create_item(
                 "subkind": subkind or ("csv" if kind == "table" else "upload"),
                 "title": title,
                 "filename": filename or title,
+                "based_on": _sources_param(based_on),
             }
             item = await case_items.create_item(
                 investigation_id, user_email, data, None, request.headers.get("content-type"), received=received
@@ -569,9 +594,17 @@ async def list_versions(investigation_id: UUID, item_id: UUID, request: Request)
 
 
 @router.post("/{investigation_id}/items/{item_id}/versions", tags=["case items"], response_model=ItemResponse, status_code=201)
-async def add_version(investigation_id: UUID, item_id: UUID, request: Request):
+async def add_version(
+    investigation_id: UUID,
+    item_id: UUID,
+    request: Request,
+    expected_version: Optional[int] = None,
+    based_on: Optional[list[str]] = Query(None),
+):
     """A new immutable version of an item: JSON body (`content` or `content_json`) or raw bytes.
-    Pinned versions never change."""
+    Pinned versions never change. `expected_version` (in the body, or the query for raw bytes) is
+    the version you read: `409 ITEM_CHANGED` when someone wrote another since; an agent must give
+    it over a version it did not write. `based_on` as when adding an item."""
     user_email = get_current_user(request)
     try:
         if _is_json(request):
@@ -579,11 +612,15 @@ async def add_version(investigation_id: UUID, item_id: UUID, request: Request):
             content, content_type = case_items.encode_content(body.content, body.content_json)
             if content is None:
                 raise service.InvestigationError(422, "INVALID_BODY", "Give content or content_json")
-            item = await case_items.add_version(investigation_id, user_email, item_id, content, content_type)
+            item = await case_items.add_version(
+                investigation_id, user_email, item_id, content, content_type,
+                based_on=[s.model_dump() for s in body.based_on], expected_version=body.expected_version,
+            )
         else:
             received = await _receive_upload(request, investigation_id, user_email)
             item = await case_items.add_version(
-                investigation_id, user_email, item_id, None, request.headers.get("content-type"), received=received
+                investigation_id, user_email, item_id, None, request.headers.get("content-type"), received=received,
+                based_on=_sources_param(based_on), expected_version=expected_version,
             )
     except service.InvestigationError as exc:
         raise _http(exc)
@@ -741,6 +778,20 @@ async def update_annotation(
         return await case_annotations.update_annotation(
                 investigation_id, get_current_user(request), annotation_id, data.model_dump(exclude_unset=True)
             )
+    except service.InvestigationError as exc:
+        raise _http(exc)
+
+
+@router.post(
+    "/{investigation_id}/annotations/{annotation_id}/claim",
+    tags=["annotations & tasks"],
+    response_model=AnnotationResponse,
+)
+async def claim_task(investigation_id: UUID, annotation_id: UUID, data: TaskClaim, request: Request):
+    """An agent takes a task for some minutes so no other agent starts it (`409 TASK_CLAIMED`);
+    `minutes: 0` lets it go. The claim expires by itself; a person may only let one go."""
+    try:
+        return await case_annotations.claim_task(investigation_id, get_current_user(request), annotation_id, data.minutes)
     except service.InvestigationError as exc:
         raise _http(exc)
 
@@ -933,9 +984,13 @@ async def get_brief(investigation_id: UUID, request: Request):
 
 @router.put("/{investigation_id}/brief", tags=["cases"], response_model=BriefResponse)
 async def put_brief(investigation_id: UUID, data: BriefUpdate, request: Request):
-    """The single ``document/brief`` item: a new version per save (05 §6)."""
+    """The single ``document/brief`` item: a new version per save (05 §6). `expected_version`
+    is the version you read: `409 ITEM_CHANGED` when someone rewrote it since."""
     try:
-        return await case_items.put_brief(investigation_id, get_current_user(request), data.text)
+        return await case_items.put_brief(
+            investigation_id, get_current_user(request), data.text, data.expected_version,
+            [s.model_dump() for s in data.based_on],
+        )
     except service.InvestigationError as exc:
         raise _http(exc)
 

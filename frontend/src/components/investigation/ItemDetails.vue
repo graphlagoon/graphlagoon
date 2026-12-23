@@ -13,6 +13,8 @@ import { usePermissions } from '@/composables/usePermissions';
 import { useToast } from '@/composables/useToast';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { formatDate } from '@/utils/format';
+import { authorText } from '@/utils/caseAuthor';
+import { useAuthStore } from '@/stores/auth';
 import ItemPreview from '@/components/investigation/ItemPreview.vue';
 import { useItemViewerStore } from '@/stores/itemViewer';
 import type { CaseItem, CaseItemVersion } from '@/types/investigation';
@@ -21,6 +23,7 @@ const props = defineProps<{ item: CaseItem; canEdit: boolean }>();
 
 const store = useInvestigationStore();
 const viewer = useItemViewerStore();
+const auth = useAuthStore();
 const toast = useToast();
 const { can } = usePermissions();
 const busy = ref(false);
@@ -78,7 +81,10 @@ const textEditable = computed(
 );
 const editingText = ref(false);
 const text = ref('');
+/** The version the edit started from: saving over a newer one is refused once, then on purpose. */
+const startedFrom = ref(0);
 async function startText() {
+  startedFrom.value = props.item.current_version;
   if (props.item.kind === 'note' && props.item.description) text.value = props.item.description;
   else if (props.item.current_version && store.current) {
     const ok = await act(async () => {
@@ -90,7 +96,15 @@ async function startText() {
 }
 async function saveText() {
   if (!text.value.trim()) return;
-  const ok = await act(() => store.editItemText(props.item, text.value), 'Failed to save the new version');
+  const ok = await act(async () => {
+    try {
+      await store.editItemText(props.item, text.value, startedFrom.value);
+    } catch (e) {
+      await store.fetchItems();
+      startedFrom.value = props.item.current_version;
+      throw e;
+    }
+  }, 'Failed to save the new version');
   if (ok) {
     editingText.value = false;
     toast.success(`Saved as version ${props.item.current_version + 1}`);
@@ -182,6 +196,9 @@ async function pin(v: CaseItemVersion) {
 
     <form v-if="editingText" class="edit" data-testid="item-text-form" @submit.prevent="saveText">
       <textarea v-model="text" rows="8" class="form-control mono" data-testid="item-text-input"></textarea>
+      <p v-if="startedFrom !== item.current_version" class="conflict" data-testid="item-text-conflict">
+        {{ item.latest ? authorText(item.latest, auth.email) : 'Someone' }} saved version {{ item.current_version }} while you were editing. Look at it under Versions before saving over it.
+      </p>
       <p class="muted">Saved as a new version; the earlier ones stay, and pinned ones never change.</p>
       <div class="row-actions">
         <button type="submit" class="btn btn-primary btn-sm" :disabled="busy || !text.trim()" data-testid="item-text-save">Save version</button>
@@ -197,7 +214,7 @@ async function pin(v: CaseItemVersion) {
         <li v-for="v in versions" :key="v.version" :data-testid="`item-version-${v.version}`">
           <div class="version-head">
             <strong>v{{ v.version }}</strong>
-            <span class="muted">{{ v.author_kind === 'agent' ? 'agent · ' : '' }}{{ v.created_by }}<template v-if="v.created_at"> · {{ formatDate(v.created_at) }}</template></span>
+            <span class="muted">{{ authorText(v, auth.email) }}<template v-if="v.created_at"> · {{ formatDate(v.created_at) }}</template></span>
             <span v-if="v.pinned_at" class="badge" :title="`Pinned by ${v.pinned_by}`">📌 {{ store.evidenceLabel(item.id, v.version) }}<template v-if="v.pin_label"> · {{ v.pin_label }}</template></span>
           </div>
           <div class="row-actions">
@@ -258,6 +275,11 @@ async function pin(v: CaseItemVersion) {
   margin: 0;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.conflict {
+  margin: 0;
+  color: var(--color-suggested-fg);
 }
 
 .hidden {

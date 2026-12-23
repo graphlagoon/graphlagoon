@@ -8,7 +8,7 @@ outline: [2, 3]
 
 ::: v-pre
 
-Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (51 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
+Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/list` (53 tools). How to connect, what arrives suggested and what agents never do: [AI Agents (MCP)](./agents-mcp.md). Each tool mirrors a REST route a person uses (*human twin*); case data comes back wrapped in `untrusted_data`.
 
 | Group | Tools |
 |---|---|
@@ -21,7 +21,7 @@ Every tool of the MCP server at `{prefix}/mcp`, as an agent sees it in `tools/li
 | Contexts and sources | [`list_contexts`](#list-contexts), [`describe_context`](#describe-context), [`query_context`](#query-context), [`query_source`](#query-source) |
 | Queries and tables | [`run_query`](#run-query), [`join_tables`](#join-tables), [`compare_tables`](#compare-tables), [`promote_tables`](#promote-tables) |
 | Annotations and evidence | [`annotate`](#annotate), [`group`](#group), [`list_annotations`](#list-annotations), [`pin_evidence`](#pin-evidence) |
-| Tasks | [`list_tasks`](#list-tasks), [`add_task`](#add-task), [`update_task`](#update-task) |
+| Tasks | [`my_inbox`](#my-inbox), [`list_tasks`](#list-tasks), [`claim_task`](#claim-task), [`add_task`](#add-task), [`update_task`](#update-task) |
 | Graph and entities | [`get_graph`](#get-graph), [`get_entity`](#get-entity), [`list_entity_actions`](#list-entity-actions), [`run_entity_action`](#run-entity-action), [`find_entity_cases`](#find-entity-cases) |
 | Analyses | [`run_analysis`](#run-analysis) |
 | Reports and decisions | [`render_report`](#render-report), [`propose_decision`](#propose-decision), [`decide_case`](#decide-case) |
@@ -160,7 +160,7 @@ Human twin: `GET /api/investigations/{investigation_id}/brief`
 
 ### write_brief
 
-Write the case brief: a new version of the brief item, attributed to you. It is the first thing a person reads on the case, in the shape the server instructions give (What this case is about / Who is involved / What is established / Still unknown / Suggested next steps), each established point naming the item it rests on by its exact title. On a rewrite, read get_brief first and keep the unchanged lines as they were: the person sees a line diff. Never invent facts.
+Write the case brief: a new version of the brief item, attributed to you. It is the first thing a person reads on the case, in the shape the server instructions give (What this case is about / Who is involved / What is established / Still unknown / Suggested next steps), each established point naming the item it rests on by its exact title. On a rewrite, read get_brief first and keep the unchanged lines as they were: the person sees a line diff. ``expected_version`` is the version get_brief gave you (``item.current_version``), needed over a brief you did not write last: ITEM_CHANGED means someone rewrote it meanwhile, so read it again and add yours to it. ``based_on`` as in add_item. Never invent facts.
 
 Human twin: `PUT /api/investigations/{investigation_id}/brief`
 
@@ -168,6 +168,8 @@ Human twin: `PUT /api/investigations/{investigation_id}/brief`
 |---|---|---|---|
 | `investigation_id` | uuid | yes |  |
 | `text` | string | yes |  |
+| `expected_version` | integer |  | null |
+| `based_on` | list of object |  | null |
 
 ### list_items
 
@@ -247,7 +249,7 @@ cypher, parameters: [...] with :name placeholders, output: table | graph}; run i
 
 - a live exploration: kind="graph", subkind="exploration_ref", exploration_id.
 
-A file (CSV for the graph, PDF, image, an HTML page) is upload_file. Other graph subkinds take content_json: snapshot/derived {nodes: [{id, type, properties}], edges: [{id, source, target, type, properties}]}; selection (the same shape; "unified": true for the case's ids); view (how the canvas looks: {"filters": {"sources", "roles", "tags", "groups", "types", "window": [start_ms, end_ms] | null}, "layout", "groups_closed"}); sketch (one "Manual additions" item per case: {"unified": true, nodes, edges}). Graph content may carry a top-level "style" (style preset keys + focus_node_id; not a view, which is the look itself). A wrong shape is INVALID_CONTENT. ``subkind`` is inferred when one fits (note free or anchored, document markdown or link, table result, query by language). ``item_id`` adds ``text`` or ``content_json`` as a new version of that item (with ``mapping`` / ``anchor``, those change too). ``provenance.tool/params`` stamps an analysis result.
+A file (CSV for the graph, PDF, image, an HTML page) is upload_file. Other graph subkinds take content_json: snapshot/derived {nodes: [{id, type, properties}], edges: [{id, source, target, type, properties}]}; selection (the same shape; "unified": true for the case's ids); view (how the canvas looks: {"filters": {"sources", "roles", "tags", "groups", "types", "window": [start_ms, end_ms] | null}, "layout", "groups_closed"}); sketch (one "Manual additions" item per case: {"unified": true, nodes, edges}). Graph content may carry a top-level "style" (style preset keys + focus_node_id; not a view, which is the look itself). A wrong shape is INVALID_CONTENT. ``subkind`` is inferred when one fits (note free or anchored, document markdown or link, table result, query by language). ``item_id`` adds ``text`` or ``content_json`` as a new version of that item (with ``mapping`` / ``anchor``, those change too). Over a version you did not write, give ``expected_version`` (the ``current_version`` you read); ITEM_CHANGED means it moved on, read again. ``provenance.tool/params`` stamps an analysis result. ``based_on`` [{"item_id", "version"?}]: the case items it was made from (their current version when omitted), so that people see where it came from and when it goes out of date.
 
 Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/investigations/{investigation_id}/items/{item_id}/versions`
 
@@ -272,10 +274,12 @@ Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/inve
 | `anchor` | object |  | null |
 | `provenance` | object |  | null |
 | `item_id` | uuid |  | null |
+| `based_on` | list of object |  | null |
+| `expected_version` | integer |  | null |
 
 ### upload_file
 
-Add a file to the case: ``text`` for a text file (CSV, TSV, fixed-width, JSON, markdown, an HTML page) or ``content_base64`` for any bytes (PDF, DOCX, XLSX, an image), up to agent_upload_max_bytes (10 MB by default), with its ``filename`` (the type is guessed from it; or ``content_type``). A delimited file with a ``mapping`` is a table (kind="table", subkind csv, the default then) and goes on the canvas: ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter": ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type", "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges": [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}. ``props`` is {property: "t.col" | {"col": "t.col", "convert": "cents" | "decimal_comma" | "trim" | "upper" | "digits"}}: a column reaches the graph only when a node or an edge lists it, always as alias.COLUMN; a number or a date needs no convert. For rows that are events or transactions, list the time and the measure in the edge ``props`` and name them in the spec: "edge_semantics": {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then dated (the case timeline and the trace read that) and carry an amount. Each row is one edge; to get one edge per pair with a count, add_item kind table the aggregate and promote_tables it. Nodes of two files are one entity when the case names that node type in its identity keys (get_case: settings.identity_keys, from its case type); otherwise each file's ids are its own, so use the same node type names the case does. The result's ``graph`` says what was built (nodes and edges by type, edges_with_time). The org's saved mappings are library docs of kind "mapping" (get_playbook lists and reads them; the body is the mapping JSON). {as: "enrichment", spec: {name, input: {delimiter, header}, key_column, columns, normalize?, match_node_types? (default every type), target?: "nodes" | "edges"}} adds its columns as properties of the nodes (or edges) already on the canvas whose key matches; values already there win unless overwrite. ``item_id`` adds the file as a new version of that item (with ``mapping``, the item's mapping is replaced too). ``anchor`` {"entity_ids": [...]} ties it to the entities it is about (get_entity lists it). Text, CSV, JSON, PDF and DOCX get a text extraction read_item returns; PNG, JPEG, GIF and WebP come back as image content. A page is shown isolated (no network, maybe no scripts): inline its styles, data and images. Bigger files: POST the raw bytes to /api/investigations/{id}/items?kind=&subkind=&filename= with the same token (behind Databricks Apps: the Databricks OAuth token in Authorization and the agent token in X-Graphlagoon-Agent-Token), then update_item. Needs the investigation.upload permission of the person you act for.
+Add a file to the case: ``text`` for a text file (CSV, TSV, fixed-width, JSON, markdown, an HTML page) or ``content_base64`` for any bytes (PDF, DOCX, XLSX, an image), up to agent_upload_max_bytes (10 MB by default), with its ``filename`` (the type is guessed from it; or ``content_type``). A delimited file with a ``mapping`` is a table (kind="table", subkind csv, the default then) and goes on the canvas: ``mapping`` {as: "graph", spec} puts it on the canvas: spec is a file mapping {"version": 1, "inputs": {"t": {"match": "*.csv", "delimiter": ";" | "widths": [8, 10, …], "header": true}}, "nodes": [{"key", "type", "from": "t", "id": "t.col" | {"col", "normalize"}, "props"}], "edges": [{"from": "t", "type", "endpoints": {"self", "other"}, "props"}]}. ``props`` is {property: "t.col" | {"col": "t.col", "convert": "cents" | "decimal_comma" | "trim" | "upper" | "digits"}}: a column reaches the graph only when a node or an edge lists it, always as alias.COLUMN; a number or a date needs no convert. For rows that are events or transactions, list the time and the measure in the edge ``props`` and name them in the spec: "edge_semantics": {"time_prop": "timestamp", "amount_prop": "bytes"}; the edges are then dated (the case timeline and the trace read that) and carry an amount. Each row is one edge; to get one edge per pair with a count, add_item kind table the aggregate and promote_tables it. Nodes of two files are one entity when the case names that node type in its identity keys (get_case: settings.identity_keys, from its case type); otherwise each file's ids are its own, so use the same node type names the case does. The result's ``graph`` says what was built (nodes and edges by type, edges_with_time). The org's saved mappings are library docs of kind "mapping" (get_playbook lists and reads them; the body is the mapping JSON). {as: "enrichment", spec: {name, input: {delimiter, header}, key_column, columns, normalize?, match_node_types? (default every type), target?: "nodes" | "edges"}} adds its columns as properties of the nodes (or edges) already on the canvas whose key matches; values already there win unless overwrite. ``item_id`` adds the file as a new version of that item (with ``mapping``, the item's mapping is replaced too); ``expected_version`` and ``based_on`` as in add_item. ``anchor`` {"entity_ids": [...]} ties it to the entities it is about (get_entity lists it). Text, CSV, JSON, PDF and DOCX get a text extraction read_item returns; PNG, JPEG, GIF and WebP come back as image content. A page is shown isolated (no network, maybe no scripts): inline its styles, data and images. Bigger files: POST the raw bytes to /api/investigations/{id}/items?kind=&subkind=&filename= with the same token (behind Databricks Apps: the Databricks OAuth token in Authorization and the agent token in X-Graphlagoon-Agent-Token), then update_item. Needs the investigation.upload permission of the person you act for.
 
 Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/investigations/{investigation_id}/items/{item_id}/versions`
 
@@ -294,6 +298,8 @@ Human twin: `POST /api/investigations/{investigation_id}/items`, `POST /api/inve
 | `mapping` | object |  | null |
 | `item_id` | uuid |  | null |
 | `anchor` | object |  | null |
+| `based_on` | list of object |  | null |
+| `expected_version` | integer |  | null |
 
 ## Explorations
 
@@ -575,6 +581,16 @@ Human twin: `POST /api/investigations/{investigation_id}/items/{item_id}/pin`
 
 ## Tasks
 
+### my_inbox
+
+Call it first when you start, or come back: what waits for you across the cases you read (or in ``investigation_id``). ``for_you``: tasks assigned to you and free to take (claim_task), and what you wrote that rests on an older version of a source (redo it, or say why it still holds). ``for_your_person``: what only the person you act for can settle (their tasks, decision proposals, suggestions, outdated material): tell them, never answer for them. Empty lists: nothing waits.
+
+Human twin: `GET /api/investigations/inbox`
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `investigation_id` | uuid |  | null |
+
 ### list_tasks
 
 Your work: tasks assigned to agents under this token's name (or to any agent) across the cases you read, oldest due first, each with its case. ``mine=False`` lists everyone's; ``investigation_id`` keeps one case; ``state`` open | done | cancelled (None for all); ``overdue`` only late ones. Pair it with changes_since to see what moved while you were away.
@@ -587,6 +603,18 @@ Human twin: `GET /api/investigations/tasks`, `GET /api/investigations/{investiga
 | `mine` | boolean |  | `true` |
 | `state` | string |  | `"open"` |
 | `overdue` | boolean |  | null |
+
+### claim_task
+
+Take a task before you start it, so that no other agent does it too: yours for ``minutes`` (up to 240), shown to people as working on it. Call again to renew, 0 to let it go; it ends by itself, and when you mark the task done. TASK_CLAIMED: another agent is on it, pick another.
+
+Human twin: `POST /api/investigations/{investigation_id}/annotations/{annotation_id}/claim`
+
+| Parameter | Type | Required | Default |
+|---|---|---|---|
+| `investigation_id` | uuid | yes |  |
+| `task_id` | uuid | yes |  |
+| `minutes` | integer |  | `30` |
 
 ### add_task
 
@@ -607,7 +635,7 @@ Human twin: `POST /api/investigations/{investigation_id}/annotations`
 
 ### update_task
 
-Move a task you wrote or that is assigned to you (agent): ``state`` done | cancelled | open, a new ``title`` or ``due_at``; ``note`` says what was done (kept as the task's reason). Works on a closed case too.
+Move a task you wrote or that is assigned to you (agent): ``state`` done | cancelled | open, a new ``title`` or ``due_at``; ``note`` says what was done (kept as the task's reason); ``handoff`` {"done", "uncertain", "missing"} is what the next one needs to know, in a line each. Works on a closed case too.
 
 Human twin: `PATCH /api/investigations/{investigation_id}/annotations/{annotation_id}`
 
@@ -619,6 +647,7 @@ Human twin: `PATCH /api/investigations/{investigation_id}/annotations/{annotatio
 | `title` | string |  | null |
 | `due_at` | string |  | null |
 | `note` | string |  | null |
+| `handoff` | object |  | null |
 
 ## Graph and entities
 

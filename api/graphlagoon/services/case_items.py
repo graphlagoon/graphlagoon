@@ -34,6 +34,7 @@ from graphlagoon.services.cases import (
     get_row,
     list_rows,
     load_case,
+    lock_row,
     update_row,
     write_status,
 )
@@ -177,6 +178,10 @@ def serialize_version(v: Any) -> dict:
         "run": v.run,
         "created_by": v.created_by,
         "author_kind": v.author_kind,
+        "agent_token_id": v.agent_token_id,
+        "agent_name": v.agent_name,
+        "based_on": v.based_on or [],
+        "checked_sources": v.checked_sources or [],
         "created_at": v.created_at,
         "pinned_at": v.pinned_at,
         "pinned_by": v.pinned_by,
@@ -184,7 +189,23 @@ def serialize_version(v: Any) -> dict:
     }
 
 
-def serialize_item(item: Any, versions: list, accessible: bool = True) -> dict:
+def outdated_sources(version: Any, items: dict[str, Any]) -> list[dict]:
+    """The sources of ``version`` that moved on since: ``[{item_id, title, version, current_version}]``.
+    One a person checked at its current version is not outdated; a live item (version 0) never is."""
+    checked = {str(c["item_id"]): c["version"] for c in version.checked_sources or []}
+    out = []
+    for s in version.based_on or []:
+        source = items.get(str(s["item_id"]))
+        if source is None or not s["version"]:
+            continue
+        if source.current_version > max(s["version"], checked.get(str(s["item_id"]), 0)):
+            out.append({"item_id": s["item_id"], "title": source.title, "version": s["version"],
+                        "current_version": source.current_version})
+    return out
+
+
+def serialize_item(item: Any, versions: list, accessible: bool = True, items: Optional[dict[str, Any]] = None) -> dict:
+    """``items``: the case's items by id, to tell which sources of the latest version are outdated."""
     latest = versions[-1] if versions else None
     return {
         "id": item.id,
@@ -197,6 +218,7 @@ def serialize_item(item: Any, versions: list, accessible: bool = True) -> dict:
         "author_kind": item.author_kind,
         "author_email": item.author_email,
         "agent_token_id": item.agent_token_id,
+        "agent_name": item.agent_name,
         "provenance": item.provenance or {},
         "exploration_id": item.exploration_id,
         "context_id": item.context_id,
@@ -211,6 +233,7 @@ def serialize_item(item: Any, versions: list, accessible: bool = True) -> dict:
         "deleted_at": item.deleted_at,
         "accessible": accessible,
         "latest": serialize_version(latest) if latest else None,
+        "outdated_sources": outdated_sources(latest, items or {}) if latest else [],
         "pinned": [serialize_version(v) for v in versions if v.pinned_at is not None],
     }
 
@@ -306,7 +329,10 @@ async def _serialize(session, item: Any, user_email: str, versions: Optional[lis
             [v for v in await list_rows(session, VERSIONS, item.investigation_id) if v.item_id == item.id],
             key=lambda v: v.version,
         )
-    return serialize_item(item, versions, await sources_readable(item, user_email))
+    items = {}
+    if versions and versions[-1].based_on:
+        items = {str(i.id): i for i in await list_rows(session, ITEMS, item.investigation_id)}
+    return serialize_item(item, versions, await sources_readable(item, user_email), items)
 
 
 def evidence_numbers(items: list[dict]) -> dict[tuple[str, int], str]:
@@ -331,13 +357,14 @@ async def list_items(
         rows = await list_rows(session, ITEMS, investigation_id)
         versions = await _versions_by_item(session, investigation_id)
         readable: dict = {}
+        by_id = {str(i.id): i for i in rows}
         out = []
         for item in sorted(rows, key=lambda i: (i.position, i.created_at, str(i.id))):
             if (item.deleted_at and not include_deleted) or (kind and item.kind != kind):
                 continue
             if status and item.status != status:
                 continue
-            out.append(serialize_item(item, versions.get(item.id, []), await sources_readable(item, user_email, readable)))
+            out.append(serialize_item(item, versions.get(item.id, []), await sources_readable(item, user_email, readable), by_id))
         return out
 
 
@@ -356,6 +383,50 @@ def _name_of(item: Any) -> str:
     return (item.provenance or {}).get("filename") or f"{item.title}.{'json' if item.kind in ('graph', 'table') and item.subkind != 'csv' else 'md'}"
 
 
+async def _sources(session, investigation_id: UUID, based_on: Optional[list], own_id: Optional[UUID] = None) -> list[dict]:
+    """``based_on`` checked against the case and stamped: ``[{item_id, version}]``, the
+    source's current version when none is given (0: a live item, not versioned yet)."""
+    out: dict[str, dict] = {}
+    for s in based_on or []:
+        try:
+            source_id = UUID(str(s["item_id"]))
+            version = None if s.get("version") is None else int(s["version"])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise InvestigationError(422, "INVALID_SOURCE", "based_on is a list of {item_id, version?}") from None
+        source = await get_row(session, ITEMS, source_id)
+        if source is None or source.investigation_id != investigation_id:
+            raise InvestigationError(422, "INVALID_SOURCE", f"based_on names '{source_id}', which is not an item of this case")
+        if source.id == own_id:
+            raise InvestigationError(422, "INVALID_SOURCE", "A version is not based on its own item: its earlier versions are its history")
+        if version is not None and not 0 <= version <= source.current_version:
+            raise InvestigationError(422, "INVALID_SOURCE", f"“{source.title}” has no version {version}")
+        out[str(source_id)] = {"item_id": str(source_id), "version": source.current_version if version is None else version}
+    return list(out.values())
+
+
+async def _check_expected(session, item: Any, expected: Optional[int], needed: bool = False) -> None:
+    """409 when the item moved on since the version the writer read. ``needed``: an agent
+    says which version it read before writing over someone else's."""
+    if expected is not None and expected == item.current_version:
+        return
+    if expected is None and not (needed and item.current_version):
+        return
+    latest = await version_row(session, item.investigation_id, item, None) if item.current_version else None
+    agent = get_current_actor()
+    if expected is None and agent and latest.agent_token_id and str(latest.agent_token_id) == str(agent["token_id"]):
+        return
+    who = "" if latest is None else f" by {f'agent {latest.agent_name} for ' if latest.agent_name else ''}{latest.created_by}"
+    if expected is None:
+        raise InvestigationError(
+            409, "EXPECTED_VERSION_REQUIRED",
+            f"“{item.title}” is at version {item.current_version}{who}: read it, then write with expected_version={item.current_version}",
+        )
+    raise InvestigationError(
+        409, "ITEM_CHANGED",
+        f"“{item.title}” is now at version {item.current_version}{who}, not {expected}: read it again and redo your change on it",
+    )
+
+
 async def _write_version(
     session,
     inv: Any,
@@ -365,6 +436,8 @@ async def _write_version(
     content_type: Optional[str],
     run: Optional[dict] = None,
     received: Optional[storage.Received] = None,
+    based_on: Optional[list] = None,
+    expected: Optional[int] = None,
 ) -> Any:
     """Stores ``data`` (or the spooled ``received`` upload) as the next version.
     The blob key is the sha256: the same bytes in the same item share a blob."""
@@ -385,6 +458,7 @@ async def _write_version(
     if text is not None:
         text_blob_key = storage.text_key(inv.id, item.id, sha)
         await storage.save_bytes(text_blob_key, text.encode("utf-8"))
+    await _check_expected(session, item, expected)  # again: storing the bytes yielded to other writers
     author = author_fields(user_email)
     version = await add_row(
         session,
@@ -400,6 +474,9 @@ async def _write_version(
         run=run,
         created_by=user_email,
         author_kind=author["author_kind"],
+        agent_token_id=author["agent_token_id"],
+        agent_name=author["agent_name"],
+        based_on=based_on or [],
         created_at=datetime.now(),
     )
     await update_row(session, ITEMS, item, current_version=version.version)
@@ -415,6 +492,7 @@ async def _write_version(
             "version": version.version,
             "sha256": sha,
             "size_bytes": size,
+            **({"based_on": based_on} if based_on else {}),
             **({"run": {k: run[k] for k in ("statement_id", "row_count", "duration_ms") if k in run}} if run else {}),
         },
     )
@@ -486,6 +564,10 @@ async def create_item(
                     raise InvestigationError(409, "ITEM_EXISTS", "The case already has its brief")
             if not title:
                 title = provenance.get("filename") or f"{kind}/{subkind}"
+            has_content = content is not None or received is not None
+            if data.get("based_on") and not has_content:
+                raise InvestigationError(422, "INVALID_SOURCE", "Sources are recorded on a version: give content with based_on")
+            based_on = await _sources(session, investigation_id, data.get("based_on"))
             siblings = await list_rows(session, ITEMS, investigation_id)
             item = await add_row(
                 session,
@@ -523,13 +605,13 @@ async def create_item(
                     **({"exploration_id": str(exploration_id)} if exploration_id else {}),
                 },
             )
-            if content is not None or received is not None:
+            if has_content:
                 if content is None:
                     with open(received.path, "rb") as f:
                         content = f.read()
                 await _write_version(
                     session, inv, item, user_email, content,
-                    content_type or DEFAULT_CONTENT_TYPES.get(f"{kind}/{subkind}"), received=received,
+                    content_type or DEFAULT_CONTENT_TYPES.get(f"{kind}/{subkind}"), received=received, based_on=based_on,
                 )
                 received = None
             await commit(session)
@@ -559,7 +641,11 @@ async def add_version(
     content_type: Optional[str] = None,
     received: Optional[storage.Received] = None,
     run: Optional[dict] = None,
+    based_on: Optional[list] = None,
+    expected_version: Optional[int] = None,
 ) -> dict:
+    """The next version. ``expected_version``: the one the writer read (409 ``ITEM_CHANGED``
+    when it is no longer the current one); an agent must give it over a version it did not write."""
     try:
         async with _session() as session:
             inv = await load_case(session, investigation_id, user_email, "write")
@@ -567,6 +653,9 @@ async def add_version(
             item = await item_row(session, investigation_id, item_id)
             if item.subkind == "exploration_ref":
                 raise _invalid("A live exploration reference has no versions; pin it instead")
+            await lock_row(session, item)
+            await _check_expected(session, item, expected_version, needed=run is None and get_current_actor() is not None)
+            sources = await _sources(session, investigation_id, based_on, item.id)
             if content is None:
                 with open(received.path, "rb") as f:
                     content = f.read()
@@ -575,6 +664,7 @@ async def add_version(
             await _write_version(
                 session, inv, item, user_email, content,
                 content_type or DEFAULT_CONTENT_TYPES.get(f"{item.kind}/{item.subkind}"), run=run, received=received,
+                based_on=sources, expected=expected_version,
             )
             received = None
             await commit(session)
@@ -804,18 +894,22 @@ async def get_brief(investigation_id: UUID, user_email: str) -> dict:
         return {"item": await _serialize(session, item, user_email), "text": text}
 
 
-async def put_brief(investigation_id: UUID, user_email: str, text: str) -> dict:
+async def put_brief(
+    investigation_id: UUID, user_email: str, text: str, expected_version: Optional[int] = None,
+    based_on: Optional[list] = None,
+) -> dict:
     """Creates the brief or adds a version to it; unchanged text adds nothing."""
     current = await get_brief(investigation_id, user_email)
     if current["item"] is None:
         item = await create_item(
             investigation_id, user_email,
-            {"kind": "document", "subkind": "brief", "title": "Brief"}, text.encode("utf-8"), "text/markdown",
+            {"kind": "document", "subkind": "brief", "title": "Brief", "based_on": based_on}, text.encode("utf-8"), "text/markdown",
         )
         return {"item": item, "text": text}
     if current["text"] == text:
         return current
-    item = await add_version(investigation_id, user_email, current["item"]["id"], text.encode("utf-8"), "text/markdown")
+    item = await add_version(investigation_id, user_email, current["item"]["id"], text.encode("utf-8"), "text/markdown",
+                             based_on=based_on, expected_version=expected_version)
     return {"item": item, "text": text}
 
 
