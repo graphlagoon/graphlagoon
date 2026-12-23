@@ -450,7 +450,8 @@ numbers as the screen and a journal entry.
   "agent X for Y". With agents on the case, **By agent** lays it out in one
   lane each.
 - **Messages**: ask, answer or disagree about an item from its history, or
-  about the case from the *Messages* tab (it appears with the first message).
+  about the case in **Discussions** (in the header once an agent works on the
+  case or someone wrote).
 
 ### Tasks
 

@@ -631,7 +631,7 @@ Human twin: `GET /api/investigations/{investigation_id}/messages`
 
 ### post_message
 
-Ask, answer or take a position; optional, when it helps. ``to``: "person" (the one you act for), an e-mail, an agent's name, or "agents" (any). ``target``: the item, annotation or entity it is about. ``reply_to`` answers a thread. ``stance`` agree | disagree says what you think of the target as it is now, with the reason in ``text``: say it when you checked it, with the ``item_version`` you read when it is about an item (ITEM_CHANGED: there is a newer one, look at that); it is information, a person still confirms. An answer to your question comes in my_inbox the next time: nobody is woken up, so go on with what does not depend on it. ``resolve`` closes a thread you opened (alone with ``reply_to``, or with a last ``text``). ``relayed``: your person answered you outside the app; their words wait for them to confirm. A finding is an item (add_item) and work is a task (add_task), not a message.
+Ask, answer or take a position; optional, when it helps. ``to``: "person" (the one you act for), an e-mail, an agent's name, or "agents" (any). ``target``: the item, annotation or entity it is about. ``title``: a new thread's subject, under 60 characters, the question itself when it is one ("Do shops 2 and 4 have one owner?"): people read the list by it. ``reply_to`` answers a message: give the id of the very one you answer. ``stance`` agree | disagree says what you think of the target as it is now, with the reason in ``text``: say it when you checked it, with the ``item_version`` you read when it is about an item (ITEM_CHANGED: there is a newer one, look at that); it is information, a person still confirms. An answer to your question comes in my_inbox the next time: nobody is woken up, so go on with what does not depend on it. ``resolve`` closes a thread you opened (alone with ``reply_to``, or with a last ``text``). ``relayed``: your person answered you outside the app; their words wait for them to confirm. A finding is an item (add_item) and work is a task (add_task), not a message.
 
 Human twin: `POST /api/investigations/{investigation_id}/messages`, `POST /api/investigations/{investigation_id}/messages/{message_id}/state`
 
@@ -646,6 +646,7 @@ Human twin: `POST /api/investigations/{investigation_id}/messages`, `POST /api/i
 | `item_version` | integer |  | null |
 | `relayed` | boolean |  | `false` |
 | `resolve` | boolean |  | `false` |
+| `title` | string |  | null |
 | `as_agent` | string |  |  |
 
 ### list_tasks

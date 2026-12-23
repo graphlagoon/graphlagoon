@@ -14,9 +14,8 @@ import { useItemViewerStore } from '@/stores/itemViewer';
 import { useToast } from '@/composables/useToast';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { formatDate } from '@/utils/format';
-import { samePerson } from '@/utils/caseTeam';
+import { samePerson, turnLabel } from '@/utils/caseTeam';
 import AuthorTag from './AuthorTag.vue';
-import MessageThread from './MessageThread.vue';
 import StanceTag from './StanceTag.vue';
 import type { HistoryEntry, ItemHistory, MessageAuthor, Stance } from '@/types/caseTeam';
 import type { CaseItem } from '@/types/investigation';
@@ -121,11 +120,15 @@ const redo = () =>
             <div class="ct-row"><button class="ct-link title" title="Open this version" @click="viewer.open(item.id, e.version === history.current_version ? null : e.version)">v{{ e.version }}</button><AuthorTag :author="author(e)" /><span class="ct-muted">{{ formatDate(e.at) }}</span></div>
             <p v-if="e.based_on?.length" class="ct-muted">Based on {{ e.based_on.map((s) => (s.version ? `${s.title} v${s.version}` : s.title)).join(', ') }}</p>
           </template>
-          <template v-else-if="e.type === 'thread' && e.thread!.messages.length === 1 && e.thread!.messages[0].stance === 'agree'">
-            <div class="ct-row"><AuthorTag :author="e.thread!.messages[0]" /><StanceTag stance="agree" :label="`agrees${e.thread!.messages[0].item_version ? ` with v${e.thread!.messages[0].item_version}` : ''}`" /><span class="ct-muted">{{ formatDate(e.at) }}</span></div>
-            <p class="ct-muted">{{ e.thread!.messages[0].text }}</p>
+          <template v-else-if="e.type === 'thread'">
+            <div class="ct-row">
+              <AuthorTag :author="e.thread!.messages[0]" />
+              <StanceTag v-if="e.thread!.messages[0].stance" :stance="e.thread!.messages[0].stance" :label="`${e.thread!.messages[0].stance === 'agree' ? 'agrees' : 'disagrees'}${e.thread!.messages[0].item_version ? ` with v${e.thread!.messages[0].item_version}` : ''}`" />
+              <span class="ct-muted">{{ formatDate(e.at) }}</span>
+            </div>
+            <p class="said">{{ e.thread!.messages[0].text }}</p>
+            <button class="ct-link" data-testid="history-open-thread" @click="emit('open-thread', e.thread!.id)">{{ e.thread!.messages.length > 1 ? `${e.thread!.messages.length - 1} ${e.thread!.messages.length === 2 ? 'reply' : 'replies'}` : 'Reply' }}<template v-if="turnLabel(e.thread!, auth.email).tone !== 'closed'"> · {{ turnLabel(e.thread!, auth.email).text }}</template></button>
           </template>
-          <MessageThread v-else-if="e.type === 'thread'" :thread="e.thread!" :can-write="canWrite && e.thread!.state === 'open'" compact />
           <div v-else class="ct-row">
             <span>{{ e.type === 'pinned' ? `v${e.version} pinned as ${store.evidenceLabel(item.id, e.version!)}` : e.type === 'decision' ? `v${e.version} used in ${e.label}` : e.type === 'sources_checked' ? 'Checked against its newer sources: still valid' : e.type }}</span>
             <AuthorTag :author="author(e)" /><span class="ct-muted">{{ formatDate(e.at) }}</span>
@@ -154,5 +157,6 @@ const redo = () =>
 .line li:last-child { border-left-color: transparent; padding-bottom: 0; }
 .line li::before { content: ''; position: absolute; left: -7px; top: 4px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--color-text-muted); border-radius: 50%; background: var(--color-surface); }
 .line li.version::before { border-color: var(--color-primary); background: var(--color-primary); }
+.said { display: -webkit-box; overflow: hidden; margin: 2px 0; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .comment { display: flex; flex-direction: column; gap: 6px; }
 </style>

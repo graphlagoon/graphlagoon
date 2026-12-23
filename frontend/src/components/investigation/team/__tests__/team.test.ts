@@ -7,8 +7,8 @@ import { useCaseTeamStore } from '@/stores/caseTeam';
 import { useInvestigationStore } from '@/stores/investigation';
 import TeamSummary from '../TeamSummary.vue';
 import ItemHistory from '../ItemHistory.vue';
-import MessageThread from '../MessageThread.vue';
-import CaseMessagesPanel from '../CaseMessagesPanel.vue';
+import DiscussionThread from '../DiscussionThread.vue';
+import DiscussionBoard from '../DiscussionBoard.vue';
 import ItemOrigin from '../ItemOrigin.vue';
 import AgentLanes from '../AgentLanes.vue';
 import DecisionStoryCard from '../DecisionStoryCard.vue';
@@ -34,7 +34,7 @@ const AT = '2026-12-23T10:00:00';
 const agent = (agent_name: string, author_email = ANA) => ({ author_kind: 'agent', author_email, agent_name });
 const said = (id: string, by: object, o: object = {}) => ({ id, text: id, at: AT, status: 'confirmed', relayed: false, ...by, ...o });
 const thread = (o: object = {}) => ({ id: 't1', target: null, state: 'open', waiting_for: null, messages: [said('ok?', agent('extractor'))], last_at: AT, ...o }) as any;
-const ITEM = { id: 'g', kind: 'document', subkind: 'markdown', title: 'Trace', tags: [], status: 'confirmed', ...agent('tracer', 'bruno@x.com'), current_version: 2, position: 0, accessible: true, pinned: [], provenance: {}, latest: { version: 2, ...agent('tracer'), based_on: [{ item_id: 's', version: 1 }] } } as any;
+const ITEM = { id: 'g', kind: 'document', subkind: 'markdown', title: 'Trace', tags: [], status: 'confirmed', ...agent('tracer', 'bruno@x.com'), current_version: 2, position: 0, accessible: true, pinned: [], provenance: {}, latest: { version: 2, created_by: ANA, ...agent('tracer'), based_on: [{ item_id: 's', version: 1 }] } } as any;
 
 beforeEach(async () => {
   setActivePinia(createPinia());
@@ -79,11 +79,11 @@ describe('TeamSummary', () => {
   });
 });
 
-describe('MessageThread', () => {
+describe('DiscussionThread', () => {
   it('replies, and passes on what an agent never read', async () => {
     const t = thread({ waiting_for: { kind: 'agent', who: 'extractor', since: '2020-01-01T00:00:00', answered: true } });
     api.postCaseMessage.mockResolvedValue(t);
-    const { getByTestId } = render(MessageThread, { props: { thread: t, canWrite: true } });
+    const { getByTestId } = render(DiscussionThread, { props: { about: 'x', thread: t, canWrite: true } });
     expect(getByTestId('thread-turn').textContent).toContain('Not read by extractor');
     await fireEvent.click(getByTestId('thread-pass-on'));
     expect(api.postCaseMessage).toHaveBeenLastCalledWith('inv', { text: 'Can another agent take this?', to: 'agents', reply_to: 't1' });
@@ -95,15 +95,15 @@ describe('MessageThread', () => {
 
   it('asks only the person an agent spoke for whether they said it', () => {
     const relay = (email: string) => thread({ messages: [said('ok?', agent('extractor')), said('Ana said yes', agent('extractor', email), { status: 'suggested', relayed: true })] });
-    const mine = render(MessageThread, { props: { thread: relay(ANA), canWrite: true } });
+    const mine = render(DiscussionThread, { props: { about: 'x', thread: relay(ANA), canWrite: true } });
     expect(mine.getByTestId('relay-confirm')).toBeTruthy();
     mine.unmount();
-    expect(render(MessageThread, { props: { thread: relay('bruno@x.com'), canWrite: true } }).queryByTestId('relay-confirm')).toBeNull();
+    expect(render(DiscussionThread, { props: { about: 'x', thread: relay('bruno@x.com'), canWrite: true } }).queryByTestId('relay-confirm')).toBeNull();
   });
 
   it('lets a person decide the suggestion it argues about; a reader only reads', async () => {
-    useInvestigationStore().annotations = [{ id: 'a1', kind: 'same_as', status: 'suggested', targets: ['x', 'y'], value: {} }] as any;
-    const { getByTestId, queryByTestId, rerender } = render(MessageThread, { props: { thread: thread({ target: 'a1' }), canWrite: true } });
+    useInvestigationStore().annotations = [{ id: 'a1', kind: 'same_as', status: 'suggested', targets: ['x', 'y'], value: {}, ...agent('tracer') }] as any;
+    const { getByTestId, queryByTestId, rerender } = render(DiscussionThread, { props: { about: 'x', thread: thread({ target: 'a1' }), canWrite: true } });
     await fireEvent.click(getByTestId('thread-reject'));
     expect(api.setInvestigationAnnotationStatus).toHaveBeenCalledWith('inv', 'a1', 'rejected');
     await rerender({ canWrite: false });
@@ -143,26 +143,56 @@ describe('ItemHistory', () => {
   });
 });
 
-describe('CaseMessagesPanel', () => {
-  it('lists open threads, filters what waits for you, and starts one', async () => {
-    const team = useCaseTeamStore();
-    team.threads = [
+describe('DiscussionThread, read as a forum', () => {
+  it('answers the very message, and shows both sides on the current version', async () => {
+    const t = thread({ target: 'g', title: 'One owner?', messages: [said('t1', agent('reviewer'), { stance: 'disagree', item_version: 2, text: 'another tax id' }), said('m2', agent('kyc'), { parent: 't1' })] });
+    const other = thread({ id: 't8', target: 'g', state: 'resolved', messages: [said('t8', agent('extractor'), { stance: 'agree', item_version: 2, text: 'the bank file agrees' })] });
+    useCaseTeamStore().threads = [t, other];
+    api.postCaseMessage.mockResolvedValue(t);
+    const { getByTestId } = render(DiscussionThread, { props: { about: 'Trace v2', thread: t, canWrite: true } });
+    expect(getByTestId('discussion-title').textContent).toBe('One owner?');
+    const sides = getByTestId('discussion-sides').textContent!;
+    expect(sides).toContain('wrote v2');
+    expect(sides).toContain('another tax id');
+    expect(sides).toContain('the bank file agrees');
+    await fireEvent.click(getByTestId('reply-to-m2'));
+    expect(getByTestId('replying-to').textContent).toContain('Replying to kyc');
+    await fireEvent.update(getByTestId('thread-reply'), 'Write both facts');
+    await fireEvent.click(getByTestId('thread-send'));
+    expect(api.postCaseMessage).toHaveBeenLastCalledWith('inv', { text: 'Write both facts', reply_to: 'm2' });
+  });
+});
+
+describe('DiscussionBoard', () => {
+  it('puts what waits for you first, filters, opens one and starts one with a title', async () => {
+    useCaseTeamStore().threads = [
+      thread({ id: 't2', last_at: '2026-12-23T12:00:00', messages: [said('mine', { author_kind: 'human', author_email: ANA })] }),
       thread({ waiting_for: { kind: 'human', who: ANA, since: AT, answered: false } }),
-      thread({ id: 't2', messages: [said('mine', { author_kind: 'human', author_email: ANA })] }),
       thread({ id: 't3', state: 'resolved' }),
     ];
     api.postCaseMessage.mockResolvedValue(thread({ id: 't4' }));
-    const { getByTestId, queryByTestId } = render(CaseMessagesPanel);
-    expect(getByTestId('thread-row-t2')).toBeTruthy();
-    expect(queryByTestId('thread-row-t3')).toBeNull();
-    await fireEvent.click(getByTestId('messages-you'));
-    expect(queryByTestId('thread-row-t2')).toBeNull();
-    await fireEvent.click(getByTestId('messages-new'));
-    await fireEvent.update(getByTestId('messages-text'), 'Which file?');
-    await fireEvent.click(getByTestId('messages-send'));
+    const { getByTestId, queryByTestId, getAllByTestId, emitted } = render(DiscussionBoard, { props: { threadId: null } });
+    expect(getAllByTestId(/^discussion-open-/).map((e) => e.dataset.testid)).toEqual(['discussion-open-t1', 'discussion-open-t2']);
+    expect(queryByTestId('discussion-t3')).toBeNull();
+    await fireEvent.click(getByTestId('discussion-open-t2'));
+    expect(emitted().open).toEqual([['t2']]); // once: the card and its title are one target
+    await fireEvent.click(getByTestId('discussion-new'));
+    await fireEvent.update(getByTestId('discussion-new-title'), 'Which file?');
+    await fireEvent.update(getByTestId('discussion-new-target'), 'g');
+    await fireEvent.click(getByTestId('discussion-new-send'));
     await flushPromises();
-    expect(api.postCaseMessage).toHaveBeenCalledWith('inv', { text: 'Which file?', to: 'agents' });
-    expect(team.openThreadId).toBe('t4');
+    expect(api.postCaseMessage).toHaveBeenCalledWith('inv', { title: 'Which file?', text: 'Which file?', target: 'g', to: 'agents' });
+    expect(emitted().open).toEqual([['t2'], ['t4']]);
+  });
+
+  it('does not repeat a lone objection above itself', () => {
+    const t = thread({ target: 'g', messages: [said('t1', agent('reviewer'), { stance: 'disagree', item_version: 2 })] });
+    useCaseTeamStore().threads = [t];
+    expect(render(DiscussionBoard, { props: { threadId: 't1' } }).queryByTestId('discussion-sides')).toBeNull();
+  });
+
+  it('says so when a link names a discussion the case does not have', () => {
+    expect(render(DiscussionBoard, { props: { threadId: 'gone' } }).getByTestId('discussion-gone')).toBeTruthy();
   });
 });
 

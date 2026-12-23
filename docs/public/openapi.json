@@ -10326,6 +10326,17 @@
             "type": "string",
             "title": "Id"
           },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
           "text": {
             "type": "string",
             "title": "Text"
@@ -10459,6 +10470,17 @@
           "id": {
             "type": "string",
             "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "target": {
             "anyOf": [
@@ -17506,6 +17528,18 @@
             "minLength": 1,
             "title": "Text"
           },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
           "target": {
             "anyOf": [
               {
@@ -17589,6 +17623,7 @@
           {
             "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11",
             "text": "Can the bank confirm the refund?",
+            "title": "Refund of 12 Mar",
             "to": "ana@example.com"
           },
           {

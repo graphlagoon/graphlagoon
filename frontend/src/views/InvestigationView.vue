@@ -68,6 +68,7 @@ import AgentsIndicator from '@/components/investigation/AgentsIndicator.vue'; //
 import CaseSettingsDrawer from '@/components/investigation/CaseSettingsDrawer.vue';
 import EntityPage from '@/components/investigation/EntityPage.vue';
 import ItemViewer from '@/components/investigation/ItemViewer.vue';
+import DiscussionBoard from '@/components/investigation/team/DiscussionBoard.vue';
 import ItemOrigin from '@/components/investigation/team/ItemOrigin.vue';
 import { useCaseTeamStore } from '@/stores/caseTeam';
 import CaseDossier from '@/components/investigation/CaseDossier.vue';
@@ -186,8 +187,8 @@ const timelineTab = ref<TimelineTab>(initialStrip.tab);
 const timelineCollapsed = ref(initialStrip.collapsed);
 watch([timelineTab, timelineCollapsed], ([tab, collapsed]) => {
   try {
-    // Neither an analysis result nor messages (the next case may have none) reopen on the next visit.
-    localStorage.setItem(STRIP_KEY, JSON.stringify({ tab: tab === 'result' || tab === 'messages' ? 'timeline' : tab, collapsed }));
+    // An analysis result is not something to reopen on the next visit.
+    localStorage.setItem(STRIP_KEY, JSON.stringify({ tab: tab === 'result' ? 'timeline' : tab, collapsed }));
   } catch {
     /* storage blocked */
   }
@@ -746,6 +747,7 @@ const { focusItem } = useFocusItem(() => canvasRef.value);
 
 /** A journal line about an entity: selected and framed on the canvas. */
 function focusEntity(id: string) {
+  if (discussing.value) void router.push({ query: {} });
   activeItem.value = null;
   graphStore.selectNode(id);
   canvasRef.value?.focusOnNode?.(id);
@@ -771,10 +773,14 @@ function openStrip(tab: TimelineTab) {
   timelineCollapsed.value = false;
 }
 
-/** A thread, from the summary or an item: read where all of them are. */
-function openThread(id: string) {
-  team.openThreadId = id;
-  openStrip('messages');
+/**
+ * Discussions take the center, where the canvas is, with the material and the inspector at
+ * hand. They live in the URL (`?mode=discussions&thread=<id>`): a link opens one, Back returns.
+ */
+const discussing = computed(() => route.query.mode === 'discussions');
+const threadId = computed(() => (typeof route.query.thread === 'string' && route.query.thread ? route.query.thread : null));
+function openThread(id: string | null) {
+  void router.push({ query: { mode: 'discussions', ...(id ? { thread: id } : {}) } });
 }
 
 function openJournal() {
@@ -825,7 +831,7 @@ onUnmounted(() => {
       <RouterLink to="/investigations" class="btn btn-outline btn-sm">← Queue</RouterLink>
     </div>
     <template v-else-if="store.current">
-      <CaseHeader :mode="mode" @decide="onDecide" @settings="showSettings = true" @suggestions="openSuggestions" />
+      <CaseHeader :mode="discussing ? 'discussions' : mode" @decide="onDecide" @settings="showSettings = true" @suggestions="openSuggestions" />
 
       <CaseDossier v-if="mode === 'dossier'" :id="id" ref="dossierRef" />
 
@@ -840,6 +846,7 @@ onUnmounted(() => {
           <div class="center">
             <!-- The reader takes the canvas's place: the material and the inspector stay at hand. -->
             <ItemViewer v-if="itemViewer.target && store.current" docked :can-edit="canEdit" />
+            <DiscussionBoard v-if="discussing" :thread-id="threadId" @open="openThread" @select-item="selectItem(store.items.find((i) => i.id === $event) ?? null)" @focus-entity="focusEntity" />
             <ItemOrigin v-if="team.originOpen" :selected-id="activeItem?.id" @select="selectItem" @close="team.originOpen = false" />
             <div v-if="store.graphItems.length" class="strip">
               <CaseGraphChips
@@ -1003,6 +1010,7 @@ onUnmounted(() => {
           @update:trace-view="traceView = $event"
           @select-item="selectItem($event)"
           @focus-entity="focusEntity"
+          @open-thread="openThread"
           @close-analysis="activeAnalysis = null"
           @rerun="onRerun"
         />

@@ -39,7 +39,7 @@ const props = defineProps<{
   /** Extra line after the title (e.g. "› Follow the money"). */
   subtitle?: string | null;
   /** `dossier` shows the way back to the canvas (05 §2: one screen, two modes). */
-  mode?: 'canvas' | 'dossier';
+  mode?: 'canvas' | 'discussions' | 'dossier';
 }>();
 const emit = defineEmits<{ decide: []; settings: []; suggestions: [] }>();
 
@@ -342,6 +342,12 @@ onBeforeUnmount(() => {
       >● {{ suggested }} {{ suggested === 1 ? 'suggestion' : 'suggestions' }}</button>
 
       <span class="actions">
+        <RouterLink
+          v-if="props.mode === 'discussions' || team.threads.length || team.summary.agents.length"
+          :to="props.mode === 'discussions' ? `/investigations/${inv.id}` : `/investigations/${inv.id}?mode=discussions`"
+          class="btn btn-outline btn-sm"
+          data-testid="discussions-link"
+        >{{ props.mode === 'discussions' ? 'Canvas' : `Discussions${team.openThreads.length ? ` · ${team.openThreads.length}` : ''}` }}</RouterLink>
         <RouterLink
           :to="props.mode === 'dossier' ? `/investigations/${inv.id}` : `/investigations/${inv.id}?mode=dossier`"
           class="btn btn-outline btn-sm"

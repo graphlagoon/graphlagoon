@@ -46,6 +46,18 @@ test('the summary says what needs you; answering a question from it takes it off
   await thread.getByTestId('thread-send').click();
   await expect(thread).toContainText('Waiting for extractor');
   await expect(page.getByTestId('need-question')).toHaveCount(0);
+  // It is a page of its own: Back returns to the case, the header opens the list, a link opens one.
+  await expect(page).toHaveURL(/mode=discussions&thread=q1/);
+  await page.goBack();
+  await expect(page.getByTestId('discussions')).toHaveCount(0);
+  await page.getByTestId('discussions-link').click();
+  await page.getByTestId('discussion-new').click();
+  await page.getByTestId('discussion-new-title').fill('Do we need a newer register?');
+  await page.getByTestId('discussion-new-send').click();
+  await expect(page.getByTestId('discussion-title')).toHaveText('Do we need a newer register?');
+  await page.reload();
+  await page.goto('/investigations/inv-t?mode=discussions&thread=q1');
+  await expect(page.getByTestId('thread-q1')).toBeVisible();
 });
 
 test('an outdated item says why, the origin shows it, and a comment stays in its history', async ({ authenticatedPage: page }) => {
@@ -70,5 +82,5 @@ test('a case nobody else works on shows none of it', async ({ authenticatedPage:
   await page.goto('/investigations/inv-t');
   await expect(page.getByTestId('timeline-tab-tasks')).toBeVisible();
   await expect(page.getByTestId('team-summary')).toHaveCount(0);
-  await expect(page.getByTestId('timeline-tab-messages')).toHaveCount(0);
+  await expect(page.getByTestId('discussions-link')).toHaveCount(0);
 });

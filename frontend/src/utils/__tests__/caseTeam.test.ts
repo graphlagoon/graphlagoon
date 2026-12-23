@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { laneMarks, originGraph, samePerson, turnLabel } from '@/utils/caseTeam';
+import { boardOrder, commentTree, laneMarks, positionsOn, threadTitle, originGraph, samePerson, turnLabel } from '@/utils/caseTeam';
 
 const NOW = Date.parse('2026-12-23T12:00:00');
 const thread = (waiting_for: unknown, state = 'open', resolved_by: unknown = null) => ({ id: 't', state, waiting_for, resolved_by, messages: [], last_at: '' }) as any;
@@ -55,5 +55,30 @@ describe('laneMarks', () => {
     expect(r.lanes.map((l) => l.name)).toEqual(['tracer', 'reviewer', null]);
     expect(r.marks.map((m) => m.text)).toEqual(['Statement v1', 'Trace v1', 'disagrees: Trace v1', 'decided Report']);
     expect(r.arrows).toEqual([{ from: '1', to: '2' }]);
+  });
+});
+
+describe('discussions', () => {
+  const msg = (id: string, o: object = {}) => ({ id, text: id, at: id, status: 'confirmed', author_kind: 'agent', author_email: 'ana', agent_name: 'a', relayed: false, ...o }) as any;
+  it('names one by its title, or by its first sentence', () => {
+    const t = (o: object) => threadTitle({ messages: [msg('1', { text: 'One owner? The register says no.' })], ...o } as any);
+    expect(t({ title: 'Owners' })).toBe('Owners');
+    expect(t({})).toBe('One owner?');
+    expect(threadTitle({ messages: [msg('1', { text: 'x'.repeat(200) })] } as any)).toHaveLength(88);
+  });
+  it('puts each message under the one it answers, keeps orphans and stops indenting', () => {
+    const chain = ['b', 'c', 'd', 'e', 'f', 'g'].map((id, i, all) => msg(id, { parent: i ? all[i - 1] : 'a' }));
+    const tree = commentTree([msg('a'), ...chain, msg('h', { parent: 'gone' }), msg('i', { parent: 'b' })]);
+    expect(tree.map((c) => `${c.message.id}${c.depth}`)).toEqual(['a0', 'b1', 'c2', 'd3', 'e4', 'f4', 'g4', 'i2', 'h1']);
+  });
+  it('takes each author\'s latest position on the current version', () => {
+    const threads = [{ target: 'x', messages: [msg('1', { stance: 'disagree', item_version: 1 }), msg('2', { stance: 'agree', item_version: 2 }), msg('3', { stance: 'disagree', item_version: 2, agent_name: 'b' })] }, { target: 'y', messages: [msg('4', { stance: 'agree' })] }] as any;
+    expect(positionsOn(threads, 'x', 2).map((m) => m.id)).toEqual(['2', '3']);
+  });
+  it('orders: yours, argued, latest', () => {
+    const t = (id: string, last_at: string, o: object = {}) => ({ id, state: 'open', last_at, messages: [msg(id)], ...o }) as any;
+    const mine = t('mine', '1', { waiting_for: { kind: 'human', who: 'ana', since: '2026-12-23' } });
+    const argued = t('argued', '2', { messages: [msg('x', { stance: 'disagree' })] });
+    expect(boardOrder([t('old', '3'), t('new', '4'), argued, mine], 'ana').map((x) => x.id)).toEqual(['mine', 'argued', 'new', 'old']);
   });
 });

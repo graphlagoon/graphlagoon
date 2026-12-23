@@ -296,8 +296,8 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOSt
 const teamSaid = (id: string, author: object, text: string, minutes: number, more: object = {}) => ({ id, text, at: ago(minutes), status: 'confirmed', relayed: false, ...author, ...more });
 const TEAM = {
   threads: [
-    { id: 'th-owner', target: 'team-same', state: 'open', waiting_for: null, last_at: ago(20), messages: [teamSaid('th-owner', byAgent('reviewer'), 'The tax ids differ, and the phone belongs to a shop many people use', 20, { stance: 'disagree' })] },
-    { id: 'th-bank', target: 'team-statement', state: 'open', last_at: ago(12), waiting_for: { kind: 'human', who: 'demo@graphlagoon.dev', since: ago(12), answered: false }, messages: [teamSaid('th-bank', byAgent('extractor'), 'Can the bank confirm the refund of 12 Mar?', 12)] },
+    { id: 'th-owner', title: 'Do 88-1 and 4471-0 have one owner?', target: 'team-same', state: 'open', waiting_for: null, last_at: ago(20), messages: [teamSaid('th-owner', byAgent('reviewer'), 'The tax ids differ, and the phone belongs to a shop many people use', 20, { stance: 'disagree' }), teamSaid('th-owner-2', byAgent('tracer', BRUNO), 'The phone is on the application form of both accounts, not only in the contact field.', 16, { parent: 'th-owner' }), teamSaid('th-owner-3', byAgent('extractor'), 'The same number is on eleven other forms, all from that shop.', 9, { parent: 'th-owner-2' })] },
+    { id: 'th-bank', title: 'Refund of 12 Mar', target: 'team-statement', state: 'open', last_at: ago(12), waiting_for: { kind: 'human', who: 'demo@graphlagoon.dev', since: ago(12), answered: false }, messages: [teamSaid('th-bank', byAgent('extractor'), 'Can the bank confirm the refund of 12 Mar?', 12)] },
   ],
   annotations: [{ id: 'team-same', kind: 'same_as', targets: ['88-1', '4471-0'], value: {}, reason: 'opened with the same phone, one day apart', status: 'suggested', created_at: ago(30), ...byAgent('tracer', BRUNO) }],
   collaboration: {
@@ -618,7 +618,7 @@ const SCENES: Scene[] = [
     prepare: async (page) => {
       await waitForGraphSettled(page);
       await page.getByTestId('need-disagreement').getByTestId('need-open').click();
-      await expect(page.getByTestId('messages-panel')).toBeVisible();
+      await expect(page.getByTestId('discussion-title')).toBeVisible();
       await page.waitForTimeout(800);
     },
   },

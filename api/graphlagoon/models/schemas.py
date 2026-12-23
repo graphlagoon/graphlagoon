@@ -3077,6 +3077,8 @@ class Position(MessageAuthor):
 
 class CaseMessage(MessageAuthor):
     id: str
+    #: The message it answers; null for the first.
+    parent: Optional[str] = None
     text: str
     at: datetime
     #: `suggested`: an agent relayed what its person said; that person confirms it.
@@ -3103,6 +3105,7 @@ class WaitingFor(BaseModel):
 
 class CaseThread(BaseModel):
     id: str
+    title: Optional[str] = None
     #: An item, an annotation or an entity of the case; null for the case itself.
     target: Optional[str] = None
     state: Literal["open", "resolved"] = "open"
@@ -3115,11 +3118,13 @@ class CaseThread(BaseModel):
 
 class MessageCreate(BaseModel):
     model_config = ConfigDict(json_schema_extra={"examples": [
-        {"text": "Can the bank confirm the refund?", "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11", "to": "ana@example.com"},
+        {"title": "Refund of 12 Mar", "text": "Can the bank confirm the refund?", "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11", "to": "ana@example.com"},
         {"text": "The refund of 12 Mar is missing", "target": "3f0c7a52-8f0e-4a55-9a53-0d6f1f2b7c11", "stance": "disagree", "item_version": 1},
     ]})
 
     text: str = Field(min_length=1, max_length=4000)
+    #: What a new thread is about, in a few words; people read the list by it.
+    title: Optional[str] = Field(default=None, max_length=120)
     target: Optional[str] = Field(default=None, max_length=512)
     reply_to: Optional[UUID] = None
     #: An e-mail, an agent's name, `agents` (any agent) or `person` (the one an agent acts for).

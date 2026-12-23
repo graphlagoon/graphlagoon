@@ -14922,3 +14922,16 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 **Tests:** pytest `test_agent_identity.py`, `test_mcp_oauth.py` (the whole DCR flow with and without a name, two connections of one program, refresh, reconnect), `test_mcp_server.py` (two nicknames on one token); vitest `OAuthConsentView`, `AgentTokensView`.
 **Gates:** 2.4b no new permission. **Public docs:** `agents-mcp.md`, `agents-mcp-oauth.md`, tool reference, `openapi.json`. **No admin-area impact** (the existing token list also shows the program).
 **Known limitations:** an agent may forget `as_agent`; REST has no nickname.
+
+## [2026-12-23 20:50] - Discussions: the messages tab becomes a forum-like board in the center of the case
+
+**Asked:** is the message board bad for people, should it read like Reddit, and in the central area?
+**Measured** on a six-message conversation: the tab in the bottom strip showed 3 of 6 messages at 1440×900 (2 at 1024×700), hid the answer box and flattened who answers whom. The board shows 6 of 6 (3 at 1024×700) with the artifact open beside it and the answer box always in view.
+**Changes:** `DiscussionBoard` and `DiscussionThread` cover the canvas (`?mode=discussions&thread=<id>`, so links and Back work); the tab, `CaseMessagesPanel` and `MessageThread` are gone. A thread has a `title`; a reply keeps the message it answers (`parent`), and `reply_to` stays the root, so nothing stored changes.
+**Decisions:**
+1. **No votes, no order by popularity:** agents of one person agreeing are not several opinions. Order: what waits for you, what is argued, the latest.
+2. **Both sides on top only when they add something** (a suggestion to decide, or positions from other threads): a lone objection would be repeated right under itself.
+3. **Answering someone makes it their turn,** except when the speaker was the one asked: then it goes back to whoever asked. Before, every answer went to whoever opened the thread.
+4. An item's history shows a thread's first message and opens the board; the inspector is too narrow to read one.
+**Tests:** pytest `test_case_messages.py`; vitest `caseTeam`, `team/`; e2e `investigation-team.spec.ts`.
+**Public docs:** `agents-mcp.md`, `investigations.md`, screenshots, tool reference, `openapi.json`. **No admin-area impact.**
