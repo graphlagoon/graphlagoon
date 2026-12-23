@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const r=(k,i,t,d,a)=>`<div class="row" style="padding:9px 0;border-top:1px solid var(--border-2);align-items:flex-start"><span class="tag ${k}">${ic(i)}</span><span class="grow"><b>${t}</b><br><span class="muted">${d}</span></span><span class="btn sm">${a}</span></div>`;
+show(head('Overview')+`<div class="cols" style="grid-template-columns:minmax(0,3fr) minmax(0,2fr)"><div class="stack">
+<section class="card stack"><h2>What this is <span class="link">Edit</span></h2><p>Transfers between people, companies and banks since January. An edge goes from who pays to who receives. Refunds are their own edges: do not subtract them twice.</p>
+<div class="row wrap"><span class="pill">Person</span><span class="pill">Company</span><span class="pill">Bank</span><span class="muted">connected by</span><span class="pill">PIX</span><span class="pill">CARD</span><span class="pill">REFUND</span></div></section>
+<section class="card"><h2>What you can ask it</h2><table>
+<tr><td>${ic('table')}</td><td><b>The graph's tables</b></td><td class="muted">any question, in SQL or Cypher</td></tr>
+<tr><td>${ic('api')}</td><td><b>Monthly activity</b></td><td class="muted">transactions per month of one party</td></tr>
+<tr><td>${ic('topic')}</td><td><b>Card declines</b></td><td class="muted">the last declines of one party</td></tr>
+<tr><td>${ic('db')}</td><td><b>KYC profile</b></td><td class="muted">risk tier and score, added to the nodes</td></tr>
+<tr><td>${ic('api')}</td><td><b>Sanctions check</b></td><td class="bad">not answering</td></tr></table></section></div>
+<div class="stack"><section class="card"><h2>Worth your attention · 3</h2>
+${r('dis','no','Sanctions check is not answering','Failed at 14:02: "The sanctions service is not answering".','See')}
+${r('old','old','Card declines is 3 h behind','Its topic is read by a job that last ran at 11:05.','See')}
+${r('flat','bot','KYC profile has no description','An agent cannot tell when to use it.','Write')}</section>
+<section class="card"><h2>Optional, for cases</h2>${r('flat','no','Same person in other contexts','Not set. A case would not join Ana here with Ana elsewhere.','Set')}${r('ok','ok','Amount and time','amount in BRL, at paid_at','Edit')}</section></div></div>`)
+</script></body>

@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const s=(i,t,d,w,wm,st,acts='<span class="btn sm">Try it</span> <span class="btn sm">Edit</span>')=>`<div class="src">${ic(i)}<div><b>${t}</b><p class="muted">${d}</p></div><div><b>${w}</b><p class="muted">${wm}</p></div><div>${st}</div><div class="nowrap">${acts}</div></div>`;
+show(head('Sources')+`<div class="row"><p class="muted">What this context can ask beyond its graph. People use them from a right-click or a case; agents find them by what they answer.</p><span class="right row"><span class="btn">YAML ▾</span><span class="btn primary">+ Add a source</span></span></div>
+<section class="card">
+${s('api','Monthly activity','Transactions and amount per month and channel of one party.<br>From the Ledger API','Answers with a table','ask with a party id',tag('ok','ok','Answered 5 min ago')+'<p class="muted">live · about 0.4 s</p>')}
+${s('topic','Card declines','The last card declines of one party, with the reason.<br>From the topic card.declines.v1, through a table','Answers with a table','ask with a party id',tag('old','old','3 h behind')+'<p class="muted">data until 11:05</p>')}
+${s('db','KYC profile','<span class="amb">No description. An agent cannot tell when to use it.</span><br>From the KYC database','Adds values to nodes','kyc_tier, kyc_score · after every query',tag('ok','ok','Answered 1 min ago')+'<p class="muted">data until yesterday</p>','<span class="btn sm">Describe</span> <span class="btn sm">Edit</span>')}
+${s('api','Sanctions check','If a name is on a sanctions list, and which one.<br>From the Sanctions API','Answers with a table','ask with a name',tag('dis','no','Not answering')+'<p class="muted">since 14:02</p>')}
+</section>
+<section class="card"><div class="row"><h2 style="font-size:15px">Tables that SQL may read</h2><span class="right btn sm">+ Allow a table</span></div>
+<table><tr><td class="mono">main.pay.transfers</td><td class="muted">the edges</td><td></td></tr><tr><td class="mono">main.pay.parties</td><td class="muted">the nodes</td><td></td></tr><tr><td class="mono">main.pay.refund_reasons</td><td class="muted">allowed by Marina on 3 Dec</td><td class="n"><span class="link">Remove</span></td></tr></table></section>`)
+</script></body>

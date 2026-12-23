@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const sm=(a,r,b)=>`<div class="row" style="padding:5px 0;border-top:1px solid var(--border-2)"><b>${a}</b><span class="pill">${r}</span><span class="muted">→</span><b>${b}</b></div>`;
+show(`<div class="row"><span class="muted">← Contexts</span><h1>New context</h1><span class="right muted">Everything else can be set later, on the context's page</span></div>
+<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);flex:1">
+<section class="card stack"><h2>1 · Which tables hold the graph?</h2>
+<div class="row"><span class="in">${ic('find')} payments</span><span class="link">Name a table directly</span></div>
+<table><tr><th>Table</th><th>Use as</th></tr>
+<tr><td class="mono">main.pay.transfers</td><td><span class="btn sm on">Edges ✓</span> <span class="btn sm">Nodes</span></td></tr>
+<tr><td class="mono">main.pay.parties</td><td><span class="btn sm">Edges</span> <span class="btn sm on">Nodes ✓</span></td></tr>
+<tr><td class="mono">main.pay.refunds</td><td><span class="btn sm">Edges</span> <span class="btn sm">Nodes</span></td></tr></table>
+<div class="row"><span class="chk off"></span><span>There is no node table: take the nodes from the edges</span></div>
+<h2 style="font-size:16px">2 · How the columns were read</h2>
+<table><tr><td>An edge goes from</td><td class="mono">payer_id</td><td class="good">${ic('ok')} found in 100% of the nodes</td></tr>
+<tr><td>to</td><td class="mono">payee_id</td><td class="good">${ic('ok')} found in 99.8% of the nodes</td></tr>
+<tr><td>Edge type</td><td class="mono">kind</td><td class="muted">3 values</td></tr>
+<tr><td>Node id</td><td class="mono">party_id</td><td class="good">${ic('ok')} unique</td></tr>
+<tr><td>Node type</td><td class="mono">party_kind</td><td class="muted">3 values</td></tr></table>
+<div><span class="btn sm">Change the columns</span></div></section>
+<section class="card stack"><h2>3 · Is this your graph?</h2><p class="muted">Five real edges, read with the columns on the left.</p>
+<div>${sm('Ana Souza','PIX','Loja Norte')}${sm('Loja Norte','REFUND','Ana Souza')}${sm('Banco K','CARD','Loja Norte')}${sm('Rui Lima','PIX','Ana Souza')}${sm('Loja Sul','PIX','Rui Lima')}</div>
+<div class="row wrap"><b>Nodes</b><span class="pill">Person</span><span class="pill">Company</span><span class="pill">Bank</span><b style="margin-left:10px">Edges</b><span class="pill">PIX</span><span class="pill">CARD</span><span class="pill">REFUND</span></div>
+${f('Name','Payments 2026')}
+${f('What is this data?','Transfers between people, companies and banks since January. An edge goes from who pays to who receives.','People see it in the list of contexts. AI agents read it to decide if this data answers their question.')}
+<div class="row"><span class="muted">Only you see it until you share it.</span><span class="right row"><span class="btn">Cancel</span><span class="btn primary">Create context</span></span></div></section></div>`)
+</script></body>

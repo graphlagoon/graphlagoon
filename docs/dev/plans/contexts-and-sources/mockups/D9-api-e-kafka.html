@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const n=(i,t,d,x='')=>`<div class="node" ${x}><b>${ic(i)} ${t}</b><span class="muted">${d}</span></div>`; const a=t=>`<span class="arr">${t}<br>→</span>`;
+const lane=(t,h,cols)=>`<section class="card"><h2 style="font-size:15px">${t}</h2><div style="display:grid;grid-template-columns:${cols};gap:10px">${h}</div></section>`;
+show(`<h1>How outside data gets here</h1>
+${lane('An API: asked when someone asks',n('api','Ledger API','answers in under a second')+a('one call')+n('code','Source on the server','registered in Python')+a('added by')+n('table','Context','Payments 2026')+a('used by')+n('bot','People and agents','right-click, case, query_source'),'1fr 70px 1fr 70px 1fr 70px 1fr')}
+${lane('A Kafka topic: a job keeps a table, the source reads the table  (recommended)',n('topic','Topic','card.declines.v1')+a('all day')+n('old','Job outside Graph Lagoon','writes one row per event')+a('')+n('db','Table by party','remembers "data until"')+a('one read')+n('code','Source on the server','registered in Python')+a('')+n('bot','People and agents','same as an API'),'1fr 60px 1fr 40px 1fr 60px 1fr 40px 1fr')}
+${lane('A Kafka topic, read directly: only for a few recent events of one key',n('topic','Topic','partitioned by party')+a('last messages<br>of one partition')+n('code','Source on the server','stops at a time and row limit')+a('')+n('bot','People and agents','"last events", never a total'),'1fr 110px 1fr 40px 1fr')}
+${lane('An event that should start work: a separate path, not a source',n('topic','Topic','fraud.alerts')+a('')+n('old','Job outside Graph Lagoon','picks what matters')+a('REST or MCP')+n('table','A case is opened','with the event as evidence')+a('')+n('bot','Agents and people','find it in the queue'),'1fr 40px 1fr 90px 1fr 40px 1fr')}`)
+</script></body>

@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+show(head('What agents see')+`<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);flex:1"><section class="card stack"><h2>Would an agent find it?</h2><p class="muted">Type what an agent would look for. The search is the one agents use.</p>
+<div class="row"><span class="in" style="color:var(--text)">${ic('find')} failed card payments</span><span class="btn">Search</span></div>
+<div class="box"><div class="row"><b>Card declines</b>${tag('ok','ok','Found')}</div><p class="muted">Matches "card" and "failed payments" in its description.</p></div>
+<div class="row"><span class="in" style="color:var(--text)">${ic('find')} risk level</span><span class="btn">Search</span></div>
+<div class="box"><div class="row"><b>Nothing found in this context</b></div><p class="muted">KYC profile returns kyc_tier and kyc_score, but no text says "risk".</p><div style="margin-top:6px"><span class="btn sm">Describe KYC profile</span></div></div>
+<h2 style="font-size:15px">Last questions from agents</h2><table><tr><td>${ic('bot')} tracer <span class="muted">for Bruno</span></td><td>Monthly activity</td><td class="muted">12 rows · 14:20</td></tr><tr><td>${ic('bot')} reviewer <span class="muted">for you</span></td><td>Sanctions check</td><td class="bad">failed · 14:02</td></tr></table></section>
+<section class="card stack"><h2>What comes back</h2><p class="muted">For "failed card payments". Enough to ask right away, without reading the whole context.</p>
+<pre>{
+  "source": "card_declines",
+  "context": "Payments 2026",
+  "answers": "The last card declines of one party, with
+              the reason. Ask it when a party has many
+              failed payments.",
+  "origin": "topic card.declines.v1, through a table",
+  "data_until": "2026-12-23T11:05",
+  "state": "answering",
+  "returns": ["at", "amount (BRL)", "reason", "terminal"],
+  "ask_with": {
+    "tool": "query_source",
+    "args": {
+      "context_id": "7f3c…",
+      "name": "card_declines",
+      "params": { "party": "&lt;party id&gt;", "days": 30 }
+    }
+  }
+}</pre></section></div>`)
+</script></body>

@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const r=(i,n,o,w,u,s)=>`<tr><td>${ic(i)} <b>${n}</b></td><td>${o}</td><td>${w}</td><td>${u}</td><td>${s}</td></tr>`;
+show(`<div class="row"><h1>Admin</h1></div><div class="pt">${['People','Groups','Permissions','Agents','Library','Sources','Audit'].map(t=>`<span class="${t=='Sources'?'on':''}">${t}</span>`).join('')}</div>
+<div class="row"><p>What developers registered on this server. A context has to add a source before anyone can ask it.</p><span class="right in" style="max-width:260px">${ic('find')} Search sources</span></div>
+<section class="card"><table><tr><th>Source</th><th>Where it reads</th><th>What it does</th><th>Used by</th><th>State</th></tr>
+${r('api','Monthly activity','Ledger API','Answers with a table','5 contexts',tag('ok','ok','Answering'))}
+${r('topic','Card declines','Topic card.declines.v1, through a table','Answers with a table','2 contexts',tag('old','old','3 h behind'))}
+${r('topic','New devices','Topic auth.device.v2, read directly','Answers with a table','<span class="amb">no context</span>',tag('flat','old','Never asked'))}
+${r('db','KYC profile','KYC database','Adds values to nodes','9 contexts',tag('ok','ok','Answering'))}
+${r('api','Sanctions check','Sanctions API','Answers with a table','3 contexts',tag('dis','no','Not answering'))}
+${r('code','Name similarity','Computed here','Adds values to nodes','1 context',tag('ok','ok','Answering'))}</table></section>
+<section class="card"><h2>Sanctions check</h2><div class="cols" style="grid-template-columns:1fr 1fr 1fr"><div><p class="muted">Last answer</p><p>today, 13:58</p></div><div><p class="muted">Last failure</p><p class="bad">14:02 · The sanctions service is not answering</p></div><div><p class="muted">Contexts that use it</p><p>Payments 2026, Vendors, Onboarding</p></div></div></section>
+<div class="warn"><b>Old name still in use.</b> Two contexts ask "ledger-v1", which is no longer registered. <span class="link">See the contexts</span></div>`)
+</script></body>

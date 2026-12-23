@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const c=(t,b)=>`<section class="card stack"><p class="cap">${t}</p>${b}</section>`;
+show(`<h1>States</h1><div class="cols" style="grid-template-columns:1fr 1fr;align-items:start">
+${c('Context with no source yet','<b>Only the graph can be asked, for now</b><p class="muted">Add a source to bring in what lives outside these tables, like an account\'s activity.</p><div><span class="btn primary">+ Add a source</span></div>')}
+${c('The server has nothing registered','<b>No API or topic is ready on this server</b><p class="muted">You can still write a query or a lookup over a table. For an API or a topic, a developer has to register it.</p><div class="row"><span class="btn">Write a query</span><span class="link">What to send to a developer</span></div>')}
+${c('You may read, not change',`<div class="row"><b>Monthly activity</b><span class="right btn sm">Try it</span></div><p class="muted">Adding or changing a source needs the permission "Create graph contexts".</p>`)}
+${c('Source removed from the server',`<div class="row"><b>Ledger v1</b>${tag('dis','no','Not on this server')}</div><p class="muted">It cannot be asked. Its settings are kept in case it comes back.</p><div class="row"><span class="btn sm">Replace with Monthly activity</span><span class="btn sm">Remove</span></div>`)}
+${c('The test failed',`<div class="row">${tag('dis','no','Not answering')}<span class="muted">after 10 s</span></div><p>The ledger service is not answering.</p><p class="muted">You can add it anyway: people and agents will see that it is down.</p><div><span class="btn sm">Try again</span></div>`)}
+${c('The columns do not fit',`<div class="row">${tag('old','old','Check the columns')}</div><p>Only 2% of <span class="mono">payer_name</span> exists among the nodes. <b>payer_id</b> matches 100%.</p><div><span class="btn sm">Use payer_id</span></div>`)}</div>`)
+</script></body>

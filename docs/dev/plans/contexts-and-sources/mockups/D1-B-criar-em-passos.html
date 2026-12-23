@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const st=['Tables','Columns','Types','Sources','Details'];
+show(`<div class="row"><span class="muted">← Contexts</span><h1>New context</h1></div>
+<div class="row" style="gap:22px">${st.map((s,i)=>`<span class="row ${i==1?'':'muted'}"><span class="pill ${i==1?'on':''}">${i<1?'✓':i+1}</span><b>${s}</b></span>`).join('<span class="muted">—</span>')}</div>
+<section class="card stack" style="max-width:900px"><h2>Step 2 of 5 · Columns</h2><div class="cols" style="grid-template-columns:1fr 1fr">${f('An edge goes from *','payer_id')}${f('to *','payee_id')}${f('Edge type','kind')}${f('Edge id','transfer_id')}${f('Node id *','party_id')}${f('Node type','party_kind')}</div>
+<div class="row"><span class="btn">Back</span><span class="right row"><span class="btn primary">Next: Types</span></span></div></section>`)
+</script></body>

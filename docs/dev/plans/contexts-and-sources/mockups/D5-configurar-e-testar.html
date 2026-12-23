@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const q=(n,d,v,o)=>`<tr><td><b>${n}</b><br><span class="muted">${d}</span></td><td><span class="v">${v}</span></td><td class="nowrap"><span class="v" style="display:inline-block">${o?'Whoever asks':'Nobody: always '+v} ▾</span></td></tr>`;
+show(head('Sources')+`<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);flex:1"><section class="card stack"><div class="row"><h2>Card declines</h2><span class="right muted">Step 2 of 2</span></div>
+<p class="muted">${ic('topic')} From the topic card.declines.v1, through a table a job fills every hour.</p>
+${f('Name','Card declines')}
+${f('What it answers, and when to ask','The last card declines of one party, with the reason. Ask it when a party has many failed payments. Data can be up to 1 h old.','Agents search this text. The server\'s own description is filled in for you.')}
+<table><tr><th>Parameter</th><th>Value</th><th>Who sets it</th></tr>${q('party','Id of the party','from the clicked node',true)}${q('days','How many days back, 1 to 90','30',true)}${q('region','Which region to read','BR',false)}</table>
+<div class="row"><span class="btn">Back</span><span class="right btn primary">Add to this context</span></div></section>
+<section class="card stack"><div class="row"><h2>Try it</h2><span class="right muted">Nothing is saved</span></div>
+<div class="row"><span class="nowrap">party</span><span class="in" style="color:var(--text)">Loja Norte · 4471</span><span class="nowrap">days</span><span class="in" style="color:var(--text);max-width:60px">30</span><span class="btn primary">${ic('play')} Ask</span></div>
+<div class="row">${tag('ok','ok','3 rows in 0.2 s')}<span class="muted">data until today, 11:05</span></div>
+<table><tr><th>at</th><th class="n">amount (BRL)</th><th>reason</th><th>terminal</th></tr><tr><td>22 Dec 18:40</td><td class="n">1,200.00</td><td>insufficient funds</td><td>T-88</td></tr><tr><td>22 Dec 18:39</td><td class="n">2,400.00</td><td>insufficient funds</td><td>T-88</td></tr><tr><td>19 Dec 09:12</td><td class="n">90.00</td><td>expired card</td><td>T-12</td></tr></table>
+<b>${ic('bot')} The same question, asked by an agent</b><pre>query_source(
+  context_id = "Payments 2026",
+  name = "card_declines",
+  params = { "party": "4471", "days": 30 })</pre><p class="muted">Region stays BR: an agent cannot change it.</p></section></div>`)
+</script></body>
