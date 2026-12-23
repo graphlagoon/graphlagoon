@@ -32,6 +32,7 @@ import { fieldInput as fieldValue, fieldInputType, fieldText } from '@/utils/cas
 import type { CaseTypeField, InvestigationStatus, UpdateInvestigationRequest } from '@/types/investigation';
 import ShareDialog from '@/components/investigation/ShareDialog.vue';
 import { api } from '@/services/api';
+import { useCaseTeamStore } from '@/stores/caseTeam';
 import { downloadBlob } from '@/utils/portableExport';
 
 const props = defineProps<{
@@ -50,7 +51,9 @@ const { isSuperuser } = usePersistence();
 
 const inv = computed(() => store.current!);
 const canEdit = computed(() => inv.value.has_write_access && inv.value.status !== 'closed');
-const suggested = computed(() => store.suggestions.length);
+const team = useCaseTeamStore();
+/** What agents argue about is listed under "Needs you": not said twice. */
+const suggested = computed(() => store.suggestions.filter((s) => s.kind === 'item' || !team.disputed.has(s.annotation.id)).length);
 const deadline = computed(() => deadlineOf(inv.value));
 const statusOptions = computed<InvestigationStatus[]>(() => [
   inv.value.status,

@@ -14889,3 +14889,21 @@ Also: the `query.freeform` notes in `admin_registry.py` (a permission the code n
 **Tests:** pytest `test_case_collaboration.py`; vitest `caseAuthor`, `ItemDetails`. `test_016…` listed every migration from 016 on and was red since 017: it now checks its own file.
 **Gates:** 2.4b no new permission (writing on a case is already gated by access). **Public docs:** `agents-mcp.md` "Agents working together", `investigations.md`, tool reference and `openapi.json`. **Admin-area impact:** the claim route is journaled (audit-exempt registry).
 **Known limitations:** two sessions sharing one token are one agent.
+
+## [2026-12-23 18:30] - Feature Implemented: agents working together, stages 2 and 3 (what a person sees, messages)
+
+**Feature:** *Needs you* in the empty inspector (disagreements, questions, outdated work, who is working); an item's history with positions and messages; Origin; the journal by agent; a Messages tab; *How this was decided* on each decision, also in the JSON export. Agents get `post_message`, `list_messages` and a fuller `my_inbox`.
+**Decisions:**
+1. **The summary lives in the inspector while nothing is picked:** the case opens there and that column was nearly empty. A screen of its own would be one more place to look.
+2. **A message is an annotation of kind `message`,** written only by `case_messages`: the generic annotation routes refuse it, because what was said must not change. Export, journal and live refresh came for free. `find_entity_cases` skips it.
+3. **A thread waits for whom it was asked to** until they, the asker or a person moves it. Another agent's opinion does not answer for a person.
+4. **An agent is its name plus the person it acts for,** not the token: two people may both have a "claude", and a renewed token is the same agent.
+5. **A position carries the version its author read** (409 otherwise). Agreeing opens nothing; agreeing with a new version settles one's own earlier disagreement; confirming or rejecting a suggestion settles what was argued about it.
+6. **The story of a decision is computed as of its moment:** threads, checks and staleness after it are left out. So "still valid" checks are appended, never replaced.
+7. **Locks in one order:** whoever loads a case to write holds its journal lock (shared), a decision takes it alone, and messages have their own, taken after. This also closes an older race where an event stamped before a decision and committed after it broke the decision's hash for good.
+**Reviews:** a blind UX review of the live screens and an independent code review. The second found 12 defects (a read could reopen a resolved thread; names routed answers to another person's agent; a later check rewrote a past decision's story…): all fixed, each with a test.
+**Verified on Postgres:** 204 mixed concurrent requests over 12 cases (inbox reads, closes, decisions, messages, confirmations, versions): no error, no reopened thread, every hash verified.
+**Also:** the case's bottom strip had its tabs beside the content instead of above: the view's scoped `.strip` reached the component's root. Its class is now `.case-strip`.
+**Tests:** pytest `test_case_messages.py`, `test_case_collaboration.py`, `test_mcp_server.py`; vitest `caseTeam`, `team/`; e2e `investigation-team.spec.ts`. The dev seed has the case (`--cases 0` seeds only it).
+**Gates:** 2.4b no new permission: writing messages needs write access to the case, like notes. **Public docs:** `agents-mcp.md`, `investigations.md`, two screenshots, tool reference, `openapi.json`. **Admin-area impact:** message, thread-state and check-sources routes are journaled (audit-exempt registry).
+**Known limitations:** agents are not woken by a message; an agent may ignore `my_inbox`; people have no read marks; 390 px was not designed.

@@ -296,7 +296,7 @@ function rerun(item: CaseItem) {
   }, 'Failed to run the query');
 }
 
-const authorChip = (item: CaseItem) => (item.author_kind === 'agent' ? item.agent_name || 'agent' : item.author_email === auth.email ? 'you' : item.author_email.split('@')[0]);
+const authorChip = (item: CaseItem) => (item.author_email === auth.email ? 'you' : item.author_email.split('@')[0]);
 const lastRun = (item: CaseItem) => item.latest?.run as { row_count?: number; duration_ms?: number; run_by?: string; author_kind?: string } | null | undefined;
 const timeAgo = (iso?: string | null) => formatRelative(iso);
 </script>
@@ -424,9 +424,9 @@ const timeAgo = (iso?: string | null) => formatRelative(iso);
           <span class="title" :title="item.title">{{ item.title }}</span>
           <span v-if="isNew(item)" class="new-dot" title="New since your last visit" aria-label="New since your last visit" :data-testid="`item-new-${item.id}`"></span>
           <span class="short muted">{{ shortIds.get(item.id) }}</span>
-          <!-- Only an agent's work is marked: "you" on every row said nothing and took the title's room. -->
+          <!-- Only others' work is marked, an agent's by its icon (the name is in the tooltip and the inspector): the title needs the room. -->
           <span v-if="item.author_kind === 'agent' || item.author_email !== auth.email" class="chip" :class="item.author_kind" :title="authorText(item, auth.email)" :data-testid="`item-author-${item.id}`">
-            <Bot v-if="item.author_kind === 'agent'" :size="11" /><User v-else :size="11" />{{ authorChip(item) }}
+            <Bot v-if="item.author_kind === 'agent'" :size="12" :aria-label="authorText(item, auth.email)" /><template v-else><User :size="11" />{{ authorChip(item) }}</template>
           </span>
           <span v-if="item.pinned.length" class="badge pin" :title="`${item.pinned.length} pinned version(s)`" :data-testid="`item-pinned-${item.id}`">
             <Pin :size="10" /> v{{ item.pinned[item.pinned.length - 1].version }}

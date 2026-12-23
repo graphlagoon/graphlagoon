@@ -34,6 +34,7 @@ from graphlagoon.models.schemas import (
     CollaborationResponse,
     InboxResponse,
     MessageCreate,
+    SourcesCheck,
     ThreadState,
     InvestigationEventCreate,
     InvestigationEventResponse,
@@ -78,6 +79,13 @@ def _http(exc: service.InvestigationError) -> HTTPException:
         status_code=exc.status_code,
         detail={"error": {"code": exc.code, "message": exc.message, "details": {}}},
     )
+
+
+def _local(value: Optional[datetime]) -> Optional[datetime]:
+    """A browser's UTC instant as the naive local time the rows are stored in."""
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone().replace(tzinfo=None)
 
 
 async def _record(user_email: str, action: str, investigation_id: UUID, **meta):
@@ -891,7 +899,7 @@ async def list_messages(
     that wait for you or where you wrote. `waiting_for` says whose turn it is."""
     try:
         return await case_messages.list_threads(
-            investigation_id, get_current_user(request), target, mine, state, since.replace(tzinfo=None) if since else None
+            investigation_id, get_current_user(request), target, mine, state, _local(since)
         )
     except service.InvestigationError as exc:
         raise _http(exc)
@@ -924,7 +932,7 @@ async def get_collaboration(investigation_id: UUID, request: Request, since: Opt
     artifacts that got a version `since`."""
     try:
         return await case_story.collaboration(
-            investigation_id, get_current_user(request), since.replace(tzinfo=None) if since else None
+            investigation_id, get_current_user(request), _local(since)
         )
     except service.InvestigationError as exc:
         raise _http(exc)
@@ -946,11 +954,13 @@ async def get_item_history(investigation_id: UUID, item_id: UUID, request: Reque
     response_model=ItemResponse,
     dependencies=[Depends(forbid_agents)],
 )
-async def check_item_sources(investigation_id: UUID, item_id: UUID, request: Request):
+async def check_item_sources(investigation_id: UUID, item_id: UUID, request: Request, data: Optional[SourcesCheck] = None):
     """"Still valid": you checked the latest version against the newer versions of its sources, so it
     is no longer out of date. Recorded with your name; what it was made from does not change."""
     try:
-        return await case_story.check_sources(investigation_id, get_current_user(request), item_id)
+        return await case_story.check_sources(
+            investigation_id, get_current_user(request), item_id, {str(s.item_id): s.version for s in data.sources} if data else {}
+        )
     except service.InvestigationError as exc:
         raise _http(exc)
 

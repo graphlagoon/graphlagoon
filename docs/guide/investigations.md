@@ -447,7 +447,10 @@ numbers as the screen and a journal entry.
 - **Notes** are anchored on an entity or free; **documents** are markdown or
   links.
 - **Journal**: every change with its author and time; an agent's entries read
-  "agent X for Y".
+  "agent X for Y". With agents on the case, **By agent** lays it out in one
+  lane each.
+- **Messages**: ask, answer or disagree about an item from its history, or
+  about the case from the *Messages* tab (it appears with the first message).
 
 ### Tasks
 
@@ -529,8 +532,9 @@ one decision:
 
 Recording appends the decision with the **hash** of the journal up to it
 (sha256 of the canonical journal, which carries the pinned versions' hashes
-and the tasks the decision created). Later lines never change it, so every
-decision can be verified at any time.
+and the tasks the decision created, and which agent did what). Later lines
+never change it, so every decision can be verified at any time. **How this was
+decided** tells its story from there back to the sources.
 
 - A decision that **does not close** the case leaves it open: a case can have
   several (contain while investigating, request documents, then decide).

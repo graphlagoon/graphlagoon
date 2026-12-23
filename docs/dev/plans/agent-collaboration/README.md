@@ -1,6 +1,6 @@
 # Colaboração entre agentes num caso
 
-> Status (2026-12-23): **UX desenhada, alternativa C escolhida (painel lateral). Nada implementado.**
+> Status (2026-12-23): **implementado** (alternativa C, as três etapas). As telas de `screens/` são os mockups; o produto está em `docs/guide/agents-mcp.md` ("Agents working together") e as decisões no `decision_log.md`.
 
 ## Problema
 
@@ -25,7 +25,8 @@ Para regerar as imagens: `cd frontend && node ../docs/dev/plans/agent-collaborat
 4. **O opcional some.** Sem agentes ou sem mensagens, a tela fica como hoje.
 5. **Reusar lugares que já existem:** inspetor, visualizador de item e faixa inferior.
 
-## Decisões em aberto
+## Decisões tomadas na implementação
 
-- "Ask an agent to redo": tarefa para um agente escolhido ou para qualquer um?
-- Um artefato desatualizado deve impedir a decisão ou só avisar? Proposta: só avisar.
+- "Ask an agent to redo" cria uma tarefa para o agente que escreveu a versão, ou para qualquer um quando não há nome.
+- Artefato desatualizado só avisa; não impede a decisão. A história da decisão registra que estava desatualizado.
+- Concordar não deixa conversa aberta; perguntar e discordar, sim.

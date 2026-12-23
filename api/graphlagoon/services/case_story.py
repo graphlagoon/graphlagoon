@@ -102,6 +102,7 @@ async def collaboration(investigation_id: UUID, user_email: str, since: Optional
         inv = await service.load_case(session, investigation_id, user_email)
         items, versions, notes = await _material(session, inv)
         needs, _ = await case_inbox.entries(session, inv, user_email)
+        await service.commit(session)  # what an agent was shown is marked read
         events = await service._list_events(session, investigation_id)
         now = datetime.now()
         working = {}
@@ -134,9 +135,10 @@ async def collaboration(investigation_id: UUID, user_email: str, since: Optional
         }
 
 
-async def check_sources(investigation_id: UUID, user_email: str, item_id: UUID) -> dict:
+async def check_sources(investigation_id: UUID, user_email: str, item_id: UUID, seen: Optional[dict[str, int]] = None) -> dict:
     """"Still valid": a person says the latest version holds against its sources as they are now.
-    ``based_on`` does not change: it was made from what it was made from."""
+    ``based_on`` does not change: it was made from what it was made from. Each check is kept: what
+    was known at a past decision must stay readable. ``seen``: the versions they looked at."""
     async with service._session() as session:
         inv = await service.load_case(session, investigation_id, user_email, "write")
         service.ensure_not_closed(inv)
@@ -146,11 +148,13 @@ async def check_sources(investigation_id: UUID, user_email: str, item_id: UUID) 
         outdated = case_items.outdated_sources(latest, items) if latest else []
         if not outdated:
             raise InvestigationError(409, "NOT_OUTDATED", "Every source of this item is at the version it was made from or checked against")
+        moved = next((o for o in outdated if (seen or {}).get(o["item_id"]) not in (None, o["current_version"])), None)
+        if moved:
+            raise InvestigationError(409, "ITEM_CHANGED", f"“{moved['title']}” is now at version {moved['current_version']}: look at it first")
         await service.lock_row(session, latest)
         now = datetime.now().isoformat()
-        fresh = {s["item_id"]: {"item_id": s["item_id"], "version": s["current_version"], "by": user_email, "at": now} for s in outdated}
-        kept = [c for c in latest.checked_sources or [] if c["item_id"] not in fresh]
-        await service.update_row(session, case_items.VERSIONS, latest, checked_sources=[*kept, *fresh.values()])
+        fresh = [{"item_id": s["item_id"], "version": s["current_version"], "by": user_email, "at": now} for s in outdated]
+        await service.update_row(session, case_items.VERSIONS, latest, checked_sources=[*(latest.checked_sources or []), *fresh])
         await service.append_event(session, investigation_id, user_email, "item.sources_checked",
                                    {"item_id": str(item_id), "title": item.title, "version": latest.version, "sources": outdated})
         await service.commit(session)
@@ -173,7 +177,19 @@ async def decision_story(investigation_id: UUID, user_email: str, decision_id: s
             raise InvestigationError(404, "DECISION_NOT_FOUND", f"No decision '{decision_id}' in this case")
         when = datetime.fromisoformat(decision["decided_at"])
         items, versions, notes = await _material(session, inv)
-        threads = [t for t in case_messages.threads_of(notes) if t["messages"][0]["at"] <= when]
+        events = await service._list_events(session, investigation_id)
+        state_then: dict[str, str] = {}
+        for e in events:
+            if e.kind in ("message.resolved", "message.reopened") and e.created_at <= when:
+                state_then[(e.payload or {}).get("annotation_id")] = "open" if e.kind == "message.reopened" else "resolved"
+        # As the case stood then: what was said or settled later does not belong to how it was decided.
+        threads = []
+        for t in case_messages.threads_of(notes):
+            said = [m for m in t["messages"] if m["at"] <= when]
+            if said:
+                state = state_then.get(t["id"], "resolved" if case_messages.starts_settled(said[0]) else "open")
+                threads.append({"id": t["id"], "target": t["target"], "state": state, "messages": said, "last_at": said[-1]["at"]})
+        threads.sort(key=lambda t: t["messages"][0]["at"])
         pinned = [(e["item_id"], e["version"]) for e in decision.get("evidence") or []]
         rests_on, seen, queue = [], set(), list(pinned)
         while queue:
@@ -191,6 +207,7 @@ async def decision_story(investigation_id: UUID, user_email: str, decision_id: s
             checked = {c["item_id"]: c["version"] for c in v.checked_sources or [] if datetime.fromisoformat(c["at"]) <= when}
             sources = _sources(v, items)
             for s in sources:
+                del s["current_version"]  # now, not then
                 s["version_then"] = _version_at(versions.get(s["item_id"], []), when)
                 s["label"] = labels.get((s["item_id"], s["version"]))
             rests_on.append({
@@ -214,7 +231,7 @@ async def decision_story(investigation_id: UUID, user_email: str, decision_id: s
             and any(t["target"] == str(a.id) for t in threads)
         ]
         people: dict[tuple, dict] = {}
-        for e in await service._list_events(session, investigation_id):
+        for e in events:
             if e.created_at > when and (e.payload or {}).get("id") != decision_id:
                 continue
             kind = e.actor_kind or "human"
@@ -226,8 +243,19 @@ async def decision_story(investigation_id: UUID, user_email: str, decision_id: s
             row["reviewed"] += e.kind.endswith((".confirmed", ".rejected"))
             row["decisions"] += e.kind == "decision.recorded"
 
-        def open_then(t: dict) -> bool:
-            return t["state"] == "open" or (t["resolved_at"] is not None and datetime.fromisoformat(t["resolved_at"]) > when)
+        # What was stale in the case then and the decision did not rest on: an auditor should not
+        # read "nothing it used was out of date" as "nothing was".
+        used = {key for key, _ in seen}
+        stale_elsewhere = []
+        for key, rows in versions.items():
+            n = _version_at(rows, when)
+            if key in used or not n or (items[key].deleted_at and items[key].deleted_at <= when):
+                continue
+            v = next(x for x in rows if x.version == n)
+            checked = {c["item_id"]: c["version"] for c in v.checked_sources or [] if datetime.fromisoformat(c["at"]) <= when}
+            if any(s["version"] and _version_at(versions.get(s["item_id"], []), when) > max(s["version"], checked.get(s["item_id"], 0))
+                   for s in v.based_on or []):
+                stale_elsewhere.append({"item_id": key, "title": items[key].title, "version": n})
 
         return {
             "decision": {**decision, "number": number},
@@ -238,10 +266,11 @@ async def decision_story(investigation_id: UUID, user_email: str, decision_id: s
                 "record_intact": checks.get(decision_id, False),
                 "hash_covers_agents": int(decision.get("hash_version") or 1) >= 2,
                 "outdated": [{"item_id": r["item_id"], "title": r["title"], "sources": r["outdated"]} for r in rests_on if r["outdated"]],
+                "outdated_not_used": stale_elsewhere,
                 "not_pinned": [{"item_id": r["item_id"], "title": r["title"], "version": r["version"]} for r in rests_on if not r["pinned"]],
                 "sources_not_recorded": [{"item_id": r["item_id"], "title": r["title"]} for r in rests_on
                                          if not r["sources_recorded"] and not r["from_file"]],
-                "open_threads": [{"thread_id": t["id"], "target": t["target"], "text": t["messages"][0]["text"]}
-                                 for t in threads if open_then(t)],
+                "open_threads": [{"thread_id": t["id"], "target": t["target"], "text": t["messages"][0]["text"], "stance": t["messages"][0]["stance"]}
+                                 for t in threads if t["state"] == "open"],
             },
         }

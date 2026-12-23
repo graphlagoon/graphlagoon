@@ -275,6 +275,45 @@ const DEMO_CASES = [
   { ...DEMO_CASE, id: 'case-credit', title: 'Credit review · Alpha group', case_type: 'general', fields: {}, status: 'closed', assignee_email: null, deadline: null, item_count: 7, suggested_count: 0 },
   { ...DEMO_CASE, id: 'case-urgent', title: 'Vendor V-1187 · duplicate invoices', fields: { vendor_id: 'V-1187', amount_at_risk: 9_400 }, status: 'open', deadline: deadline(10, 72, 'open'), item_count: 1, suggested_count: 0 },
 ];
+/** Three agents on one case (guide agents-mcp): one disagrees, a report went out of date, one asks. */
+const TEAM_CASE = {
+  ...DEMO_CASE, id: 'case-agents', title: 'Pass-through account 4471-0', case_type: 'general', fields: {}, deadline: null, suggested_count: 0,
+  description: 'Money enters and leaves within minutes; three agents look for where it goes.',
+};
+const byAgent = (agent_name: string, author_email = 'demo@graphlagoon.dev') => ({ author_kind: 'agent', author_email, agent_name });
+const BRUNO = 'bruno.rocha@example.com';
+const teamDoc = (id: string, title: string, version: number, author: ReturnType<typeof byAgent>, based_on: object[], position: number, more: object = {}) => ({
+  id, kind: 'document', subkind: 'markdown', title, tags: [], status: 'confirmed', provenance: {}, position, accessible: true, pinned: [], created_at: now,
+  ...author, current_version: version, latest: { version, sha256: 'a'.repeat(64), size_bytes: 80, content_type: 'text/markdown', has_text: true, created_at: now, created_by: author.author_email, ...author, based_on }, ...more,
+});
+const STALE = [{ item_id: 'team-trace', title: 'Money trace', version: 1, current_version: 2 }];
+const TEAM_ITEMS = [
+  teamDoc('team-statement', 'Statement 4471-0', 2, byAgent('extractor'), [], 1),
+  teamDoc('team-trace', 'Money trace', 2, byAgent('tracer', BRUNO), [{ item_id: 'team-statement', version: 2 }], 2),
+  teamDoc('team-report', 'Suspicion report', 1, byAgent('extractor'), [{ item_id: 'team-trace', version: 1 }], 3, { outdated_sources: STALE, _text: '91% of the money leaves the account within minutes, most of it to 88-1.' }),
+];
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const teamSaid = (id: string, author: object, text: string, minutes: number, more: object = {}) => ({ id, text, at: ago(minutes), status: 'confirmed', relayed: false, ...author, ...more });
+const TEAM = {
+  threads: [
+    { id: 'th-owner', target: 'team-same', state: 'open', waiting_for: null, last_at: ago(20), messages: [teamSaid('th-owner', byAgent('reviewer'), 'The tax ids differ, and the phone belongs to a shop many people use', 20, { stance: 'disagree' })] },
+    { id: 'th-bank', target: 'team-statement', state: 'open', last_at: ago(12), waiting_for: { kind: 'human', who: 'demo@graphlagoon.dev', since: ago(12), answered: false }, messages: [teamSaid('th-bank', byAgent('extractor'), 'Can the bank confirm the refund of 12 Mar?', 12)] },
+  ],
+  annotations: [{ id: 'team-same', kind: 'same_as', targets: ['88-1', '4471-0'], value: {}, reason: 'opened with the same phone, one day apart', status: 'suggested', created_at: ago(30), ...byAgent('tracer', BRUNO) }],
+  collaboration: {
+    needs_you: [
+      { type: 'disagreement', id: 'team-same', thread_id: 'th-owner', at: ago(20), annotation: { kind: 'same_as', targets: ['88-1', '4471-0'], value: {}, reason: 'opened with the same phone, one day apart', status: 'suggested', ...byAgent('tracer', BRUNO) }, positions: [{ ...byAgent('reviewer'), stance: 'disagree', text: 'the tax ids differ', at: ago(20), thread_id: 'th-owner' }] },
+      { type: 'question', id: 'th-bank', thread_id: 'th-bank', from: 'agent extractor', text: 'Can the bank confirm the refund of 12 Mar?', at: ago(12) },
+      { type: 'outdated', id: 'team-report', item_id: 'team-report', at: ago(40), sources: STALE },
+    ],
+    agents: [
+      { name: 'extractor', for: 'demo@graphlagoon.dev', versions: 4, last_at: ago(12), working: { task_id: 't', title: 'Get the owner file of 88-1', until: new Date(Date.now() + 18e5).toISOString() } },
+      { name: 'reviewer', for: 'demo@graphlagoon.dev', versions: 0, last_at: ago(20), working: null },
+      { name: 'tracer', for: BRUNO, versions: 2, last_at: ago(30), working: null },
+    ],
+    changes: [],
+  },
+};
 const caseItem = (id: string, contextId: string, title: string, position: number) => ({
   id, kind: 'graph', subkind: 'exploration_ref', title, tags: [], status: 'confirmed', author_kind: 'human',
   author_email: 'demo@graphlagoon.dev', provenance: {}, exploration_id: `exp-${id}`, context_id: contextId,
@@ -429,8 +468,9 @@ async function setupPage(page: Page) {
   await seedSimilarityEndpoints(page, DEMO_SIMILARITY_ENDPOINTS);
   const { annotations } = await seedInvestigations(
     page,
-    DEMO_CASES,
+    [...DEMO_CASES, TEAM_CASE],
     {
+      'case-agents': [caseItem('src-social', SCREENSHOT_CONTEXT.id, 'Accounts', 0), ...TEAM_ITEMS],
       'case-vendor': [
         // The look saved on the item: the case canvas wears the docs preset.
         { ...caseItem('src-social', SCREENSHOT_CONTEXT.id, 'Social · who works where', 0), state: { look: DEMO_PRESETS.docs } },
@@ -440,6 +480,7 @@ async function setupPage(page: Page) {
     },
     [],
     { 'src-social': caseSnapshot('src-social'), 'src-supply': caseSnapshot('src-supply') },
+    { 'case-agents': TEAM },
   );
   const role = (id: string, target: string, value: string, status = 'confirmed', author_kind = 'human') => ({
     id, kind: 'role', targets: [target], value: { role: value }, status, author_kind, author_email: 'demo@graphlagoon.dev', created_at: now,
@@ -567,6 +608,31 @@ const SCENES: Scene[] = [
       await expect(page.getByTestId('item-viewer')).toBeVisible();
       await expect(page.frameLocator('[data-testid="item-html"]').getByText('Vendor review · Globex Data')).toBeVisible();
       await page.waitForTimeout(300);
+    },
+  },
+  {
+    // What a person sees first on a case several agents work on.
+    guide: 'agents-mcp',
+    scene: 'case-team',
+    path: '/investigations/case-agents',
+    prepare: async (page) => {
+      await waitForGraphSettled(page);
+      await page.getByTestId('need-disagreement').getByTestId('need-open').click();
+      await expect(page.getByTestId('messages-panel')).toBeVisible();
+      await page.waitForTimeout(800);
+    },
+  },
+  {
+    // Where each artifact came from, with the report that went out of date.
+    guide: 'agents-mcp',
+    scene: 'case-origin',
+    path: '/investigations/case-agents',
+    prepare: async (page) => {
+      await waitForGraphSettled(page);
+      await page.getByTestId('need-outdated').getByTestId('need-open').click();
+      await page.getByTestId('item-see-origin').click();
+      await expect(page.getByTestId('origin-team-report')).toBeVisible();
+      await page.waitForTimeout(400);
     },
   },
   {

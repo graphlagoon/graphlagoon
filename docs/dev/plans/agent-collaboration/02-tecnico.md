@@ -1,6 +1,6 @@
 # 02 · Rascunho técnico
 
-> UX escolhida: alternativa C ([01-ux.md](01-ux.md)). Rascunho; nada aqui foi implementado.
+> **Implementado em 2026-12-23** (alternativa C, [01-ux.md](01-ux.md)). Este é o rascunho de antes; onde diferir do código, vale o código e o `decision_log.md`.
 > Levantado sobre o código em 2026-12-23.
 
 ## O que já existe

@@ -40,13 +40,14 @@ export function describeAnnotation(kind: string, p: Record<string, any>, nameOf:
       const who = v.assignee_kind === 'agent' ? `agent ${v.agent_name || '(any)'}` : v.assignee;
       return `task “${v.title}”${who ? ` for ${who}` : ''}${v.state && v.state !== 'open' ? ` → ${v.state}` : ''}`;
     }
+    case 'message': return `“${v.text}”`;
     default: return kind;
   }
 }
 
 const ANNOTATION_KINDS = ['role', 'tag', 'group', 'same_as', 'hypothesis', 'hypothesis_status', 'status_change', 'task', 'decision_proposal'];
 const ANNOTATION_VERBS: Record<string, string> = {
-  set: 'set', suggested: 'suggested', confirmed: 'confirmed', rejected: 'rejected', updated: 'updated', removed: 'removed', reopened: 'reopened',
+  claimed: 'took the', released: 'let go of the', set: 'set', suggested: 'suggested', confirmed: 'confirmed', rejected: 'rejected', updated: 'updated', removed: 'removed', reopened: 'reopened',
 };
 
 /**
@@ -79,6 +80,17 @@ export function describeEvent(e: InvestigationEvent, nameOf: (id: string) => str
     return `${ANNOTATION_VERBS[verb]} ${describeAnnotation(head, p, nameOf)}${reason}`;
   }
   switch (e.kind) {
+    case 'message.posted': {
+      const v = p.value ?? {};
+      const to = v.to_kind === 'agent' ? ` to ${v.to ?? 'any agent'}` : v.to ? ` to ${v.to}` : '';
+      const verb = v.stance === 'agree' ? 'agreed' : v.stance === 'disagree' ? 'disagreed' : v.relayed ? 'relayed an answer' : v.reply_to ? 'answered' : 'wrote';
+      return `${verb}${to}: “${v.text}”${v.item_version && v.stance ? ` (v${v.item_version})` : ''}`;
+    }
+    case 'message.resolved': return `closed the thread “${p.value?.text}”`;
+    case 'message.reopened': return `opened the thread “${p.value?.text}” again`;
+    case 'message.confirmed': return `confirmed what an agent relayed: “${p.value?.text}”`;
+    case 'message.rejected': return `rejected what an agent relayed: “${p.value?.text}”`;
+    case 'item.sources_checked': return `checked “${p.title}” against its newer sources: still valid`;
     case 'case.created': return `created the case “${p.title ?? ''}”`;
     case 'case.updated': {
       const fields = Object.keys(p)

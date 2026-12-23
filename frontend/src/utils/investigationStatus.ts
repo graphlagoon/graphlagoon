@@ -59,6 +59,7 @@ export const ITEM_KIND_PLURALS: Record<ItemKind, string> = {
 };
 
 export const ANNOTATION_KIND_LABELS: Record<AnnotationKind, string> = {
+  message: 'message',
   role: 'role',
   tag: 'tag',
   group: 'group',

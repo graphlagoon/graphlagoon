@@ -510,6 +510,7 @@ export interface CaseBrief {
 // ---------------------------------------------------------------------------
 
 export type AnnotationKind =
+  | 'message'
   | 'role'
   | 'tag'
   | 'group'

@@ -1289,7 +1289,8 @@ export async function seedAdmin(
  * records the request in `added` and keeps the item (an exploration reference gets its
  * title and context from `explorations` when the id is there). Items, annotations,
  * the brief and the journal are kept in memory so the case round-trips.
- * `snapshots` answers `GET …/items/{id}/snapshot` by item id.
+ * `snapshots` answers `GET …/items/{id}/snapshot` by item id. `team` answers what agents and people
+ * said and did (`threads`, `collaboration`, `history` by item id, `story`); messages posted are kept.
  */
 export async function seedInvestigations(
   page: Page,
@@ -1297,12 +1298,19 @@ export async function seedInvestigations(
   items: Record<string, any[]> = {},
   explorations: any[] = [],
   snapshots: Record<string, any> = {},
+  team: Record<string, { threads?: any[]; collaboration?: any; history?: Record<string, any>; story?: any; annotations?: any[]; events?: any[] }> = {},
 ) {
   const added: any[] = [];
   const cases = new Map<string, any>(investigations.map((i) => [i.id, i]));
   const material = new Map<string, any[]>(investigations.map((i) => [i.id, [...(items[i.id] ?? [])]]));
   const annotations = new Map<string, any[]>();
   const events = new Map<string, any[]>();
+  const threads = new Map<string, any[]>();
+  for (const [id, t] of Object.entries(team)) {
+    threads.set(id, [...(t.threads ?? [])]);
+    if (t.annotations) annotations.set(id, [...t.annotations]);
+    if (t.events) events.set(id, [...t.events]);
+  }
   const briefs = new Map<string, string>();
   const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
   const now = () => new Date().toISOString();
@@ -1495,6 +1503,7 @@ export async function seedInvestigations(
       deadline(inv);
       return route.fulfill(json(inv));
     }
+    if (sub === 'decisions' && b === 'story') return route.fulfill(json(team[id]?.story ?? {}));
     if (sub === 'decisions') {
       // Several per case (06 §1); the outcome comes from the seeded type's catalog, else it is free.
       const body = req.postDataJSON();
@@ -1597,6 +1606,12 @@ export async function seedInvestigations(
       return route.fulfill(json({ paths: [], method: {} }));
     }
 
+    if (sub === 'items' && b === 'history') {
+      const item = list.find((x) => x.id === a);
+      const about = (threads.get(id) ?? []).filter((t) => t.target === a).map((t) => ({ type: 'thread', at: t.messages[0].at, thread: t }));
+      const seeded = team[id]?.history?.[a!] ?? { based_on: item?.outdated_sources ?? [], outdated_sources: item?.outdated_sources ?? [], used_by: [], positions: [], open_questions: [], entries: [] };
+      return route.fulfill(json({ item_id: a, title: item?.title, current_version: item?.current_version ?? 0, ...seeded, entries: [...about, ...seeded.entries] }));
+    }
     if (sub === 'items' && (a === 'join' || a === 'compare' || a === 'promote')) {
       const body = req.postDataJSON();
       if (a === 'join') {
@@ -1752,6 +1767,34 @@ export async function seedInvestigations(
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     }
 
+    if (sub === 'messages') {
+      const list = threads.get(id) ?? [];
+      threads.set(id, list);
+      if (method !== 'POST') return route.fulfill(json(list));
+      const body = req.postDataJSON();
+      const me = { author_kind: 'human', author_email: 'e2e@test.com', agent_name: null };
+      if (b === 'state') {
+        const t = list.find((x) => x.id === a);
+        Object.assign(t, { state: body.state, waiting_for: null, resolved_by: body.state === 'resolved' ? me : null });
+        journal(id, `message.${body.state === 'resolved' ? 'resolved' : 'reopened'}`, { annotation_id: t.id, value: { text: t.messages[0].text } });
+        return route.fulfill(json(t));
+      }
+      const said = { id: `msg-${Date.now()}`, text: body.text, at: now(), status: 'confirmed', stance: body.stance ?? null, to: body.to ?? null, relayed: false, ...me };
+      let t = list.find((x) => x.id === body.reply_to);
+      if (t) {
+        t.messages.push(said);
+        const asked = t.messages[0];
+        t.waiting_for = { kind: asked.author_kind, who: asked.agent_name ?? asked.author_email, since: said.at, answered: true, read_at: null };
+      } else {
+        t = { id: said.id, target: body.target ?? null, state: 'open', waiting_for: null, messages: [said], last_at: said.at };
+        list.unshift(t);
+      }
+      const needs = team[id]?.collaboration?.needs_you;
+      if (needs) team[id].collaboration.needs_you = needs.filter((n: any) => n.thread_id !== t.id);
+      journal(id, 'message.posted', { annotation_id: said.id, targets: [], value: { text: body.text, stance: body.stance, reply_to: body.reply_to } });
+      return route.fulfill(json(t, 201));
+    }
+    if (sub === 'collaboration') return route.fulfill(json(team[id]?.collaboration ?? { needs_you: [], agents: [], changes: [] }));
     if (sub === 'annotations') {
       const l = notes();
       if (!a) {

@@ -1,3 +1,4 @@
+import type { CaseCollaboration, CaseThread, DecisionStory, ItemHistory, PostMessageRequest } from '@/types/caseTeam';
 import axios, { type AxiosInstance } from 'axios';
 import type { GraphOverlay } from '@/utils/graphOverlay';
 import type {
@@ -1083,6 +1084,36 @@ class ApiService {
   async postInvestigationEvent(id: string, kind: string, payload: Record<string, unknown>): Promise<InvestigationEvent> {
     const response = await this.client.post(`/api/investigations/${id}/events`, { kind, payload });
     return response.data;
+  }
+
+  // Agents and people on one case (messages, summary, an item's history, a decision's story)
+  async getCaseThreads(id: string): Promise<CaseThread[]> {
+    return (await this.client.get(`/api/investigations/${id}/messages`)).data;
+  }
+
+  async postCaseMessage(id: string, body: PostMessageRequest): Promise<CaseThread> {
+    return (await this.client.post(`/api/investigations/${id}/messages`, body)).data;
+  }
+
+  async setCaseThreadState(id: string, messageId: string, state: 'open' | 'resolved'): Promise<CaseThread> {
+    return (await this.client.post(`/api/investigations/${id}/messages/${messageId}/state`, { state })).data;
+  }
+
+  async getCaseCollaboration(id: string, since?: string | null): Promise<CaseCollaboration> {
+    return (await this.client.get(`/api/investigations/${id}/collaboration`, { params: { since: since ?? undefined } })).data;
+  }
+
+  async getCaseItemHistory(id: string, itemId: string): Promise<ItemHistory> {
+    return (await this.client.get(`/api/investigations/${id}/items/${itemId}/history`)).data;
+  }
+
+  /** "Still valid": the latest version was checked against the newer versions of its sources. */
+  async checkCaseItemSources(id: string, itemId: string, sources: { item_id: string; version: number }[]): Promise<CaseItem> {
+    return (await this.client.post(`/api/investigations/${id}/items/${itemId}/check-sources`, { sources })).data;
+  }
+
+  async getDecisionStory(id: string, decisionId: string): Promise<DecisionStory> {
+    return (await this.client.get(`/api/investigations/${id}/decisions/${decisionId}/story`)).data;
   }
 
   async getInvestigationBrief(id: string): Promise<CaseBrief> {

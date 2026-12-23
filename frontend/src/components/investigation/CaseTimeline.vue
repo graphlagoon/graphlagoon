@@ -2,7 +2,7 @@
 import { beginVisit } from '@/utils/caseVisit';
 /**
  * Bottom strip of the case (05 §3): Dated edges (swimlanes over every dated
- * edge; the brush becomes the time-window chip), Journal (newest first, older pages on
+ * edge; the brush becomes the time-window chip), Messages (only once someone wrote one), Journal (newest first, or one lane per agent; older pages on
  * request; person / agent / system filter and a text search; a click goes to the item or
  * the entity), Tasks (06 §1), Suggestions (confirm in bulk per tool, one request) and,
  * when an analysis is active, its result. The tab ids stay (`timeline`, `activity`).
@@ -23,10 +23,13 @@ import type { TraceFlow } from '@/utils/traceView';
 import SwimlaneTimeline from '@/components/investigation/SwimlaneTimeline.vue';
 import AnalysisResultPanel from '@/components/investigation/AnalysisResultPanel.vue';
 import CaseTasksPanel from '@/components/investigation/CaseTasksPanel.vue';
+import AgentLanes from '@/components/investigation/team/AgentLanes.vue';
+import CaseMessagesPanel from '@/components/investigation/team/CaseMessagesPanel.vue';
+import { useCaseTeamStore } from '@/stores/caseTeam';
 import type { TraceView } from '@/components/investigation/TraceResultPanel.vue';
 import type { CaseItem, InvestigationEvent } from '@/types/investigation';
 
-export type TimelineTab = 'timeline' | 'activity' | 'tasks' | 'suggestions' | 'result';
+export type TimelineTab = 'timeline' | 'activity' | 'messages' | 'tasks' | 'suggestions' | 'result';
 
 const props = defineProps<{ tab: TimelineTab; activeItem: CaseItem | null; canEdit: boolean; traceView: TraceView; collapsed: boolean }>();
 const emit = defineEmits<{
@@ -43,6 +46,22 @@ const store = useInvestigationStore();
 const filters = useCaseFilters();
 const { nameOf } = useCaseAnalyses();
 const toast = useToast();
+const team = useCaseTeamStore();
+function pickItem(id: string) {
+  const item = store.items.find((i) => i.id === id);
+  if (item) emit('select-item', item);
+}
+/** What a message is about: an item, a suggestion or an entity. */
+function subjectOf(target: string): string {
+  const item = [...store.items, ...store.removedItems].find((i) => i.id === target);
+  if (item) return item.title;
+  const note = store.annotations.find((a) => a.id === target);
+  return note ? describeAnnotation(note.kind, note as unknown as Record<string, unknown>, nameOf) : nameOf(target);
+}
+function openThread(id: string) {
+  team.openThreadId = id;
+  emit('update:tab', 'messages');
+}
 
 const flows = computed<TraceFlow[]>(() =>
   store.unified.edges
@@ -61,6 +80,10 @@ const familyOf = (e: InvestigationEvent) => e.kind.split('.')[0];
 const FAMILY_LABELS: Record<string, string> = { case: 'case', item: 'item', decision: 'decision', trace: 'trace', path: 'paths', nodes: 'nodes', metric: 'metric', view: 'view', analysis: 'analysis' };
 const familyLabel = (f: string) => FAMILY_LABELS[f] ?? annotationKindLabel(f);
 const kindFilter = ref('');
+/** One agent of the several on the case, and the same journal laid out as lanes. */
+const agentFilter = ref('');
+const byAgent = ref(false);
+const agentNames = computed(() => [...new Set(store.events.map((e) => e.agent_name).filter((n): n is string => !!n))].sort());
 const shown = computed(() => store.events.filter((e) => !isQuietEvent(e)));
 const families = computed(() => [...new Set(shown.value.map(familyOf))].sort((a, b) => familyLabel(a).localeCompare(familyLabel(b))));
 const auth = useAuthStore();
@@ -105,6 +128,7 @@ const journal = computed(() => {
   return [...shown.value]
     .reverse()
     .filter((e) => actor.value === 'all' || kindOf(e) === actor.value)
+    .filter((e) => !agentFilter.value || e.agent_name === agentFilter.value)
     .filter((e) => !kindFilter.value || familyOf(e) === kindFilter.value)
     .filter((e) => !sinceVisit.value || isNew(e))
     .filter((e) => !q || lineOf(e).includes(q));
@@ -187,6 +211,7 @@ watch(
 const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
   { id: 'timeline', label: `Dated edges${flows.value.length ? ` · ${flows.value.length}` : ''}` },
   { id: 'activity', label: `Journal · ${shown.value.length}${store.eventsMore ? '+' : ''}` },
+  ...(team.threads.length ? [{ id: 'messages' as const, label: `Messages · ${team.openThreads.length} open` }] : []),
   { id: 'tasks', label: `Tasks · ${store.tasks.filter((t) => t.value.state === 'open').length}` },
   { id: 'suggestions', label: `● ${store.suggestions.length} suggestion${store.suggestions.length === 1 ? '' : 's'}` },
   ...(props.activeItem ? [{ id: 'result' as const, label: `Result · ${props.activeItem.title}` }] : []),
@@ -194,7 +219,7 @@ const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
 </script>
 
 <template>
-  <section class="strip" :class="{ collapsed }" data-testid="case-timeline">
+  <section class="case-strip" :class="{ collapsed }" data-testid="case-timeline">
     <nav class="tabs">
       <button v-for="t in tabs" :key="t.id" :class="{ active: tab === t.id && !collapsed }" :data-testid="`timeline-tab-${t.id}`" @click="emit('update:tab', t.id); emit('update:collapsed', false)">{{ t.label }}</button>
       <button class="collapse" :title="collapsed ? 'Expand' : 'Collapse'" data-testid="timeline-collapse" @click="emit('update:collapsed', !collapsed)">{{ collapsed ? '▴' : '▾' }}</button>
@@ -214,12 +239,18 @@ const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
             <option value="">All kinds</option>
             <option v-for="f in families" :key="f" :value="f">{{ familyLabel(f) }}</option>
           </select>
+          <select v-if="agentNames.length > 1" v-model="agentFilter" class="kind" aria-label="Agent" data-testid="activity-agent-name">
+            <option value="">Every agent</option>
+            <option v-for="n in agentNames" :key="n" :value="n">{{ n }}</option>
+          </select>
+          <button v-if="agentNames.length" :class="{ on: byAgent }" :aria-pressed="byAgent" title="Who did what, in order, one lane each" data-testid="activity-by-agent" @click="byAgent = !byAgent">By agent</button>
           <button v-if="lastVisit" :class="{ on: sinceVisit }" data-testid="activity-since-visit" @click="sinceVisit = !sinceVisit">
             Since my last visit · {{ newCount }}
           </button>
           <input v-model="query" class="kind search" placeholder="Search the journal…" aria-label="Search the journal" data-testid="activity-search" />
         </div>
-        <template v-for="e in journal" :key="e.id">
+        <AgentLanes v-if="byAgent" :events="journal" :name-of="subjectOf" @select-item="pickItem" @open-thread="openThread" />
+        <template v-for="e in byAgent ? [] : journal" :key="e.id">
           <div
             class="journal-row"
             :class="{ clickable: itemOf(e) || entityOf(e), new: isNew(e) }"
@@ -244,6 +275,8 @@ const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
           {{ loadingOlder ? 'Loading…' : 'Load older events' }}
         </button>
       </div>
+
+      <CaseMessagesPanel v-else-if="tab === 'messages'" @select-item="pickItem" @focus-entity="emit('focus-entity', $event)" />
 
       <CaseTasksPanel v-else-if="tab === 'tasks'" />
 
@@ -284,7 +317,8 @@ const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
 </template>
 
 <style scoped>
-.strip {
+/* Not `.strip`: the view has a class of that name, and its scoped styles reach this root. */
+.case-strip {
   display: flex;
   flex-direction: column;
   max-height: 300px;
@@ -293,7 +327,7 @@ const tabs = computed<{ id: TimelineTab; label: string }[]>(() => [
   font-size: 13px;
 }
 
-.strip.collapsed {
+.case-strip.collapsed {
   max-height: none;
 }
 

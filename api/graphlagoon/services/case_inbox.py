@@ -39,12 +39,13 @@ def _name(row: Any) -> str:
     return f"agent {row['agent_name']}" if row.get("agent_name") else row["author_email"]
 
 
-def _disagreements(notes: list, items: list, threads: list[dict]) -> list[dict]:
+def _disagreements(notes: list, items: list, versions: dict, threads: list[dict]) -> list[dict]:
     """What someone disagrees with and nobody settled, with every position on it. The author
     of the thing is on its side without having to say so."""
     open_ids = {t["id"] for t in threads if t["state"] == "open"}
     out = []
-    things = [(str(i.id), i, i.title, i.current_version or None) for i in items]
+    # An item's disagreement is with whoever wrote the version it is about.
+    things = [(str(i.id), (versions.get(i.id) or [i])[-1], i.title, i.current_version or None) for i in items]
     things += [(str(a.id), a, None, None) for a in notes if a.kind != case_messages.KIND and a.status != "rejected"]
     for key, row, title, version in things:
         positions = case_messages.positions(notes, key, version)
@@ -87,7 +88,8 @@ async def entries(session, inv: Any, user_email: str) -> tuple[list[dict], list[
             persons.append({"type": "relayed", "id": str(a.id), "thread_id": value["reply_to"], "at": a.created_at,
                             "text": value["text"], "from": f"agent {a.agent_name}"})
 
-    disputed = _disagreements(notes, rows, threads)
+    versions = await case_items._versions_by_item(session, inv.id)
+    disputed = _disagreements(notes, rows, versions, threads)
     for d in disputed:
         row = d.pop("row")
         if agent and str(row.agent_token_id) == str(agent["token_id"]):
@@ -99,7 +101,7 @@ async def entries(session, inv: Any, user_email: str) -> tuple[list[dict], list[
         waiting = t["waiting_for"]
         if waiting is None:
             continue
-        last = [m for m in t["messages"] if m["status"] == "confirmed"][-1]
+        last = next(m for m in t["messages"] if m["id"] == waiting["message_id"])
         entry = {"type": "answer" if waiting["answered"] else "question", "id": t["id"], "thread_id": t["id"],
                  "target": t["target"], "text": last["text"], "about": t["messages"][0]["text"] if waiting["answered"] else None,
                  "from": _name(last), "at": last["at"]}
@@ -108,7 +110,7 @@ async def entries(session, inv: Any, user_email: str) -> tuple[list[dict], list[
                 for_you.append(entry)
         elif agent and case_messages.is_for(waiting, user_email, None) and t["id"] not in known:
             for_person.append(entry)
-    await case_messages.mark_read(session, notes, threads, user_email)
+    await case_messages.mark_read(session, inv.id, threads, user_email)
 
     if inv.status == "closed":  # its material no longer changes; follow-ups do
         return for_you, for_person
@@ -118,7 +120,6 @@ async def entries(session, inv: Any, user_email: str) -> tuple[list[dict], list[
     ) + sum(i.status == "suggested" for i in rows)
     if waiting_n and responsible:
         persons.append({"type": "suggestions", "id": str(inv.id), "text": f"{waiting_n} to confirm or reject", "at": None})
-    versions = await case_items._versions_by_item(session, inv.id)
     by_id = {str(i.id): i for i in rows}
     for item in rows:
         latest = (versions.get(item.id) or [None])[-1]
