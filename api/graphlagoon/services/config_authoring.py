@@ -69,7 +69,12 @@ def describe(kind: str) -> dict:
             "apply_config saves a draft of the doc (playbook, template or mapping); a superuser publishes it."
         ),
     }[kind]
-    return {"kind": kind, "schema": model.model_json_schema(), "apply": how, "examples": EXAMPLES.get(kind, {})}
+    out = {"kind": kind, "schema": model.model_json_schema(), "apply": how, "examples": EXAMPLES.get(kind, {})}
+    if kind == "context":
+        from graphlagoon.services import context_catalog
+
+        out["registered_sources"] = context_catalog.registered()
+    return out
 
 
 # The parts of a context the schema leaves open (the app's editors own their shape).
@@ -83,7 +88,7 @@ EXAMPLES = {
         ],
         "enrichment_tables": [
             {"name": "risk_profile", "label": "Risk profile", "description": "What it adds and where from",
-             "provider": {"name": "<a registered provider: describe_context on any context shows them>",
+             "provider": {"name": "<the name of one of registered_sources>",
                           "target": "nodes", "run": "manual"}},
         ],
         "description": "Say what each node and relationship type means and which way edges point: agents read it.",

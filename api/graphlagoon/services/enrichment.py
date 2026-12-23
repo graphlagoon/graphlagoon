@@ -552,6 +552,7 @@ async def run_provider(
         column_names,
         get_enrichment_provider,
     )
+    from graphlagoon.services import source_status
 
     log = logging.getLogger(__name__)
     spec = find_table(context, name)
@@ -602,26 +603,28 @@ async def run_provider(
         except TimeoutError as e:  # the provider's own timeout is a failure, not ours
             raise RuntimeError("the provider raised TimeoutError") from e
 
+    async def failed(status: int, code: str, message: str) -> EnrichmentError:
+        await source_status.record(context, spec["name"], provider.name, error=code)
+        return EnrichmentError(status, code, message)
+
     t0 = time.perf_counter()
     try:
         answer = await asyncio.wait_for(call(), provider.timeout_seconds)
     except asyncio.TimeoutError:
-        raise EnrichmentError(
-            504,
-            "ENRICHMENT_PROVIDER_TIMEOUT",
-            f"The provider took longer than {provider.timeout_seconds:g}s",
-        )
+        raise await failed(504, "ENRICHMENT_PROVIDER_TIMEOUT",
+                           f"The provider took longer than {provider.timeout_seconds:g}s")
     except EnrichmentProviderError as e:
-        raise EnrichmentError(502, "ENRICHMENT_PROVIDER_FAILED", str(e) or "The provider failed")
+        raise await failed(502, "ENRICHMENT_PROVIDER_FAILED", str(e) or "The provider failed")
     except Exception:  # never leak the provider's internals
         log.exception("Enrichment provider '%s' failed", provider.name)
-        raise EnrichmentError(502, "ENRICHMENT_PROVIDER_FAILED", "The provider failed")
+        raise await failed(502, "ENRICHMENT_PROVIDER_FAILED", "The provider failed")
     if not isinstance(answer, dict):
         log.error(
             "Enrichment provider '%s' returned %s, not a dict", provider.name, type(answer).__name__
         )
-        raise EnrichmentError(502, "ENRICHMENT_PROVIDER_FAILED", "The provider failed")
+        raise await failed(502, "ENRICHMENT_PROVIDER_FAILED", "The provider failed")
     query_ms = round((time.perf_counter() - t0) * 1000, 2)
+    await source_status.record(context, spec["name"], provider.name, duration_ms=query_ms)
     sent = {getattr(t, key) for t in targets}
     declared = set(column_names(provider.columns))
     undeclared: set[str] = set()
@@ -689,11 +692,12 @@ def describe_tables(context) -> list[dict]:
     the author's description (a provider's registered one when the entry has none),
     its lookup and/or run settings, and whether its provider is registered here."""
     from graphlagoon.services.enrichment_providers import get_enrichment_provider
+    from graphlagoon.services.source_status import origin_payload
 
     out = []
     for spec in getattr(context, "enrichment_tables", None) or []:
         description = (spec.get("description") or "").strip()
-        lookup = run = None
+        lookup = run = origin = None
         if spec.get("key_column"):
             lookup = {
                 "key_column": spec["key_column"],
@@ -719,6 +723,7 @@ def describe_tables(context) -> list[dict]:
                     "label": (provider.label or provider.name) if provider else ref.get("name"),
                     "registered": provider is not None,
                 }
+                origin = origin_payload(provider.origin) if provider else None
                 run["edge_props"] = bool(ref.get("edge_props"))
                 # The properties it writes, when its author declared them.
                 run["columns"] = column_payload(provider.columns) if provider else []
@@ -742,6 +747,7 @@ def describe_tables(context) -> list[dict]:
             source_ref = spec["table_provider"]
             table_provider = get_table_provider(source_ref.get("name", ""))
             fixed, runtime = source_ref.get("params") or {}, set(source_ref.get("runtime_params") or [])
+            origin = origin_payload(table_provider.origin) if table_provider else None
             table_source = {
                 "provider": {
                     "name": source_ref.get("name"),
@@ -750,6 +756,7 @@ def describe_tables(context) -> list[dict]:
                 },
                 # What kind of item it is about, when asked from a right-click.
                 "targets": list(table_provider.targets) if table_provider else [],
+                "about": table_provider.about if table_provider else None,
                 "columns": column_payload(table_provider.columns) if table_provider else [],
                 "params": [
                     {**p.ui_payload(), "value": _context_value(fixed, p), "overridable": p.name in runtime}
@@ -767,6 +774,8 @@ def describe_tables(context) -> list[dict]:
                 "lookup": lookup,
                 "run": run,
                 "table_source": table_source,
+                # Where it reads from: what its author said, or the table it is.
+                "origin": origin or ({"kind": "database", "label": spec["table"]} if spec.get("table") else None),
             }
         )
     return out

@@ -46,6 +46,7 @@ from __future__ import annotations
 import inspect
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Awaitable, Callable, Literal, Optional
 from uuid import UUID
 
@@ -56,6 +57,7 @@ from graphlagoon.services.enrichment_providers import (
     validate_columns,
 )
 from graphlagoon.services.precomputed.params import ParamSpec, validate_param_specs
+from graphlagoon.services.source_status import Origin, origin_payload, validate_origin
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +93,9 @@ class TableProviderResult:
     rows: list
     #: True when the source had more rows than were returned.
     truncated: bool = False
+    #: Until when the data goes (a topic's last event read, a job's last load). Shown
+    #: with the rows; ``None`` when it is live or not known.
+    data_until: Optional[datetime] = None
 
 
 TableRunner = Callable[[TableProviderRequest], Awaitable[TableProviderResult]]
@@ -112,6 +117,11 @@ class TableProvider:
     timeout_seconds: float = 30.0
     #: Which contexts may use it (asked with the context on every run). None: all.
     applies_to: Optional[Callable[[Any], bool]] = None
+    #: The parameter that takes the item's id. With it, a source is offered for any
+    #: node or edge of its ``targets`` with no action written for it.
+    about: Optional[str] = None
+    #: Where it reads from, shown to people and agents.
+    origin: Optional[Origin] = None
 
     def ui_payload(self) -> dict[str, Any]:
         """What the frontend learns: copy, targets and parameters, nothing operational."""
@@ -122,6 +132,8 @@ class TableProvider:
             "targets": list(self.targets),
             "params": [p.ui_payload() for p in self.params],
             "columns": column_names(self.columns),
+            "about": self.about,
+            "origin": origin_payload(self.origin),
         }
 
 
@@ -147,6 +159,9 @@ def validate_provider(provider: TableProvider) -> None:
         raise ValueError(f"{owner}: timeout_seconds must be positive")
     validate_param_specs(provider.params, owner=owner, url=False)
     validate_columns(provider.columns, owner)
+    validate_origin(provider.origin, owner)
+    if provider.about is not None and provider.about not in {p.name for p in provider.params}:
+        raise ValueError(f"{owner}: about must name one of its params")
     if provider.applies_to is not None and not callable(provider.applies_to):
         raise ValueError(f"{owner}: applies_to must be callable")
 
@@ -181,6 +196,7 @@ def clear_table_provider_registry() -> None:
 
 __all__ = [
     "ColumnSpec",
+    "Origin",
     "ParamSpec",
     "TableProvider",
     "TableProviderError",

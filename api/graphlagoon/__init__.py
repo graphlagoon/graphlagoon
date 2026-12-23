@@ -182,6 +182,7 @@ from graphlagoon.services.enrichment_providers import (
     EnrichmentProviderRequest,
     register_enrichment_provider,
 )
+from graphlagoon.services.source_status import Origin
 from graphlagoon.services.table_providers import (
     TableProvider,
     TableProviderError,
@@ -230,6 +231,7 @@ __all__ = [
     "EnrichmentProviderError",
     "EnrichmentProviderRequest",
     "register_enrichment_provider",
+    "Origin",
     "TableProvider",
     "TableProviderError",
     "TableProviderRequest",

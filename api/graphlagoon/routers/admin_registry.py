@@ -127,6 +127,7 @@ CLEARABLE_TABLES: tuple[str, ...] = (
     "exploration_shares",
     "explorations",
     "graph_context_shares",
+    "source_status",
     "query_templates",
     "graph_contexts",
     "oauth_grants",
@@ -263,6 +264,10 @@ AUDIT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
     ): "dev-only generator; only writes throwaway tables",
     ("POST", "/api/schema-discovery"): "read-only discovery",
     ("POST", "/api/catalog/refresh"): "cache refresh; no data change",
+    ("POST", "/api/catalog/graph-preview"): "read-only sample of the tables of a context being created",
+    ("POST", "/api/graph-contexts/{context_id}/sources/try"): (
+        "read-only: one question to a source before it is added; an agent's call is audited as agent.read"
+    ),
     ("POST", "/api/admin/health/warehouse"): "read-only probe",
     ("POST", "/api/auth/logout"): (
         "ends the caller's own sign-in session (clears a cookie); nothing else changes"

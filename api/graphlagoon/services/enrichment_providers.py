@@ -57,6 +57,7 @@ from typing import Any, Awaitable, Callable, Literal, Optional
 from uuid import UUID
 
 from graphlagoon.services.precomputed.params import ParamSpec, validate_param_specs
+from graphlagoon.services.source_status import Origin, origin_payload, validate_origin
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +134,8 @@ class EnrichmentProvider:
     #: Which contexts may use it (asked with the context, on save and on run).
     #: None means every context.
     applies_to: Optional[Callable[[Any], bool]] = None
+    #: Where it reads from, shown to people and agents.
+    origin: Optional[Origin] = None
 
     def ui_payload(self) -> dict[str, Any]:
         """What the frontend learns: copy, targets and parameters, nothing operational."""
@@ -143,6 +146,7 @@ class EnrichmentProvider:
             "targets": list(self.targets),
             "params": [p.ui_payload() for p in self.params],
             "columns": column_names(self.columns),
+            "origin": origin_payload(self.origin),
         }
 
 
@@ -170,6 +174,7 @@ def validate_provider(provider: EnrichmentProvider) -> None:
         raise ValueError(f"{owner}: timeout_seconds must be positive")
     validate_param_specs(provider.params, owner=owner, url=False)
     validate_columns(provider.columns, owner)
+    validate_origin(provider.origin, owner)
     if provider.applies_to is not None and not callable(provider.applies_to):
         raise ValueError(f"{owner}: applies_to must be callable")
 
@@ -203,6 +208,7 @@ def clear_enrichment_provider_registry() -> None:
 
 
 __all__ = [
+    "Origin",
     "ColumnSpec",
     "EnrichmentProvider",
     "EnrichmentProviderError",

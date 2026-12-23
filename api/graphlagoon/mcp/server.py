@@ -600,7 +600,8 @@ def build_server():
         author token: "context" (a graph context: tables, types, description,
         enrichments and sources, right-click actions, default look),
         "case_type" or "library_doc" (playbook, template, mapping), and what
-        apply_config does with one. Read an existing one first: list_contexts /
+        apply_config does with one; for a context also ``registered_sources``,
+        what a developer registered here and a context may add. Read an existing one first: list_contexts /
         describe_context, get_case_type, get_playbook. The schema leaves the
         look, programs, metrics, actions and enrichments open: get_guide has
         their syntax."""
@@ -1434,29 +1435,34 @@ def build_server():
         """The graph contexts you can read: each a graph over some tables, with
         its ``description`` (what the data is; cut at 300 characters,
         describe_context has it whole), node and relationship types and the
-        names of its declared ``sources``. ``q`` searches titles, descriptions
-        and tags: use it, a deployment can hold many contexts. ``total`` is
-        every match; page with ``limit`` (at most 100) and ``offset``. Start
-        here, then describe_context. A case-scoped token sees only the
-        contexts its cases use."""
+        names of its declared ``sources``. ``q`` searches titles, descriptions,
+        tags and what the sources answer and return, by words in any order:
+        say what you want to know ("monthly transactions account"). A context
+        whose source matches comes first and carries ``matched_sources``, each
+        with ``ask_with``: the query_source call, ready to fill in, so you can
+        ask without describe_context. ``partial``: no context has every word,
+        these have the most. ``total`` is every match; page with ``limit`` (at
+        most 100) and ``offset``. Start here, then describe_context. A
+        case-scoped token sees only the contexts its cases use."""
         from graphlagoon.routers.graph_contexts import accessible_contexts
         from graphlagoon.services import context_catalog
 
         user = _agent(ctx)
         allowed = await _scoped_context_ids(user)
-        needle = (q or "").strip().lower()
-        out = []
-        for context in await accessible_contexts(user):
-            if allowed is not None and str(context.id) not in allowed:
-                continue
-            line = context_catalog.summary(context)
-            text = " ".join([line["title"] or "", line["description"] or "", *line["tags"]]).lower()
-            if needle and needle not in text:
-                continue
-            out.append({**line, "description": _cut(line["description"], 300)})
-        await _audit_read(user, "list_contexts")
+        readable = [c for c in await accessible_contexts(user) if allowed is None or str(c.id) in allowed]
+        found, partial = context_catalog.search(readable, q or "")
         offset, limit = max(0, offset), max(1, min(limit, 100))
-        return _out({"contexts": out[offset: offset + limit], "total": len(out), "offset": offset, "limit": limit})
+        lines = []
+        for context, entries in found[offset: offset + limit]:
+            line = context_catalog.summary(context)
+            line["description"] = _cut(line["description"], 300)
+            if entries:
+                matched = await context_catalog.matched_sources(context, entries)
+                line["matched_sources"] = [{**m, "answers": _cut(m["answers"], 300)} for m in matched]
+            lines.append(line)
+        await _audit_read(user, "list_contexts")
+        return _out({"contexts": lines, "total": len(found), "offset": offset, "limit": limit,
+                     **({"partial": True} if partial else {})})
 
     @tool("describe_context")
     async def describe_context(ctx: Context, context_id: UUID, tables: Optional[list[str]] = None) -> dict:
@@ -1469,7 +1475,11 @@ def build_server():
         ``tables``: every table query_context may read (``sql_queryable``).
         ``sources``: lookups, enrichment queries and providers the author
         declared, each with its description, parameters, the columns it
-        returns when declared, and under ``ask`` how query_source takes it. A
+        returns when declared, where it reads from (``origin``), under ``ask``
+        how query_source takes it and in ``ask_with`` the call itself. One
+        from code also says how its last question went (``state``: answered,
+        late = older than promised, last_failed, not_asked, not_registered)
+        and, if known, until when its data goes (``data_until``). A
         source or column with no description is still usable: query it to see.
         Pass ``tables`` (up to 10 names from the list, ``sql_queryable`` ones) to add the warehouse's
         own metadata for them: column names, types and comments."""
@@ -1478,7 +1488,7 @@ def build_server():
 
         user = _agent(ctx)
         context = await _readable_context(user, context_id)
-        out = context_catalog.catalog(context)
+        out = await context_catalog.catalog(context)
         if tables:
             try:
                 described = await context_catalog.table_columns(get_warehouse_client(), context, tables)
@@ -1528,8 +1538,9 @@ def build_server():
         how="table" (a table source: rows from code the deployment registered,
         e.g. an internal service): ``params`` sets its ``overridable``
         parameters, the others keep the context's values; returns ``columns``
-        and ``rows`` (``row_limit`` 200 by default, 5000 at most). Pass one id
-        in ``ids`` when its ``ask`` says it reads the item it is about.
+        and ``rows`` (``row_limit`` 200 by default, 5000 at most), and
+        ``data_until`` when the data is not live: say it when you use the
+        rows. Pass one id in ``ids`` when its ``ask`` says so.
         how="lookup": ``ids`` are key values; returns ``rows`` {id: [row]}.
         how="run" (an enrichment query or provider): ``ids`` are node ids;
         returns ``rows`` {id: {column: value}} for the ids it knows. Use
@@ -2151,7 +2162,10 @@ def build_server():
         is set by the context or fixed by the action; query_source asks the
         same source with no entity) or "canvas" (computed from the case graph: a neighbors walk,
         which runs here, or a JavaScript program, ``runs_in: "browser"``,
-        listed with its code for reference)."""
+        listed with its code for reference). ``sources``: the contexts' table
+        sources that answer about this entity with no action written for
+        them, each with ``ask_with``, the query_source call for it."""
+        from graphlagoon.services import context_catalog
         from graphlagoon.services import menu_action_tables as mat
         from graphlagoon.services.canvas_table import neighborhood_params
 
@@ -2199,8 +2213,13 @@ def build_server():
             else:
                 entry.update(runs_in="browser", code=src.get("code"), parameters=src.get("params") or [], missing={})
             actions.append(entry)
+        about = [
+            {"context_id": str(context.id), **m}
+            for context, target in contexts
+            for m in await context_catalog.matched_sources(context, context_catalog.about_item(context, target))
+        ]
         await _audit_read(user, "list_entity_actions", investigation_id)
-        return _out({"actions": actions})
+        return _out({"actions": actions, "sources": about})
 
     @tool("run_entity_action")
     async def run_entity_action(ctx: Context, investigation_id: UUID, uid: str, action_id: str,

@@ -398,6 +398,26 @@
         }
       }
     },
+    "/graphlagoon/api/admin/sources": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Sources",
+        "description": "Every source registered on this server (table and enrichment providers), where it\nreads from, the contexts that added it and how their last question to it went. And\nthe names contexts still ask for that are not registered any more.",
+        "operationId": "admin_list_sources",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/admin/oauth-clients": {
       "get": {
         "tags": [
@@ -1313,6 +1333,68 @@
         }
       }
     },
+    "/graphlagoon/api/graph-contexts/search": {
+      "get": {
+        "tags": [
+          "graph-contexts"
+        ],
+        "summary": "Search Graph Contexts",
+        "description": "What an agent's ``list_contexts(q)`` finds: the contexts you can read whose text,\nor whose sources (what they answer and return), have the words of ``q``. Each with\n``matched_sources`` and, per source, the call that asks it. ``partial``: no context\nhas every word, these have the most.",
+        "operationId": "graph_contexts_search_graph_contexts",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "context_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Look in this context only",
+              "title": "Context Id"
+            },
+            "description": "Look in this context only"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/graphlagoon/api/graph-contexts/{context_id}": {
       "get": {
         "tags": [
@@ -1722,6 +1804,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MenuActionTableResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/graph-contexts/{context_id}/sources/try": {
+      "post": {
+        "tags": [
+          "graph-contexts"
+        ],
+        "summary": "Try Source",
+        "description": "One question to a source, to see what it answers. ``source`` is the name of one\nthe context has (whoever can read the context may ask), or a whole entry not saved\nyet: the same checks as saving it, and nothing is kept; that needs write access and\nthe \"Create graph contexts\" permission. ``target`` is the node or edge to ask about.",
+        "operationId": "graph_contexts_try_source",
+        "parameters": [
+          {
+            "name": "context_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Context Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceTryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceTryResponse"
                 }
               }
             }
@@ -4377,6 +4513,46 @@
                 "schema": {
                   "$ref": "#/components/schemas/TablePreviewResponse"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graphlagoon/api/catalog/graph-preview": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Preview Graph",
+        "description": "The graph two tables would make, before a context exists: which column is which\n(guessed, unless given), a few real edges, and how often an edge's end is found among\nthe nodes. Read from a sample of each table (``sampled``), never a scan.",
+        "operationId": "catalog_preview_graph",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GraphPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -14906,6 +15082,100 @@
         "title": "GraphOverlay",
         "description": "The user's layer of an exploration (BYOD-2): nodes, edges and enrichment files on top\nof the context's answer. Saved beside the snapshot, never inside it."
       },
+      "GraphPreviewRequest": {
+        "properties": {
+          "edge_table": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Edge Table"
+          },
+          "node_table": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Table"
+          },
+          "src_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Src Col"
+          },
+          "dst_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dst Col"
+          },
+          "edge_id_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge Id Col"
+          },
+          "relationship_type_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship Type Col"
+          },
+          "node_id_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id Col"
+          },
+          "node_type_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Type Col"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edge_table"
+        ],
+        "title": "GraphPreviewRequest",
+        "description": "The tables of a context being created; a column left out is guessed, \"\" is none."
+      },
       "GraphQueryRequest": {
         "properties": {
           "query": {
@@ -17600,6 +17870,17 @@
               }
             ],
             "title": "Duration Ms"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Until"
           }
         },
         "type": "object",
@@ -20104,6 +20385,144 @@
         ],
         "title": "SourceRef",
         "description": "A version of another item of the case; the current one when ``version`` is omitted."
+      },
+      "SourceTryRequest": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "$ref": "#/components/schemas/EnrichmentTable"
+              }
+            ],
+            "title": "Source"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MenuActionTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "SourceTryRequest",
+        "description": "One question to a source: the name of one the context has, or one as it would be\nsaved, before it is."
+      },
+      "SourceTryResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "needs_parameters",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "problems": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Problems"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "default": false
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "SourceTryResponse",
+        "description": "``needs_parameters`` (``problems`` per parameter), ``succeeded`` or ``failed``."
       },
       "SourcesCheck": {
         "properties": {

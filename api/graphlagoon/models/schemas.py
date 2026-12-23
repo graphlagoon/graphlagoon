@@ -2,7 +2,7 @@ import re
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from graphlagoon.utils.sharing import GROUP_SHARE_PREFIX, group_share_value, parse_group_share
-from typing import Optional, Any, Literal, TypeAlias, Union
+from typing import Annotated, Optional, Any, Literal, TypeAlias, Union
 from uuid import UUID
 from datetime import datetime
 
@@ -674,6 +674,42 @@ class TableSourceRequest(BaseModel):
     row_limit: int = Field(default=1000, ge=1, le=100000)
 
 
+class SourceTryRequest(BaseModel):
+    """One question to a source: the name of one the context has, or one as it would be
+    saved, before it is."""
+
+    source: Union[Annotated[str, Field(min_length=1, max_length=50)], EnrichmentTable]
+    # The node (or, with ``src`` and ``dst``, the edge) to ask about.
+    target: Optional[MenuActionTarget] = None
+    parameters: dict[str, Optional[str]] = Field(default_factory=dict)
+
+
+class SourceTryResponse(BaseModel):
+    """``needs_parameters`` (``problems`` per parameter), ``succeeded`` or ``failed``."""
+
+    status: Literal["needs_parameters", "succeeded", "failed"]
+    problems: dict[str, str] = Field(default_factory=dict)
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[Optional[str]]] = Field(default_factory=list)
+    truncated: bool = False
+    error: Optional[dict[str, str]] = None
+    duration_ms: Optional[float] = None
+    data_until: Optional[str] = None
+
+
+class GraphPreviewRequest(BaseModel):
+    """The tables of a context being created; a column left out is guessed, "" is none."""
+
+    edge_table: str = Field(min_length=1, max_length=400)
+    node_table: Optional[str] = Field(default=None, max_length=400)
+    src_col: Optional[str] = None
+    dst_col: Optional[str] = None
+    edge_id_col: Optional[str] = None
+    relationship_type_col: Optional[str] = None
+    node_id_col: Optional[str] = None
+    node_type_col: Optional[str] = None
+
+
 class MenuActionParameter(BaseModel):
     id: str
     label: str
@@ -712,6 +748,8 @@ class MenuActionTableResponse(BaseModel):
     truncated: bool = False
     error: Optional[dict[str, str]] = None
     duration_ms: Optional[float] = None
+    # A provider that says until when its data goes (ISO time); null when live or unknown.
+    data_until: Optional[str] = None
 
 
 class EnrichmentRunEdge(BaseModel):

@@ -4,6 +4,7 @@ from sqlalchemy import (
     String,
     Text,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     JSON,
@@ -123,6 +124,23 @@ class GraphContextShare(Base):
 
     # Relationships
     graph_context = relationship("GraphContext", back_populates="shares")
+
+
+class SourceStatus(Base):
+    """How the last question to a registered source of a context went (services/source_status.py)."""
+
+    __tablename__ = "source_status"
+
+    context_id = Column(
+        UUID(as_uuid=True), ForeignKey("graph_contexts.id", ondelete="CASCADE"), primary_key=True
+    )
+    source = Column(String(50), primary_key=True)
+    provider = Column(String(50), nullable=False)
+    last_ok_at = Column(DateTime(timezone=True))
+    last_error_at = Column(DateTime(timezone=True))
+    last_error = Column(String(60))
+    data_until = Column(DateTime(timezone=True))
+    duration_ms = Column(Float)
 
 
 class Exploration(Base):

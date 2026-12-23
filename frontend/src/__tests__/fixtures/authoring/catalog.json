@@ -1235,7 +1235,7 @@
   },
   {
    "name": "describe_config",
-   "summary": "The JSON Schema of a configuration ``kind`` you may write with an author token: \"context\" (a graph context: tables, types, description, enrichments and sources, right-click actions, default look), \"case_type\" or \"library_doc\" (playbook, template, mapping), and what apply_config does with one."
+   "summary": "The JSON Schema of a configuration ``kind`` you may write with an author token: \"context\" (a graph context: tables, types, description, enrichments and sources, right-click actions, default look), \"case_type\" or \"library_doc\" (playbook, template, mapping), and what apply_config does with one; for a context also ``registered_sources``, what a developer registered here and a context may add."
   },
   {
    "name": "describe_context",

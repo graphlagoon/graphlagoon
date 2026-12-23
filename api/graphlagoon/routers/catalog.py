@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Depends, Request, Query
 from graphlagoon.models.schemas import (
     CatalogListResponse,
     DatabaseListResponse,
+    GraphPreviewRequest,
     TableListResponse,
     TableSchema,
     TablePreviewResponse,
@@ -156,6 +157,27 @@ async def preview_table(
                     },
                 }
             },
+        ) from e
+
+
+@router.post("/graph-preview")
+async def preview_graph(
+    body: GraphPreviewRequest,
+    request: Request,
+    user_email: str = Depends(require_permission("context.create")),
+    warehouse: WarehouseClient = Depends(get_warehouse),
+):
+    """The graph two tables would make, before a context exists: which column is which
+    (guessed, unless given), a few real edges, and how often an edge's end is found among
+    the nodes. Read from a sample of each table (``sampled``), never a scan."""
+    from graphlagoon.services import context_preview
+
+    given = body.model_dump(exclude={"edge_table", "node_table"})
+    try:
+        return await context_preview.preview(warehouse, body.edge_table, body.node_table, given)
+    except context_preview.PreviewError as e:
+        raise HTTPException(
+            status_code=e.status, detail={"error": {"code": e.code, "message": e.message, "details": {}}}
         ) from e
 
 

@@ -358,6 +358,8 @@ class InMemoryStore:
     def __init__(self):
         self.users: Dict[str, MemoryUser] = {}
         self.graph_contexts: Dict[UUID, MemoryGraphContext] = {}
+        # (context id, source name) -> the row of services/source_status.py
+        self.source_status: Dict[tuple, Dict[str, Any]] = {}
         self.explorations: Dict[UUID, MemoryExploration] = {}
         self.query_templates: Dict[UUID, MemoryQueryTemplate] = {}
         self.groups: Dict[UUID, MemoryGroup] = {}
@@ -515,6 +517,7 @@ class InMemoryStore:
 
         for eid in to_delete:
             del self.explorations[eid]
+        self.source_status = {k: v for k, v in self.source_status.items() if k[0] != context_id}
         self._null_source_explorations(set(to_delete))
 
         del self.graph_contexts[context_id]
@@ -992,6 +995,7 @@ class InMemoryStore:
         """
         self.users.clear()
         self.graph_contexts.clear()
+        self.source_status.clear()
         self.explorations.clear()
         self.query_templates.clear()
         self.groups.clear()

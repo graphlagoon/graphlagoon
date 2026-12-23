@@ -56,7 +56,7 @@ TOOL_ROUTES: dict[str, list[tuple[str, str]]] = {
     "query_into_exploration": [("POST", "/api/graph-contexts/{context_id}/cypher"), ("PUT", _EXPLORATION)],
     "enrich_exploration": [("POST", _ENRICHMENT), ("POST", _ENRICHMENT_RUN), ("PUT", _EXPLORATION)],
     # A context read as a data catalog, with no case and no graph: all four only read.
-    "list_contexts": [("GET", "/api/graph-contexts")],
+    "list_contexts": [("GET", "/api/graph-contexts"), ("GET", "/api/graph-contexts/search")],
     "describe_context": [("GET", _CONTEXT_CATALOG)],
     "query_context": [("POST", "/api/graph-contexts/{context_id}/query/table")],
     "query_source": [
@@ -141,6 +141,9 @@ AGENT_EXEMPT_ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/api/org/authoring"): (
         "authoring help for people writing case types and library docs; agents read the same "
         "through get_case_type, get_playbook and the tool descriptions"
+    ),
+    ("POST", "/api/graph-contexts/{context_id}/sources/try"): (
+        "the context page's test of a source, also before it is added; an agent asks with query_source"
     ),
     ("GET", f"{_ITEM}/content"): (
         "binary never reaches the agent (05 §6) through REST; read_item returns the text extraction, "
