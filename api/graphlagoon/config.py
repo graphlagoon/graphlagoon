@@ -133,6 +133,21 @@ class Settings(BaseSettings):
     auth_session_hours: int = Field(
         default=8, description="Lifetime of a sign-in session, in hours"
     )
+    # Claims from an identity layer in front of graphlagoon (Entra ID, Okta…),
+    # handed over by the host's user_provider as an ExternalIdentity.
+    auth_idp_email_must_match: bool = Field(
+        default=True,
+        description="When the host's user_provider returns an ExternalIdentity "
+        "with idp_email, reject the request (401 IDENTITY_MISMATCH) if it differs "
+        "from the e-mail graphlagoon uses: the IdP's claims must belong to the "
+        "same person.",
+    )
+    auth_idp_claims_max_age_seconds: int = Field(
+        default=28800,
+        description="How long a user's last-seen IdP claims keep counting when "
+        "that user is not on the request (agent tokens, the admin inspector, "
+        "group shares). Older claims count as none.",
+    )
 
     # Frontend defaults
     default_behaviors: Optional[str] = Field(

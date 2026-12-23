@@ -19,7 +19,9 @@ from graphlagoon.utils.sharing import group_share_value, validate_owner_email
 
 logger = logging.getLogger(__name__)
 
-MEMBER_KINDS = ("email", "databricks_group")
+# "idp_claim": a "name:value" claim from the identity layer in front of
+# graphlagoon (middleware.auth.ExternalIdentity), e.g. "roles:graph.analyst".
+MEMBER_KINDS = ("email", "databricks_group", "idp_claim")
 
 
 class GroupError(Exception):
@@ -57,6 +59,13 @@ def normalize_members(members: list[dict[str, str]]) -> list[dict[str, str]]:
             ok, error = validate_owner_email(value)
             if not ok:
                 raise InvalidMember(error)
+        if kind == "idp_claim":
+            name, sep, claim = value.partition(":")
+            if not sep or not name.strip() or not claim.strip():
+                raise InvalidMember(
+                    f"IdP claim {value!r} must be 'claim:value', e.g. 'roles:graph.analyst'"
+                )
+            value = f"{name.strip()}:{claim.strip()}"
         if (kind, value) in seen:
             continue
         seen.add((kind, value))
@@ -275,7 +284,7 @@ async def delete_group(group_id: UUID) -> dict:
 
 async def list_groups_membership() -> list[dict]:
     """Lightweight membership view for permission evaluation:
-    ``[{id: UUID, name, emails: set[str], databricks: set[str]}]``."""
+    ``[{id: UUID, name, emails: set[str], databricks: set[str], idp: set[str]}]``."""
     groups = await list_groups()
     result = []
     for g in groups:
@@ -289,6 +298,7 @@ async def list_groups_membership() -> list[dict]:
                 "databricks": {
                     m["value"] for m in g["members"] if m["kind"] == "databricks_group"
                 },
+                "idp": {m["value"] for m in g["members"] if m["kind"] == "idp_claim"},
             }
         )
     return result

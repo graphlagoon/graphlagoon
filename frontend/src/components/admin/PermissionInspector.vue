@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useAdminStore } from '@/stores/admin';
+import { idpClaimsLine } from '@/utils/adminView';
 
 /**
  * "Why can't they?" — runs the real evaluation path for one email and shows
@@ -68,6 +69,9 @@ const report = computed(() => admin.inspection);
         <template v-else>none resolved</template>
         ({{ report.resolution.source
         }}<template v-if="report.resolution.error"> — {{ report.resolution.error }}</template>)
+        <template v-if="report.idp_claims_source && report.idp_claims_source !== 'none'">
+          · <span data-testid="admin-inspect-idp">{{ idpClaimsLine(report) }}</span>
+        </template>
         · Member of:
         <template v-if="report.group_memberships.length">
           <span v-for="(g, i) in report.group_memberships" :key="g.group_id">

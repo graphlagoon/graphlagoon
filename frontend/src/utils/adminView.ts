@@ -4,7 +4,14 @@
  * of ContextsView.logic.test.ts about testing copies).
  */
 
-import type { AdminConfigEntry, AdminOverview, AdminUser, AuditEntry } from '@/types/admin';
+import type {
+  AdminConfigEntry,
+  AdminOverview,
+  AdminUser,
+  AuditEntry,
+  GroupMemberKind,
+  PermissionInspection,
+} from '@/types/admin';
 import type { Exploration, GraphContext } from '@/types/graph';
 import { fuzzyMatch } from '@/utils/contextForm';
 
@@ -222,4 +229,33 @@ export function errorText(e: unknown, fallback: string): string {
     );
   }
   return (e as Error).message || fallback;
+}
+
+/** How a group member kind reads in the admin UI. */
+export function memberKindLabel(kind: GroupMemberKind): string {
+  if (kind === 'email') return 'email';
+  if (kind === 'idp_claim') return 'IdP claim';
+  return 'databricks group';
+}
+
+/** An idp_claim member must be "claim:value" (the server re-validates). */
+export function idpClaimError(value: string): string | null {
+  const [name, ...rest] = value.split(':');
+  if (!rest.length || !name.trim() || !rest.join(':').trim()) {
+    return `"${value}" must be claim:value, e.g. roles:graph.analyst`;
+  }
+  return null;
+}
+
+/** "IdP claims: roles:a (persisted, 2 h ago)" for the inspector. */
+export function idpClaimsLine(report: PermissionInspection, now: Date = new Date()): string {
+  const source = report.idp_claims_source ?? 'none';
+  const claims = report.idp_claims ?? [];
+  const list = claims.length ? claims.join(', ') : 'none';
+  if (source === 'none') return `IdP claims: ${list}`;
+  if (source === 'request') return `IdP claims: ${list} (on this request)`;
+  const when = formatRelative(report.idp_claims_seen_at, now);
+  return source === 'expired'
+    ? `IdP claims: expired (last seen ${when}), not counted`
+    : `IdP claims: ${list} (persisted, ${when})`;
 }

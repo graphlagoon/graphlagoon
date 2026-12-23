@@ -19,6 +19,7 @@ pays ~2 small SELECTs per gated request and nothing else.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import AbstractSet, Optional, Sequence
 from uuid import UUID
 
@@ -110,7 +111,42 @@ async def user_member_group_ids(
         for g in memberships:
             if g["databricks"] & resolved.names:
                 member_ids.add(g["id"])
+    if any(g["idp"] for g in memberships):
+        claims = (await resolve_idp_claims(email)).claims
+        for g in memberships:
+            if g["idp"] & claims:
+                member_ids.add(g["id"])
     return member_ids
+
+
+@dataclass(frozen=True)
+class ResolvedClaims:
+    """A user's IdP claims with provenance, for evaluation and the inspector."""
+
+    claims: frozenset  # "name:value", lowercased
+    source: str  # "request" | "persisted" | "expired" | "none"
+    seen_at: Optional[datetime] = None
+
+
+async def resolve_idp_claims(user_email: str) -> ResolvedClaims:
+    """The claims on this request when the user is making it; else the last
+    persisted ones while younger than ``auth_idp_claims_max_age_seconds``;
+    else none (an allow rule through a claim then does not match)."""
+    from graphlagoon.config import get_settings
+    from graphlagoon.middleware.auth import current_idp_claims
+    from graphlagoon.services.users import persisted_idp_claims
+
+    email = (user_email or "").strip().lower()
+    live = current_idp_claims(email)
+    if live is not None:
+        return ResolvedClaims(claims=live, source="request")
+    claims, seen_at = await persisted_idp_claims(email)
+    if seen_at is None:
+        return ResolvedClaims(claims=frozenset(), source="none")
+    max_age = timedelta(seconds=get_settings().auth_idp_claims_max_age_seconds)
+    if datetime.now(timezone.utc) - seen_at > max_age:
+        return ResolvedClaims(claims=frozenset(), source="expired", seen_at=seen_at)
+    return ResolvedClaims(claims=claims, source="persisted", seen_at=seen_at)
 
 
 def default_mode(perm_id: str) -> str:
@@ -182,6 +218,11 @@ async def inspect_user(email: str) -> dict:
     else:
         resolution = ResolvedMembership(names=frozenset(), source="none")
 
+    if any(g["idp"] for g in memberships):
+        idp = await resolve_idp_claims(email)
+    else:
+        idp = ResolvedClaims(claims=frozenset(), source="none")
+
     group_names = {g["id"]: g["name"] for g in memberships}
     member_entries = []
     member_ids: set[UUID] = set()
@@ -191,6 +232,8 @@ async def inspect_user(email: str) -> dict:
             via.append("email")
         for name in sorted(g["databricks"] & resolution.names):
             via.append(f"databricks:{name}")
+        for claim in sorted(g["idp"] & idp.claims):
+            via.append(f"idp:{claim}")
         if via:
             member_ids.add(g["id"])
             member_entries.append(
@@ -229,6 +272,9 @@ async def inspect_user(email: str) -> dict:
         "is_superuser": superuser,
         "resolved_databricks_groups": sorted(resolution.names),
         "resolution": {"source": resolution.source, "error": resolution.error},
+        "idp_claims": sorted(idp.claims),
+        "idp_claims_source": idp.source,
+        "idp_claims_seen_at": idp.seen_at.isoformat() if idp.seen_at else None,
         "group_memberships": member_entries,
         "permissions": permissions,
     }

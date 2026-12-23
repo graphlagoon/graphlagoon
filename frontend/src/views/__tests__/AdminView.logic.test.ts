@@ -13,10 +13,13 @@ import {
   flagEntries,
   formatConfigValue,
   formatRelative,
+  idpClaimError,
+  idpClaimsLine,
   isIdleUser,
+  memberKindLabel,
   sortUsers,
 } from '@/utils/adminView';
-import type { AdminUser } from '@/types/admin';
+import type { AdminUser, PermissionInspection } from '@/types/admin';
 
 const ctx = (id: string, owner: string, title: string, tags: string[] = []) =>
   ({ id, owner_email: owner, title, tags, description: '' }) as any;
@@ -175,5 +178,48 @@ describe('errorText', () => {
     ]), 'Save failed')).toBe("outcomes.0.id: String should match pattern '^[a-z]'; label: Field required");
     expect(errorText(axiosError({ error: { code: 'INVALID_LIBRARY_DOC', message: 'a mapping doc is JSON' } }), 'x')).toBe('a mapping doc is JSON');
     expect(errorText(new Error('offline'), 'x')).toBe('offline');
+  });
+});
+
+describe('IdP claim members', () => {
+  const now = new Date('2026-12-23T12:00:00Z');
+  const report = (over: Partial<PermissionInspection>): PermissionInspection => ({
+    email: 'ana@corp.com',
+    is_superuser: false,
+    resolved_databricks_groups: [],
+    resolution: { source: 'none' },
+    group_memberships: [],
+    permissions: [],
+    ...over,
+  });
+
+  it('labels every member kind', () => {
+    expect(memberKindLabel('email')).toBe('email');
+    expect(memberKindLabel('databricks_group')).toBe('databricks group');
+    expect(memberKindLabel('idp_claim')).toBe('IdP claim');
+  });
+
+  it('requires claim:value', () => {
+    expect(idpClaimError('roles:graph.analyst')).toBeNull();
+    expect(idpClaimError('groups:a:b')).toBeNull();
+    for (const bad of ['graph.analyst', 'roles:', ':x', ' : ']) {
+      expect(idpClaimError(bad)).toContain('claim:value');
+    }
+  });
+
+  it('describes where the claims came from', () => {
+    expect(idpClaimsLine(report({ idp_claims: ['roles:a'], idp_claims_source: 'request' }), now)).toBe(
+      'IdP claims: roles:a (on this request)',
+    );
+    expect(
+      idpClaimsLine(
+        report({ idp_claims: ['roles:a'], idp_claims_source: 'persisted', idp_claims_seen_at: '2026-12-23T10:00:00Z' }),
+        now,
+      ),
+    ).toBe('IdP claims: roles:a (persisted, 2 h ago)');
+    expect(
+      idpClaimsLine(report({ idp_claims_source: 'expired', idp_claims_seen_at: '2026-12-20T12:00:00Z' }), now),
+    ).toBe('IdP claims: expired (last seen 3 d ago), not counted');
+    expect(idpClaimsLine(report({}), now)).toBe('IdP claims: none');
   });
 });

@@ -3,7 +3,7 @@
   "info": {
     "title": "Graph Lagoon Studio",
     "description": "Graph visualization, exploration and investigations",
-    "version": "0.45.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/graphlagoon/api/config": {
@@ -13521,7 +13521,8 @@
             "type": "string",
             "enum": [
               "email",
-              "databricks_group"
+              "databricks_group",
+              "idp_claim"
             ],
             "title": "Kind"
           },
@@ -13543,7 +13544,8 @@
             "type": "string",
             "enum": [
               "email",
-              "databricks_group"
+              "databricks_group",
+              "idp_claim"
             ],
             "title": "Kind"
           },
@@ -16271,6 +16273,30 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Resolution"
+          },
+          "idp_claims": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Idp Claims",
+            "default": []
+          },
+          "idp_claims_source": {
+            "type": "string",
+            "title": "Idp Claims Source",
+            "default": "none"
+          },
+          "idp_claims_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idp Claims Seen At"
           },
           "group_memberships": {
             "items": {

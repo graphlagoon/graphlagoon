@@ -116,7 +116,7 @@ when your host installs `AuthMiddleware` itself — see the next section.
 ## Authentication: `configure_auth` and `UserProvider`
 
 ```python
-UserProvider = Callable[[Request], str | Awaitable[str]]
+UserProvider = Callable[[Request], str | ExternalIdentity | Awaitable[str | ExternalIdentity]]
 
 def configure_auth(user_provider: UserProvider | None = None) -> None
 ```
@@ -176,6 +176,44 @@ Two more behaviors worth knowing:
 
 The provider is a process-wide global: one per interpreter, cleared with
 `configure_auth(None)`.
+
+### Claims from an identity provider: `ExternalIdentity`
+
+When an identity layer sits in front of graphlagoon (Entra ID, Okta, Keycloak,
+your own OIDC gate), the provider can hand over the roles or groups that layer
+returned, so an admin can map them to [groups](./permissions.md#groups-from-your-identity-provider):
+
+```python
+from graphlagoon import ExternalIdentity, configure_auth
+
+def provider(request):
+    dbx_email = databricks_session_email(request)   # who queries the data
+    entra = read_entra_session(request)              # validated by your app at login
+    if entra is None:
+        return dbx_email                             # no identity layer: as before
+    return ExternalIdentity(
+        email=dbx_email,
+        claims={"roles": entra["roles"], "groups": entra.get("groups", [])},
+        idp_email=entra["email"],
+    )
+
+configure_auth(provider)
+```
+
+- `email` stays the identity: it owns explorations, matches superusers and
+  receives shares. Claims only **add** group memberships.
+- `idp_email`, when given, must be the same person as `email`
+  (case-insensitive), or the request is `401 IDENTITY_MISMATCH`. This catches two
+  independent sign-ins (the IdP's and Databricks') belonging to different people
+  on the same browser. Turn it off with `GRAPH_LAGOON_AUTH_IDP_EMAIL_MUST_MATCH=false`
+  only when the two e-mails legitimately differ.
+- graphlagoon does not validate IdP tokens: your app did that at login. Claims
+  travel in process, never in a header.
+- Claims are normalized to `claim:value`, lowercased, at most 500 per request,
+  and stored on the user for checks made while the person is not on the request.
+- An `ExternalIdentity` needs `AuthMiddleware` (installed by
+  `create_mountable_app`). Without it the request is `500 AUTH_MISCONFIGURED`,
+  rather than the claims being silently ignored.
 
 ## Warehouse auth: `HeaderProvider` and Databricks OAuth
 

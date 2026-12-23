@@ -3,7 +3,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from typing import Callable, Optional, Union
 from collections import deque
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Iterable, Mapping
+from dataclasses import dataclass, field
 from contextvars import ContextVar
 import inspect
 import logging
@@ -24,8 +25,53 @@ logger = logging.getLogger(__name__)
 
 DEV_DEFAULT_EMAIL = "dev@graphlagoon.local"
 
-# Type for custom user provider: sync or async callable that takes Request and returns email
-UserProvider = Callable[[Request], Union[str, Awaitable[str]]]
+MAX_IDP_CLAIMS = 500  # values kept per request; an IdP token is not a free-form payload
+
+
+@dataclass(frozen=True)
+class ExternalIdentity:
+    """What a host's ``user_provider`` may return instead of a bare e-mail
+    when an identity layer sits in front of graphlagoon (Entra ID, Okta…).
+
+    ``email`` stays the identity key (owner of explorations, superusers,
+    shares). ``claims`` add group memberships: a group member of kind
+    ``idp_claim`` with value ``"roles:graph.analyst"`` matches
+    ``claims={"roles": ["Graph.Analyst"]}``. ``idp_email`` is the e-mail the
+    identity layer saw; when given, it must be the same person as ``email``
+    (``auth_idp_email_must_match``). The host validates the IdP token;
+    graphlagoon trusts what the provider returns, in process.
+    """
+
+    email: str
+    claims: Mapping[str, Iterable[str]] = field(default_factory=dict)
+    idp_email: Optional[str] = None
+
+
+def normalize_claims(claims: Optional[Mapping[str, Iterable[str]]]) -> frozenset:
+    """``{"roles": ["A"]}`` → ``frozenset({"roles:a"})``: lowercased,
+    stripped, empty dropped, capped at ``MAX_IDP_CLAIMS``."""
+    out: set[str] = set()
+    for name, values in (claims or {}).items():
+        name = str(name or "").strip().lower()
+        if not name:
+            continue
+        if isinstance(values, (str, int, float)):
+            values = [values]
+        for value in values or ():
+            value = str(value or "").strip().lower()
+            if value:
+                out.add(f"{name}:{value}")
+            if len(out) >= MAX_IDP_CLAIMS:
+                return frozenset(out)
+    return frozenset(out)
+
+
+# Type for custom user provider: sync or async callable that takes Request and
+# returns an email or an ExternalIdentity
+UserProvider = Callable[
+    [Request],
+    Union[str, ExternalIdentity, Awaitable[Union[str, ExternalIdentity]]],
+]
 
 # Global user provider (set by configure_auth)
 _user_provider: Optional[UserProvider] = None
@@ -71,6 +117,50 @@ def get_user_provider() -> Optional[UserProvider]:
 _current_actor: ContextVar[Optional[dict]] = ContextVar(
     "graphlagoon_actor", default=None
 )
+
+# (email, normalized claims) the host's provider handed over for this request;
+# None when it returned a bare e-mail or no provider is configured.
+_current_idp: ContextVar[Optional[tuple]] = ContextVar("graphlagoon_idp", default=None)
+
+
+def current_idp_claims(email: str) -> Optional[frozenset]:
+    """The claims on this request when ``email`` is the person making it,
+    else None (the caller falls back to the user's persisted claims)."""
+    current = _current_idp.get()
+    if current is None or current[0] != (email or "").strip().lower():
+        return None
+    return current[1]
+
+
+def _unpack_provider_result(result, settings):
+    """``(email, claims, error)`` from what the provider returned: a bare
+    e-mail (claims None) or an ExternalIdentity."""
+    if not isinstance(result, ExternalIdentity):
+        return result, None, None
+    email = (result.email or "").strip()
+    if not email:
+        return None, None, None
+    idp_email = (result.idp_email or "").strip()
+    if (
+        idp_email
+        and settings.auth_idp_email_must_match
+        and idp_email.lower() != email.lower()
+    ):
+        return None, None, JSONResponse(
+            status_code=401, content={"detail": _IDENTITY_MISMATCH_DETAIL}
+        )
+    return email, normalize_claims(result.claims), None
+
+
+_IDENTITY_MISMATCH_DETAIL = {
+    "error": {
+        "code": "IDENTITY_MISMATCH",
+        "message": "The identity provider's session belongs to someone other "
+        "than the graphlagoon login; sign out of both and sign in again.",
+        "details": {},
+    }
+}
+
 
 AGENT_REQUEST_ACTION = "agent.request"  # usage_logs line per agent request (the shared counter)
 
@@ -408,6 +498,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         settings = get_settings()
         _current_actor.set(None)
+        _current_idp.set(None)
         reset_group_shares()  # group-share membership is resolved per request
 
         # An agent token wins over proxy headers: the agent acts *for* its
@@ -422,6 +513,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         user_email = None
+        idp_claims = None
 
         # First, try custom user provider if configured. A provider that
         # raises is a failed authentication, never a fall-through to the
@@ -430,12 +522,13 @@ class AuthMiddleware(BaseHTTPMiddleware):
             try:
                 result = _user_provider(request)
                 if inspect.isawaitable(result):
-                    user_email = await result
-                else:
-                    user_email = result
+                    result = await result
             except Exception as exc:
                 logger.warning("user_provider failed: %s: %s", type(exc).__name__, exc)
                 return _error(401, "AUTH_PROVIDER_FAILED", "The host's authentication rejected the request.")
+            user_email, idp_claims, error = _unpack_provider_result(result, settings)
+            if error is not None:
+                return error
 
         # If no custom provider (or it returned nothing), the request's own
         # identity: the forwarded header, verified in auth_mode=databricks.
@@ -475,11 +568,15 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         # Store email in request state
         request.state.user_email = user_email
+        if idp_claims is not None:
+            request.state.idp_claims = idp_claims
+            _current_idp.set((user_email.strip().lower(), idp_claims))
 
-        # Register the user (DB *and* memory mode) and bump last_seen_at.
+        # Register the user (DB *and* memory mode) and bump last_seen_at;
+        # the claims are kept for checks made when the user is not on the request.
         from graphlagoon.services.users import touch_user
 
-        await touch_user(user_email)
+        await touch_user(user_email, idp_claims=idp_claims)
 
         return await call_next(request)
 
@@ -616,6 +713,23 @@ def get_current_user(request: Request) -> str:
                             "An async user_provider is configured but AuthMiddleware "
                             "is not installed; install AuthMiddleware so the identity "
                             "is resolved before handlers run."
+                        ),
+                        "details": {},
+                    }
+                },
+            )
+        if isinstance(result, ExternalIdentity):
+            # A sync dependency runs in a worker thread: claims set here would
+            # never reach the handler nor be persisted, so they'd be silently ignored.
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "error": {
+                        "code": "AUTH_MISCONFIGURED",
+                        "message": (
+                            "The user_provider returns an ExternalIdentity but "
+                            "AuthMiddleware is not installed; install it so the "
+                            "identity provider's claims are honoured."
                         ),
                         "details": {},
                     }

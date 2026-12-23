@@ -2150,7 +2150,7 @@ class ClearEnvironmentResponse(BaseModel):
 
 
 class GroupMemberIn(BaseModel):
-    kind: Literal["email", "databricks_group"]
+    kind: Literal["email", "databricks_group", "idp_claim"]
     value: str
 
 
@@ -2244,6 +2244,11 @@ class PermissionInspection(BaseModel):
     is_superuser: bool
     resolved_databricks_groups: list[str]
     resolution: dict[str, Any]
+    # Claims from the identity layer (ExternalIdentity) and where they came
+    # from: "request" | "persisted" | "expired" | "none".
+    idp_claims: list[str] = []
+    idp_claims_source: str = "none"
+    idp_claims_seen_at: Optional[str] = None
     group_memberships: list[dict[str, Any]]
     permissions: list[dict[str, Any]]
 

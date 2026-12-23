@@ -32,6 +32,10 @@ class User(Base):
     # Bumped at most every 15 minutes by services.users.touch_user; feeds the
     # admin area's "who is active" view. NULL for rows created before 014.
     last_seen_at = Column(DateTime(timezone=True), nullable=True)
+    # Last claims the host's identity layer handed over (sorted "name:value"
+    # list), for permission checks made while the user is not on the request.
+    idp_claims = Column(JSON, nullable=True)
+    idp_claims_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class GraphContext(Base):
