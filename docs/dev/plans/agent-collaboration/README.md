@@ -1,6 +1,6 @@
 # Colaboração entre agentes num caso
 
-> Status (2026-12-23): **UX em desenho, nada implementado.** Falta escolher onde a colaboração mora (A, B ou C).
+> Status (2026-12-23): **UX desenhada, alternativa C escolhida (painel lateral). Nada implementado.**
 
 ## Problema
 
@@ -10,8 +10,8 @@ Vários agentes já trabalham no mesmo caso. Quem abre o caso, porém, não vê 
 
 | Arquivo | Conteúdo |
 |---|---|
-| [01-ux.md](01-ux.md) | **Comece aqui.** As telas, com imagens, as três alternativas e a recomendação |
-| [02-tecnico.md](02-tecnico.md) | Rascunho técnico, a rever depois da escolha da UX |
+| [01-ux.md](01-ux.md) | **Comece aqui.** As telas, com imagens, e as três alternativas comparadas |
+| [02-tecnico.md](02-tecnico.md) | Rascunho técnico, com as ferramentas MCP |
 | `screens/` | As imagens (1440×900; C1 e C3 também em 1024×700) |
 | `mockups/` | HTML das telas; `base.css` usa os tokens do produto |
 
@@ -27,6 +27,5 @@ Para regerar as imagens: `cd frontend && node ../docs/dev/plans/agent-collaborat
 
 ## Decisões em aberto
 
-- Onde a colaboração mora: A, B ou C.
 - "Ask an agent to redo": tarefa para um agente escolhido ou para qualquer um?
 - Um artefato desatualizado deve impedir a decisão ou só avisar? Proposta: só avisar.
