@@ -1211,7 +1211,7 @@ async def try_source(
         return await context_catalog.try_source(
             warehouse, asked, user_email, name, body.parameters,
             body.target.model_dump(exclude_none=True) if body.target else None,
-            request.headers.get(ACCESS_TOKEN_HEADER, "").strip() or None)
+            request.headers.get(ACCESS_TOKEN_HEADER, "").strip() or None, body.how)
     except context_catalog.CatalogError as e:
         raise HTTPException(
             status_code=e.status, detail={"error": {"code": e.code, "message": e.message, "details": {}}})

@@ -174,7 +174,7 @@ function handleExportPng(options: ExportPNGOptions) {
 
       <span class="title-sep" aria-hidden="true"></span>
 
-      <RouterLink to="/contexts" class="nav-link" data-testid="nav-contexts">Contexts</RouterLink>
+      <RouterLink to="/contexts" class="nav-link" :class="{ 'router-link-active': ['context', 'context-new'].includes(String(route.name)) }" data-testid="nav-contexts">Contexts</RouterLink>
       <span class="title-sep" aria-hidden="true"></span>
       <RouterLink to="/explorations" class="nav-link" data-testid="nav-explorations">Explorations</RouterLink>
       <span class="title-sep" aria-hidden="true"></span>

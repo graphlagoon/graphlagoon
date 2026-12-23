@@ -344,8 +344,8 @@ version, and any version can be pinned.
 
 ### Identity keys
 
-Merging across sources is driven by **identity keys**, set per context in the
-context form, per **case type** (its *Entities*, copied into each new case:
+Merging across sources is driven by **identity keys**, set per context on its
+page (**Settings → For cases**), per **case type** (its *Entities*, copied into each new case:
 a security incident can say that `User` is one entity by its lowercased
 login and `IP` by its address, so two log files about the same user give one
 node) or per case in ⚙. Without a key, a file's ids are its own. A key says: nodes of type `Holder` are the
@@ -376,8 +376,8 @@ entities into one on the canvas and in every server analysis.
 
 ## Enrichment tables
 
-A context lists its **authorized tables** (KYC, devices, chargebacks) under
-Enrichments in the context form. Only an **allowed source** may be
+A context lists its **authorized tables** (KYC, devices, chargebacks) in the
+**Sources** tab of its page. Only an **allowed source** may be
 listed: a table in a `catalog.schema` of `GRAPH_LAGOON_CATALOG_SCHEMAS`, or a
 schema or table of `GRAPH_LAGOON_ENRICHMENT_SOURCES` (see
 [Query scope](./permissions.md#query-scope)). An entry with a **key column** is a
@@ -433,7 +433,7 @@ case graph has edges with an amount and a time, or when the case type says
 chart), and then neither the button nor the right-click entries appear.
 
 Follow the money and paths need the **amount and time** of each edge: the
-context form's *Amount and Time* section, a file mapping's `edge_semantics`, or
+context's **Settings → For cases**, a file mapping's `edge_semantics`, or
 the case's ⚙ by relationship type. Trace, paths, entity resolution, links and
 communities also run on the server over the unified graph
 (`POST /api/investigations/{id}/analysis/trace|paths|er`), with the same

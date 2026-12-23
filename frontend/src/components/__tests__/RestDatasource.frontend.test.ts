@@ -1,14 +1,12 @@
 /**
- * REST-connection contexts across the UI: the picker offers named
- * connections, the query panel treats the language as opaque, and canned
+ * REST-connection contexts across the UI (creating one: views/__tests__/ContextNewView.test.ts): the query panel treats the language as opaque, and canned
  * operations only surface when the connection declared them.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, fireEvent } from '@testing-library/vue'
+import { render } from '@testing-library/vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { nextTick } from 'vue'
-import GraphContextFormModal from '@/components/GraphContextFormModal.vue'
 import GraphQueryPanel from '@/components/GraphQueryPanel.vue'
 import { useGraphStore } from '@/stores/graph'
 import { generateBfsExampleQuery } from '@/utils/exampleQuery'
@@ -71,99 +69,6 @@ beforeEach(() => {
 afterEach(() => {
   delete (window as any).__GRAPH_LAGOON_CONFIG__
   document.body.innerHTML = ''
-})
-
-describe('context creation with a REST connection', () => {
-  it('offers a card per registered connection', async () => {
-    serveConnections([
-      createRestConnectionConfig(),
-      createRestConnectionConfig({ name: 'scores-api', label: 'Scores API' }),
-    ])
-    const { container } = render(GraphContextFormModal, {
-      props: { open: true, mode: 'create' } as any,
-    })
-    await flush()
-
-    expect(
-      container.querySelector('[data-testid="datasource-option-rest:fraud-api"]'),
-    ).not.toBeNull()
-    expect(
-      container.querySelector('[data-testid="datasource-option-rest:scores-api"]'),
-    ).not.toBeNull()
-    expect(container.textContent).toContain('Fraud Graph Service')
-    expect(container.textContent).toContain('Scores API')
-  })
-
-  it('submits datasource_type + datasource_name and no tables', async () => {
-    serveConnections()
-    const { container } = render(GraphContextFormModal, {
-      props: { open: true, mode: 'create' } as any,
-    })
-    await flush()
-
-    await fireEvent.click(
-      container.querySelector('[data-testid="datasource-option-rest:fraud-api"]')!,
-    )
-    await flush()
-
-    const title = container.querySelector(
-      'input[placeholder="My Graph Context"]',
-    ) as HTMLInputElement
-    await fireEvent.update(title, 'My REST graph')
-    await fireEvent.submit(container.querySelector('form')!)
-    await flush()
-
-    const payload = vi.mocked(api.createGraphContext).mock.calls[0]?.[0] as any
-    expect(payload.datasource_type).toBe('rest')
-    expect(payload.datasource_name).toBe('fraud-api')
-    expect(payload).not.toHaveProperty('edge_table_name')
-    expect(payload).not.toHaveProperty('node_table_name')
-  })
-
-  it('sends the connection name with discovery', async () => {
-    serveConnections()
-    const { container } = render(GraphContextFormModal, {
-      props: { open: true, mode: 'create' } as any,
-    })
-    await flush()
-    await fireEvent.click(
-      container.querySelector('[data-testid="datasource-option-rest:fraud-api"]')!,
-    )
-    await flush()
-
-    await fireEvent.click(
-      container.querySelector('[data-testid="discover-types-btn"]')!,
-    )
-    await flush()
-
-    expect(api.discoverSchema).toHaveBeenCalledWith({
-      datasource_type: 'rest',
-      datasource_name: 'fraud-api',
-    })
-  })
-
-  it('hides the Discover button when the connection has no discovery', async () => {
-    serveConnections([
-      createRestConnectionConfig({
-        capabilities: {
-          expand: false,
-          subgraph: false,
-          fetch_nodes: false,
-          schema_discovery: false,
-        },
-      }),
-    ])
-    const { container } = render(GraphContextFormModal, {
-      props: { open: true, mode: 'create' } as any,
-    })
-    await flush()
-    await fireEvent.click(
-      container.querySelector('[data-testid="datasource-option-rest:fraud-api"]')!,
-    )
-    await flush()
-
-    expect(container.querySelector('[data-testid="discover-types-btn"]')).toBeNull()
-  })
 })
 
 describe('query panel on a REST context', () => {

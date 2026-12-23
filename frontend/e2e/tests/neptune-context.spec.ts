@@ -55,12 +55,9 @@ test.describe('Neptune context creation', () => {
     await page.getByTestId('datasource-option-neptune').click();
 
     // The table half of the form is gone.
-    await expect(page.getByRole('heading', { name: 'Edge Table Columns' })).toBeHidden();
-    await expect(page.getByRole('heading', { name: 'Node Table Columns' })).toBeHidden();
-    // Types remain — every datasource has them.
-    await expect(page.getByRole('heading', { name: 'Schema Types' })).toBeVisible();
+    await expect(page.getByTestId('warehouse-table-picker')).toBeHidden();
 
-    await page.locator('input[placeholder="My Graph Context"]').fill('My Neptune graph');
+    await page.getByTestId('context-name').fill('My Neptune graph');
     await page.getByTestId('create-context-submit').click();
 
     await expect.poll(() => created?.datasource_type).toBe('neptune');

@@ -58,9 +58,11 @@ base.describe('DEV Generator', () => {
     await page.getByRole('button', { name: /generate/i }).click();
     await expect(page.getByText(/generated successfully/i)).toBeVisible({ timeout: 10_000 });
 
-    // "Create Graph Context from this Graph" button navigates to /contexts
     const createBtn = page.getByRole('button', { name: /create.*context/i });
-    await expect(createBtn).toBeVisible();
+    await createBtn.click();
+    // Straight to the creation page, with the two tables chosen and the graph shown.
+    await page.waitForURL('**/contexts/new?**');
+    await expect(page.getByTestId('preview-edges')).toBeVisible();
   });
 });
 

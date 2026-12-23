@@ -12,7 +12,6 @@ and, when the provider says so, until when its data goes. Recording never breaks
 from __future__ import annotations
 
 import logging
-import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
@@ -26,10 +25,10 @@ logger = logging.getLogger(__name__)
 OriginKind = Literal["api", "topic", "database", "computed"]
 ORIGIN_KINDS = ("api", "topic", "database", "computed")
 
-#: An automatic enrichment runs after every query of every user: an unchanged state is
-#: written at most this often per process.
+#: An automatic enrichment runs after every query of every user: one more answer like the
+#: last rewrites the row at most this often, whichever worker it came from.
 WRITE_EVERY_SECONDS = 60.0
-_last_write: dict[tuple[str, str], tuple[bool, float]] = {}
+COLUMNS = ("last_ok_at", "last_error_at", "last_error", "data_until", "duration_ms")
 
 
 @dataclass
@@ -70,31 +69,37 @@ async def record(context, source: str, provider: str, *, error: Optional[str] = 
                  data_until: Optional[datetime] = None, duration_ms: Optional[float] = None) -> None:
     if getattr(context, "trial", False):
         return  # a source tried before it was added has no row to keep
-    key, ok = (str(context.id), source), error is None
-    said, at = _last_write.get(key, (None, 0.0))
-    if said is ok and time.monotonic() - at < WRITE_EVERY_SECONDS:
-        return
     now = datetime.now(timezone.utc)
     values: dict[str, Any] = {"provider": provider}
-    if ok:
+    if error is None:
         values.update(last_ok_at=now, data_until=data_until, duration_ms=duration_ms)
     else:
         values.update(last_error_at=now, last_error=error)
     try:
         if is_database_available():
+            from sqlalchemy import case, or_
             from sqlalchemy.dialects.postgresql import insert
 
-            from graphlagoon.db.models import SourceStatus
+            from graphlagoon.db.models import SourceStatus as Row
 
+            # What another provider left under this name says nothing about this one.
+            kept = {c: case((Row.provider == provider, getattr(Row, c)), else_=None) for c in COLUMNS if c not in values}
+            changes = [] if error else [
+                Row.provider != provider, Row.last_ok_at.is_(None), Row.last_error_at > Row.last_ok_at,
+                Row.data_until.is_distinct_from(data_until),
+                Row.last_ok_at < now - timedelta(seconds=WRITE_EVERY_SECONDS),
+            ]
             async with get_session_maker()() as session:
                 await session.execute(
-                    insert(SourceStatus).values(context_id=context.id, source=source, **values)
-                    .on_conflict_do_update(index_elements=["context_id", "source"], set_=values)
+                    insert(Row).values(context_id=context.id, source=source, **values)
+                    .on_conflict_do_update(index_elements=["context_id", "source"], set_={**kept, **values},
+                                           where=or_(*changes) if changes else None)
                 )
                 await session.commit()
         else:
-            get_memory_store().source_status.setdefault((context.id, source), {}).update(values)
-        _last_write[key] = (ok, time.monotonic())
+            rows = get_memory_store().source_status
+            row = rows.get((context.id, source))
+            rows[(context.id, source)] = {**(row if row and row["provider"] == provider else {}), **values}
     except Exception as exc:  # the answer matters more than its status
         logger.warning("source status not recorded (%s): %s", source, exc)
 
@@ -114,8 +119,7 @@ async def statuses(context_ids: list[UUID]) -> dict[UUID, dict[str, dict]]:
                 select(SourceStatus).where(SourceStatus.context_id.in_(context_ids)))).scalars().all()
         for r in rows:
             out.setdefault(r.context_id, {})[r.source] = {
-                k: getattr(r, k) for k in
-                ("provider", "last_ok_at", "last_error_at", "last_error", "data_until", "duration_ms")}
+                k: getattr(r, k) for k in ("provider", *COLUMNS)}
         return out
     wanted = set(context_ids)
     for (context_id, source), row in get_memory_store().source_status.items():

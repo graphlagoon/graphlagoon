@@ -475,12 +475,28 @@ Four tools read it, and only read:
 
 | Step | Tool | What comes back |
 |---|---|---|
-| Find | `list_contexts(q?, limit?, offset?)` | The contexts you can read, 20 at a time with the `total`: title, description (cut at 300 characters), node and relationship types, names of the declared sources. |
-| Understand | `describe_context(context_id)` | The author's **description**; the node and edge tables and which columns hold the id, the type and an edge's two ends; node and relationship types; properties with their types and descriptions; every table a query may read; and the **sources** (lookups, enrichment queries, providers) with their description, parameters and how to ask each one. |
+| Find | `list_contexts(q?, limit?, offset?)` | The contexts you can read, 20 at a time with the `total`: title, description (cut at 300 characters), node and relationship types, names of the declared sources. `q` is what you want to know, in words: it also searches what the [sources](./sources.md) are called, answer and return. A context whose source matches comes first, with `matched_sources`; `partial: true` means no context has every word. |
+| Understand | `describe_context(context_id)` | The author's **description**; the node and edge tables and which columns hold the id, the type and an edge's two ends; node and relationship types; properties with their types and descriptions; every table a query may read; and the **sources** (lookups, enrichment queries, providers) with their description, parameters, where each one reads from (`origin`), how its last question went (`state`, `data_until`) and the call that asks it (`ask_with`). |
 | | `describe_context(context_id, tables=[…])` | The same, plus the warehouse's own metadata for up to 10 of those tables (the ones a query may read): column names, types and comments (the Unity Catalog column comments on Databricks). |
 | Query | `query_context(context_id, query, language)` | Rows of one read-only SQL `SELECT` or Cypher query over the context's tables, with the same rules as the Query Console: no table outside the context, nothing but reads. 200 rows by default, 5,000 at most, so aggregate in the query. |
 | Ask a source | `query_source(context_id, name, ids)` | What one declared source knows about some ids: a lookup's rows per key, or the values an enrichment query or provider would write, per node id. Nothing is written to any graph. |
-| | `query_source(context_id, name, params={…})` | Rows from a **table source** (code the deployment registered, such as a call to an internal service), asked with the parameters the context lets a caller set. |
+| | `query_source(context_id, name, params={…})` | Rows from a **table source** (code the deployment registered, such as a call to an internal service), asked with the parameters the context lets a caller set. With `units` when declared and, when the data is not live, `data_until` and whether it is `late`. |
+
+**From a question to an answer in two calls.** Each entry of `matched_sources` says what the source answers and returns, and
+carries the call, so an agent need not read the whole context first:
+
+```json
+{"name": "card_declines", "answers": "The last declined card payments of one party, with the reason…",
+ "returns": ["at", "amount (BRL)", "reason"], "origin": "topic card.declines.v1, through a table",
+ "state": "late", "data_until": "2026-12-23T11:05:00+00:00",
+ "ask_with": {"tool": "query_source", "args": {"context_id": "…", "name": "card_declines",
+                                               "params": {"party": "<node id>", "days": 30}}}}
+```
+
+On a case, `list_entity_actions` also returns `sources`: the ones that answer about that entity with no right-click
+action written for them, their call already filled in with its id. `describe_config(kind="context")` lists
+`registered_sources`, everything a developer registered on the server, for an agent that proposes a context. The context's
+page has the same search under [What agents see](./sources.md#would-an-agent-find-it).
 
 **What makes a context legible to an agent** is what its author wrote, and none of it is required: the
 context's description (the place to say what each node type is, what each relationship means *and in which

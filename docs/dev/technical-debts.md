@@ -245,7 +245,7 @@ export function handleApiError(error: unknown, context: string) {
 `frontend/src/utils/errorMessage.ts` (`extractErrorDetails` /
 `getErrorMessage`, tested), replacing 4 near-identical copies (graph store,
 query console store, StylePresetModal, PrecomputedGraphPanel) plus the
-hand-rolled unwraps in `saveExploration` and GraphContextFormModal. All
+hand-rolled unwraps in `saveExploration` and ContextSettingsModal. All
 `alert()` calls removed (cluster program run paths now use toasts).
 Silent user-initiated failures now toast: load-exploration (Toolbar),
 metric compute (MetricsPanel), delete/share/unshare in ContextsView and

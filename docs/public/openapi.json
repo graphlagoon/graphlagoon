@@ -20424,6 +20424,22 @@
             },
             "type": "object",
             "title": "Parameters"
+          },
+          "how": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "table",
+                  "lookup",
+                  "run"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How"
           }
         },
         "type": "object",

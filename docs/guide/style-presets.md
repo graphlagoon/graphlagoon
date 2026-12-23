@@ -200,7 +200,7 @@ context:
   ★ again to stop.
 - **Make context default** (the Look panel's footer on the exploration page):
   saves the look on screen. **Clear default** removes it.
-- **Default Look** in the context's edit form: **Import from…** one of the
+- **Settings → How it opens → Edit** on the context's page: **Import from…** one of the
   context's explorations, one of its presets, or pasted JSON (a preset
   export). **Import behaviors** fills the **Default Behaviors** field from the
   same exploration or preset.

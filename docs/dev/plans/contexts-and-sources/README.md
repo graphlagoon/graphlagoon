@@ -1,6 +1,6 @@
 # Contextos e fontes: criar, conectar e deixar os agentes acharem
 
-> Status (2026-12-23): **plano, nada implementado**. As telas são mockups com dados fictícios. Falta escolher a forma de criar (A ou B) e decidir as perguntas no fim.
+> Status (2026-12-23): **implementado**, as quatro etapas, com a criação em uma página (A). As telas de `screens/` são os mockups; o produto está em `docs/guide/sources.md` e `docs/guide/getting-started.md`, e as decisões no `decision_log.md`. A análise descreve o que havia **antes**.
 
 ## O problema
 
@@ -33,8 +33,16 @@ Criar um contexto é um formulário único de quase três telas de altura. As fo
 4. **A pessoa testa a mesma pergunta que o agente fará.**
 5. **Quem registra é o desenvolvedor; quem libera é o autor do contexto.** Isso não muda: é a barreira de acesso atual.
 
-## Decisões em aberto
+## Decisões tomadas
 
-1. **Criar em uma página (A) ou em passos (B)?** Recomendo A.
-2. **Documentar a leitura direta do Kafka?** Recomendo só como exceção, para poucos eventos recentes de uma chave.
-3. **Guardar o último estado de cada fonte?** Exige uma tabela nova. Recomendo, mas só na etapa 4.
+1. **Criar em uma página (A).** A janela antiga deixou de criar; só edita, por partes.
+2. **Kafka direto só como exceção**, dito no guia. O Graph Lagoon não ganhou dependência de Kafka.
+3. **O último estado de cada fonte é guardado** (tabela `source_status`, migração 021).
+
+## O que mudou em relação às telas
+
+- As abas são quatro: **Settings** reúne o que os mockups separavam em *Graph*, *Case settings* e *Look*.
+- **"Not answering" virou "Last question failed"**: uma falha pode ser da pergunta, não da fonte.
+- Só se guarda o **código** da falha, não a mensagem, que pode citar o dado de quem perguntou.
+- **"Last questions from agents" (D6) não foi feito**: mostraria a um leitor o que os agentes dos outros perguntam. Está na auditoria do admin.
+- Trocar o que uma fonte lê é possível ao editar, mantendo o nome que ações e agentes usam.

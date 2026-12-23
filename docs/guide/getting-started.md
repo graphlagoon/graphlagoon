@@ -135,13 +135,19 @@ A **context** tells Graph Lagoon where your graph lives: which table holds
 the edges, which holds the nodes, and which columns identify them. It is a
 pointer, not a copy — no data is imported or transformed.
 
-On the **Contexts** page, click **Create Context**. The form asks for:
+On the **Contexts** page, click **New context**. Choose the table with one row per relationship (**Edges**) and the
+one with one row per entity (**Nodes**), and look at what comes out:
 
-- **Title** — a name for this graph
-- **Edge Table** — the table with one row per relationship, and which columns
-  are the edge id, source, destination, and relationship type
-- **Node Table** — the table with one row per entity, and which columns are
-  the node id and node type
+![Creating a context: the tables, how their columns were read, and five real edges](/screenshots/getting-started-new-context.png)
+
+- **How the columns were read.** Each column is guessed from its name and from the data: the two ends of an edge
+  should be found among the nodes. The page says how often they are, and offers a better column when it knows one.
+  It reads the first 300 rows of each table, not all of it.
+- **Is this your graph?** A few real edges. If one reads backwards, **Swap the direction**.
+- **Name**, and **what this data is**. People see the description in the list, and AI agents use it to decide
+  whether this data answers their question.
+
+Everything else is set later, on the context's own page.
 
 Both tables are picked in one panel, fed from your warehouse: browse
 catalog → schema on the left and mark a row **Edges** or **Nodes**, or search
@@ -156,8 +162,7 @@ goes in backticks, as in Databricks SQL: `` `my-catalog`.graphs.edges ``.
 Backticks are also fine on plain names (`` `main`.graphs.edges ``), and a
 query may name the table with or without them.
 
-Optional property columns you select here become available for filtering,
-labels, and the detail panel later.
+Every other column becomes a property, available for filtering, labels and the detail panel.
 
 ![Contexts](/screenshots/index-contexts.png)
 
@@ -168,8 +173,24 @@ table) and tables **without type columns** are both first-class — see
 [Triple Stores & Typeless Tables](./triple-stores.md). And tables are not
 the only backend: a context can also query [Amazon Neptune](./neptune.md)
 (native openCypher) or any [REST connection](./rest-connections.md) your
-deployment registers — the datasource picker at the top of the form shows
+deployment registers — **Where is the graph?** at the top of the page shows
 whatever is enabled.
+
+### The context's page
+
+Click a context's name to open it.
+
+![A context's page: what it is, what can be asked of it, and what needs attention](/screenshots/getting-started-context.png)
+
+| Tab | What is there |
+|---|---|
+| **Overview** | What the data is, what can be asked, and what needs attention: a source that fails, a missing description |
+| **Sources** | [APIs, topics, databases](./sources.md) and queries that answer beyond the graph, and the tables SQL may read |
+| **What agents see** | The search an AI agent runs, and what it gets |
+| **Settings** | How the tables are read, what [cases](./investigations.md) need, how the graph opens |
+
+Everyone who can read the context sees this page. Changing it needs write access. The tables themselves cannot be changed:
+create another context for other tables.
 
 ### 3. Open it and explore
 

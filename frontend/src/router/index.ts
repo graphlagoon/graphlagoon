@@ -23,6 +23,17 @@ const router = createRouter({
       component: () => import('@/views/ContextsView.vue'),
     },
     {
+      path: '/contexts/new',
+      name: 'context-new',
+      component: () => import('@/views/ContextNewView.vue'),
+    },
+    {
+      path: '/contexts/:id',
+      name: 'context',
+      component: () => import('@/views/ContextView.vue'),
+      props: true,
+    },
+    {
       path: '/explorations',
       name: 'explorations',
       component: () => import('@/views/ExplorationsView.vue'),

@@ -44,6 +44,7 @@ export default defineConfig({
       {
         text: 'Data Sources',
         items: [
+          { text: 'APIs, Topics & Databases', link: '/guide/sources' },
           { text: 'Amazon Neptune', link: '/guide/neptune' },
           { text: 'REST Connections', link: '/guide/rest-connections' },
           { text: 'Triple Stores & Typeless Tables', link: '/guide/triple-stores' },
