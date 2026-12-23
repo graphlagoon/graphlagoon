@@ -7,7 +7,7 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const browser = await chromium.launch();
 for (const f of readdirSync(here).filter((n) => n.endsWith('.html')).sort()) {
   const name = f.replace('.html', '');
-  for (const [w, h, suffix] of [[1440, 900, ''], ...(/^C[13]/.test(name) ? [[1024, 700, '-1024']] : [])]) {
+  for (const [w, h, suffix] of [[1440, 900, ''], ...(/^C(1|3|10)-/.test(name) ? [[1024, 700, '-1024']] : [])]) {
     const page = await browser.newPage({ viewport: { width: w, height: h } });
     page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
     await page.goto('file://' + here + f);
