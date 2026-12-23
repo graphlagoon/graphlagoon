@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css"><body><script src="shell.js"></script><script>
+const p=(i,t,d,c,o='')=>`<div class="pick ${o}"><div class="row">${ic(i)}<b>${t}</b>${o?'<span class="right pill on">Chosen</span>':''}</div><p>${d}</p><p class="muted">${c}</p></div>`;
+show(head('Sources')+`<section class="card stack"><div class="row"><h2>Add a source</h2><span class="right muted">Step 1 of 2</span></div>
+<b>What do you want to know about a node or an edge?</b><div class="row"><span class="in" style="color:var(--text)">${ic('find')} declines</span><span class="pill on">All</span><span class="pill">Answers with a table</span><span class="pill">Adds values</span></div>
+<div class="row"><b>Ready on this server</b><span class="muted">2 of 6 match</span></div>
+<div class="cols" style="grid-template-columns:1fr 1fr">
+${p('topic','Card declines','The last card declines of one party, with the reason.','From the topic card.declines.v1 · returns at, amount, reason, terminal · used in 2 contexts','on')}
+${p('api','Monthly activity','Transactions, amount and declines per month of one party.','From the Ledger API · returns month, channel, transactions, declined, amount · used in 5 contexts')}</div>
+<b>Or write one here</b><div class="cols" style="grid-template-columns:1fr 1fr">
+${p('table','A query over a table','Adds values to the nodes or edges with your SQL.','You choose the table and write the query')}
+${p('table','A lookup by key','Finds the rows of a table that belong to a node.','You choose the table and its key column')}</div>
+<div class="row muted"><span>Another API or topic? A developer registers it on the server, then it shows up here.</span><span class="link">What to send them</span></div>
+<div class="row"><span class="btn">Cancel</span><span class="right btn primary">Next: set it up</span></div></section>`)
+</script></body>
