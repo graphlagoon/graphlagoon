@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>C6 · States of the panel</title><link rel="stylesheet" href="base.css">
+<style>main{align-items:start;display:grid;grid-template-columns:repeat(4,1fr);gap:22px;padding:28px}.p{min-height:360px;background:#fff;border:1px solid var(--border);border-radius:8px;display:flex;flex-direction:column;min-width:0}.p>h1{font-size:14px;padding:12px 14px;border-bottom:1px solid var(--border);background:var(--subtle);border-radius:8px 8px 0 0}</style>
+<body><script src="shell.js"></script><script>
+const last=`<section class="sec"><h2>Since your last visit</h2><ul><li>${since[0]}</li></ul></section>`,hint='<p class="muted">Select a node to see its data, or pick an item of the material.</p>';
+const p=(t,b)=>`<section class="p"><h1>${t}</h1><div class="side">${b}</div></section>`;
+document.body.insertAdjacentHTML('beforeend',`<main>${p('No agent on the case',hint+`<section class="sec"><h2>Since your last visit</h2><ul><li><b>Bruno</b> added Statement 4471-0</li></ul></section>`)}
+${p('One agent, no messages',`<section class="sec"><h2>Agents <span class="muted">1</span></h2><ul><li class="row">${agent('extractor')}<span class="right muted">quiet since 10:52</span></li></ul></section>`+last+hint)}
+${p('Nothing needs you',`<p class="row"><span class="tag ok">${ic('yes')}Nothing needs you</span></p><section class="sec"><h2>Agents <span class="muted">3</span></h2><ul>${agents}</ul></section>`+last)}
+${p('Case closed',`<p><b>Closed by you</b>, with decision D1: Report to the authority</p><p class="muted">Agents can still finish tasks and answer messages. The material no longer changes.</p><section class="sec"><h2>How they got here</h2><ul><li>3 agents · 3 artifacts · 7 versions</li><li>2 disagreements, both settled</li></ul></section><span class="link">See the journal by agent</span>`)}</main>`);
+</script></body></html>
