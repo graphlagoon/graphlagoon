@@ -9,6 +9,7 @@ status chip's error and Retry can be tried.
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime, timedelta, timezone
 
 from graphlagoon.services.enrichment_providers import (
     EnrichmentProvider,
@@ -19,7 +20,9 @@ from graphlagoon.services.enrichment_providers import (
 
 from graphlagoon.services.table_providers import (
     ColumnSpec,
+    Origin,
     TableProvider,
+    TableProviderError,
     TableProviderRequest,
     TableProviderResult,
 )
@@ -27,6 +30,7 @@ from graphlagoon.services.table_providers import (
 TIERS = ("low", "medium", "high")
 SCHEMES = {"3-tier": TIERS, "5-tier": ("very low", "low", "medium", "high", "very high")}
 CHANNELS = ("pix", "card", "wire")
+DECLINE_REASONS = ("insufficient funds", "expired card", "suspected fraud")
 
 
 async def _risk_profile(request: EnrichmentProviderRequest) -> dict[str, dict]:
@@ -63,6 +67,7 @@ def demo_enrichment_providers() -> list[EnrichmentProvider]:
                 ColumnSpec("kyc_tier", description="Risk tier of the scheme asked for; 'high' is the riskiest"),
                 ColumnSpec("kyc_score", type="float", description="0 (no risk) to 1"),
             ),
+            origin=Origin("computed", "made up from the node id"),
         )
     ]
 
@@ -82,6 +87,24 @@ async def _activity(request: TableProviderRequest) -> TableProviderResult:
         rows=rows[: request.row_limit],
         truncated=len(rows) > request.row_limit,
     )
+
+
+async def _declines(request: TableProviderRequest) -> TableProviderResult:
+    """What a source fed by a Kafka topic answers: rows a job copied to a table, and until
+    when they go. Here both are made up; a party whose id starts with ``DEMO_FAIL`` fails."""
+    party, now = request.params["party"], datetime.now(timezone.utc)
+    if party.startswith("DEMO_FAIL"):
+        raise TableProviderError("The declines table is not answering")
+    digest = int(hashlib.sha256(party.encode()).hexdigest()[:8], 16)
+    until = now - timedelta(hours=3)
+    rows = [
+        [(until - timedelta(hours=7 * i + digest % 5)).isoformat(timespec="minutes"),
+         round((digest >> i) % 90000 / 100, 2), DECLINE_REASONS[(digest >> i) % 3], f"T-{(digest >> i) % 90 + 10}"]
+        for i in range(digest % 6 + 1)
+        if 7 * i < 24 * request.params["days"]
+    ]
+    return TableProviderResult(columns=["at", "amount", "reason", "terminal"], rows=rows[: request.row_limit],
+                               truncated=len(rows) > request.row_limit, data_until=until)
 
 
 def demo_table_providers() -> list[TableProvider]:
@@ -108,5 +131,28 @@ def demo_table_providers() -> list[TableProvider]:
                 ColumnSpec("transactions", type="int", description="Transactions in the month on that channel"),
                 ColumnSpec("amount", type="float", description="Total moved", unit="BRL"),
             ),
-        )
+            about="node",
+            origin=Origin("api", "Demo ledger API"),
+        ),
+        TableProvider(
+            name="demo-declines",
+            run=_declines,
+            targets=("node",),
+            label="Demo · Card declines (Python)",
+            description="The last declined card payments of one party, with the reason. Ask it when a "
+            "party has many failed payments. The data can be up to one hour old.",
+            timeout_seconds=10.0,
+            params=[
+                ParamSpec("party", required=True, description="Id of the party"),
+                ParamSpec("days", type="int", default=30, min=1, max=90, description="How many days back"),
+            ],
+            columns=(
+                ColumnSpec("at", type="timestamp", description="When the payment was declined, UTC"),
+                ColumnSpec("amount", type="float", description="Amount asked", unit="BRL"),
+                ColumnSpec("reason", description="Why it was declined"),
+                ColumnSpec("terminal", description="Terminal id"),
+            ),
+            about="party",
+            origin=Origin("topic", "topic demo.card.declines, through a table", max_age_minutes=60),
+        ),
     ]

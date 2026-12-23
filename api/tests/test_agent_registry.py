@@ -64,6 +64,7 @@ ALL_ROUTES |= {
     or k == ("GET", "/api/graph-contexts/{context_id}")
     # The context as a data catalog: listing, describing, and (below) the console's table query.
     or k == ("GET", "/api/graph-contexts")
+    or k == ("GET", "/api/graph-contexts/search")
     or k == ("GET", "/api/graph-contexts/{context_id}/catalog")
     or "/sources/" in k[1]
     # Creating and editing a context: apply_config's twin for author-scoped tokens (phase 3).

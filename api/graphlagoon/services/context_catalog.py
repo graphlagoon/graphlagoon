@@ -20,6 +20,7 @@ additive, never a gate: a source or a column with no description is listed all t
 
 from __future__ import annotations
 
+import time
 from typing import Any, Optional
 
 from graphlagoon.services import enrichment
@@ -30,7 +31,7 @@ MAX_QUERY_ROWS = 5000
 HOW_TO_QUERY = (
     "query_context runs one read-only SELECT (or a Cypher query) over the tables listed "
     "under 'tables' with sql_queryable true; aggregate in the query rather than fetching "
-    "rows. query_source asks one entry of 'sources' by its name. graph_edges and "
+    "rows. query_source asks one entry of 'sources' by its name: each one's ask_with is the call. graph_edges and "
     "graph_nodes, seen in a source's sql, exist only inside that enrichment."
 )
 
@@ -104,8 +105,12 @@ def sources(context) -> list[dict]:
             opened = [p["name"] for p in table_source["params"] if p["overridable"]]
             ask["table"] = {
                 "params": f"set {', '.join(opened)}" if opened else "none to set: the context fixed them all",
-                "ids": "optional: one id of the " + " or ".join(table_source["targets"] or ["node"])
-                + " it is about, if its description says it reads the item",
+                "ids": (
+                    f"one id: the {' or '.join(table_source['targets'])} it is about; the same as params.{table_source['about']}"
+                    if table_source.get("about") in opened
+                    else "optional: one id of the " + " or ".join(table_source["targets"] or ["node"])
+                    + " it is about, if its description says it reads the item"
+                ),
                 "returns": "columns and rows",
             }
         if lookup:
@@ -129,7 +134,165 @@ def sources(context) -> list[dict]:
                     "graph_nodes holds only the ids you give and graph_edges is empty; "
                     "if the query needs edges, read them with query_context instead"
                 )
-        out.append({**entry, "how": list(ask), "ask": ask})
+        out.append({**entry, "how": list(ask), "ask": ask, "ask_with": _ask_with(context, entry)})
+    return out
+
+
+def _provider_of(entry: dict) -> Optional[dict]:
+    return ((entry.get("table_source") or entry.get("run") or {}).get("provider")) or None
+
+
+async def with_state(context, entries: list[dict]) -> list[dict]:
+    """``entries`` (from ``sources``) with how the last question to each registered one
+    went. A lookup or a query over a table has no ``state``: the warehouse answers it."""
+    from graphlagoon.services import source_status
+
+    if not any(_provider_of(e) for e in entries):
+        return entries
+    rows = (await source_status.statuses([context.id])).get(context.id, {})
+    out = []
+    for entry in entries:
+        provider = _provider_of(entry)
+        if provider:
+            entry = {**entry, **source_status.describe(
+                rows.get(entry["name"]), provider["name"], provider["registered"], entry.get("origin"))}
+        out.append(entry)
+    return out
+
+
+def _ask_with(context, entry: dict, target: Optional[dict] = None) -> dict:
+    """The ``query_source`` call that asks this source, ready to fill in: values the
+    context already gives, and ``<what goes here>`` for the rest. With a ``target`` (a
+    node or an edge) its id is filled in too."""
+    args: dict[str, Any] = {"context_id": str(context.id), "name": entry["name"]}
+    known = str(target["id"]) if target else None
+    table_source = entry.get("table_source")
+    if table_source:
+        params = {}
+        for p in table_source["params"]:
+            if not p["overridable"]:
+                continue
+            if p["name"] == table_source.get("about"):
+                params[p["name"]] = known or f"<{' or '.join(table_source['targets'])} id>"
+            elif p["value"] is not None:
+                params[p["name"]] = p["value"]
+            elif p["required"]:
+                params[p["name"]] = f"<{p['description'] or p['name']}>"
+        args["params"] = params
+    elif entry.get("lookup"):
+        source = entry["lookup"].get("match_source", "node_id")
+        args["ids"] = [known or ("<node id>" if source == "node_id" else f"<value of {_dump(source).get('name')}>")]
+    elif (entry.get("run") or {}).get("target") == "edges":
+        args["items"] = [{"edge_id": "<edge id>", "src": "<node id>", "dst": "<node id>",
+                          "relationship_type": "<type>"}]
+    else:
+        args["ids"] = [known or "<node id>"]
+    return {"tool": "query_source", "args": args}
+
+
+def about_item(context, target: dict) -> list[dict]:
+    """The table sources that answer about this node or edge as they are: their provider
+    says which parameter takes the item's id, and the context leaves it open."""
+    out = []
+    for entry in sources(context):
+        source = entry.get("table_source")
+        if not source or not source["provider"]["registered"] or target.get("type", "node") not in source["targets"]:
+            continue
+        if not any(p["name"] == source.get("about") and p["overridable"] for p in source["params"]):
+            continue
+        out.append({**entry, "ask_with": _ask_with(context, entry, target)})
+    return out
+
+
+def registered() -> list[dict]:
+    """Every source a developer registered on this server, whether or not a context has
+    added it: what a context may be given."""
+    from graphlagoon.services.enrichment_providers import get_enrichment_providers
+    from graphlagoon.services.table_providers import get_table_providers
+
+    return [
+        {**p.ui_payload(), "columns": enrichment.column_payload(p.columns), "entry_field": field, "does": does}
+        for field, does, providers in (
+            ("table_provider", "answers with a table", get_table_providers()),
+            ("provider", "adds values to nodes or edges", get_enrichment_providers()),
+        )
+        for p in providers
+    ]
+
+
+# -- finding the right context ---------------------------------------------------------------
+
+MAX_MATCHED_SOURCES = 5
+
+
+def _fold(text: str) -> str:
+    from graphlagoon.services.entity_resolution import strip_accents
+
+    return strip_accents(text).lower().replace("_", " ")
+
+
+def _has(word: str, text: str) -> bool:
+    # "payments" finds "payment" and the reverse; nothing smarter than that.
+    return word in text or (len(word) > 3 and word.endswith("s") and word[:-1] in text)
+
+
+def _source_columns(entry: dict) -> list[dict]:
+    if entry.get("table_source"):
+        return entry["table_source"]["columns"]
+    if (entry.get("run") or {}).get("columns"):
+        return entry["run"]["columns"]
+    return [{"name": c} for c in (entry.get("lookup") or {}).get("columns") or []]
+
+
+def _source_text(entry: dict) -> str:
+    columns = " ".join(f"{c['name']} {c.get('description', '')}" for c in _source_columns(entry))
+    return _fold(" ".join([entry["name"] or "", entry.get("label") or "", entry.get("description") or "",
+                           (_provider_of(entry) or {}).get("label") or "", (entry.get("origin") or {}).get("label") or "", columns]))
+
+
+def search(contexts: list, q: str) -> tuple[list[tuple[Any, list[dict]]], bool]:
+    """``([(context, its sources that match)], partial)`` for the words of ``q``, in any
+    order, accents and case aside: over a context's title, description and tags and over
+    what its sources are called, answer and return. A context whose source matches comes
+    first. When nothing has every word, the ones with the most of them (``partial``)."""
+    words = list(dict.fromkeys(w for w in _fold(q).split() if w))
+    if not words:
+        return [(c, []) for c in contexts], False
+    scored = []
+    for position, context in enumerate(contexts):
+        own = _fold(" ".join([context.title or "", context.description or "",
+                              *(getattr(context, "tags", None) or [])]))
+        in_own = {w for w in words if _has(w, own)}
+        hits = []
+        for entry in sources(context):
+            text = _source_text(entry)
+            in_source = {w for w in words if _has(w, text)}
+            if in_source:
+                hits.append((len(in_source | in_own), len(in_source), entry))
+        best = max([len(in_own), *(h[0] for h in hits)])
+        if best:
+            matched = sorted((h for h in hits if h[0] == best), key=lambda h: -h[1])
+            scored.append((best, bool(matched), position, context, [h[2] for h in matched[:MAX_MATCHED_SOURCES]]))
+    top = max((s[0] for s in scored), default=0)
+    partial = top < len(words)
+    # Half of the words at least: one common word in five is noise, not an answer.
+    if partial and top * 2 < len(words):
+        return [], False
+    kept = sorted((s for s in scored if s[0] == top), key=lambda s: (not s[1], s[2]))
+    return [(s[3], s[4]) for s in kept], partial and bool(kept)
+
+
+async def matched_sources(context, entries: list[dict]) -> list[dict]:
+    """The short form of a matched source: enough to ask it without describe_context."""
+    out = []
+    for e in await with_state(context, entries):
+        out.append({
+            "name": e["name"], "label": e.get("label"), "answers": e.get("description"),
+            "returns": [f"{c['name']} ({c['unit']})" if c.get("unit") else c["name"] for c in _source_columns(e)],
+            "origin": (e.get("origin") or {}).get("label"),
+            **{k: e[k] for k in ("state", "data_until") if e.get(k)},
+            "ask_with": e["ask_with"],
+        })
     return out
 
 
@@ -147,7 +310,7 @@ def summary(context) -> dict:
     }
 
 
-def catalog(context) -> dict:
+async def catalog(context) -> dict:
     edge, node = _dump(context.edge_structure) or {}, _dump(context.node_structure) or {}
     return {
         "context": {
@@ -178,7 +341,7 @@ def catalog(context) -> dict:
             "edge_semantics": _dump(getattr(context, "edge_semantics", None)) or None,
         },
         "tables": tables(context),
-        "sources": sources(context),
+        "sources": await with_state(context, sources(context)),
         "how_to_query": HOW_TO_QUERY,
     }
 
@@ -375,9 +538,14 @@ async def _query_table_source(context, user_email: str, entry: dict, ids, items,
             "type": kind, "id": str(ident), "node_type": item.get("node_type"),
             "relationship_type": item.get("relationship_type"), "src": item.get("src"), "dst": item.get("dst"),
         }.items() if v}
+    params = dict(params or {})
+    about = entry["table_source"].get("about")
+    opened = {p["name"] for p in entry["table_source"]["params"] if p["overridable"]}
+    if target and about in opened and params.get(about) in (None, ""):
+        params[about] = target["id"]
     try:
         result = await mat.run_source(
-            context, user_email, entry["name"], {k: v for k, v in (params or {}).items()},
+            context, user_email, entry["name"], params,
             target, max(1, min(int(row_limit), MAX_QUERY_ROWS)),
         )
     except mat.MenuActionError as exc:
@@ -392,4 +560,112 @@ async def _query_table_source(context, user_email: str, entry: dict, ids, items,
         "params": {p["id"]: p["value"] for p in result["parameters"]},
         "columns": result["columns"], "rows": result["rows"], "row_count": result["row_count"],
         "row_limit": result["row_limit"], "truncated": result["truncated"],
+        **({"data_until": result["data_until"]} if result.get("data_until") else {}),
     }
+
+
+TRY_ROWS = 20
+
+
+async def try_source(warehouse, context, user_email: str, name: str, params: dict, target: Optional[dict],
+                     user_token: Optional[str] = None) -> dict:
+    """One question to ``name``, whatever its kind, as rows a person can look at. A
+    failure is part of the answer: it is what they came to see."""
+    from graphlagoon.models.schemas import EnrichmentRunEdge, EnrichmentRunNode
+    from graphlagoon.services import menu_action_tables as mat
+
+    entry = _source(context, name)
+    given = {k: v for k, v in params.items() if v not in (None, "")}
+    if "table" in entry["how"]:
+        about = entry["table_source"].get("about")
+        if target and about and about not in given:
+            given[about] = target["id"]
+        try:
+            result = await mat.run_source(context, user_email, name, given, target, TRY_ROWS, user_token)
+        except mat.MenuActionError as exc:
+            return {"status": "failed", "error": {"code": exc.code, "message": exc.message}}
+        return {k: result[k] for k in
+                ("status", "problems", "columns", "rows", "truncated", "error", "duration_ms", "data_until")}
+    if not target:
+        return {"status": "needs_parameters", "problems": {"target": "needs a node or an edge to ask about"}}
+    started = time.perf_counter()
+    try:
+        if "run" in entry["how"]:
+            ident, nodes, edges = str(target["id"]), [], []
+            if entry["run"]["target"] == "edges":
+                if not (target.get("src") and target.get("dst")):
+                    return {"status": "needs_parameters", "problems": {"target": "needs an edge with its two ends"}}
+                edges = [EnrichmentRunEdge(edge_id=ident, src=target["src"], dst=target["dst"],
+                                           relationship_type=target.get("relationship_type") or "",
+                                           properties=target.get("properties"))]
+                nodes = [EnrichmentRunNode(node_id=n) for n in dict.fromkeys((target["src"], target["dst"]))]
+            else:
+                nodes = [EnrichmentRunNode(node_id=ident, node_type=target.get("node_type") or "",
+                                           properties=target.get("properties"))]
+            if entry["run"]["kind"] == "provider":
+                result = await enrichment.run_provider(context, name, edges, nodes, user_email, given, user_token)
+            else:
+                result = await enrichment.run_query(warehouse, context, name, edges, nodes)
+            values = result["rows"].get(ident)
+            columns, rows = result["columns"], [values] if values else []
+        else:
+            result = await enrichment.lookup(warehouse, context, name, [str(target["id"])])
+            columns, rows = result["columns"], result["rows"].get(str(target["id"]), [])
+    except enrichment.EnrichmentError as exc:
+        return {"status": "failed", "error": {"code": exc.code, "message": exc.message}}
+    return {
+        "status": "succeeded", "columns": columns, "truncated": len(rows) > TRY_ROWS,
+        "rows": [[None if r.get(c) is None else str(r[c]) for c in columns] for r in rows[:TRY_ROWS]],
+        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+    }
+
+
+async def _every_context() -> list:
+    from graphlagoon.db.database import get_session_maker, is_database_available
+    from graphlagoon.db.memory_store import get_memory_store
+
+    if not is_database_available():
+        return list(get_memory_store().graph_contexts.values())
+    from sqlalchemy import select
+
+    from graphlagoon.db.models import GraphContext
+
+    async with get_session_maker()() as session:
+        return list((await session.execute(select(GraphContext))).scalars().all())
+
+
+async def server_sources() -> dict:
+    """The admin's view: ``{sources: [registered, with used_by], missing: [...]}``. Each
+    use carries its state; ``state`` of a source is the one of its latest question."""
+    from graphlagoon.services import source_status
+
+    uses: dict[tuple[str, str], list[dict]] = {}
+    contexts = await _every_context()
+    rows = await source_status.statuses([c.id for c in contexts])
+    for context in contexts:
+        for spec in getattr(context, "enrichment_tables", None) or []:
+            for field in ("table_provider", "provider"):
+                ref = spec.get(field)
+                if ref:
+                    uses.setdefault((field, ref.get("name")), []).append({
+                        "context_id": str(context.id), "context": context.title, "owner_email": context.owner_email,
+                        "source": spec["name"], "row": rows.get(context.id, {}).get(spec["name"])})
+
+    def told(used: list[dict], provider: str, known: bool, origin) -> list[dict]:
+        return [{**{k: v for k, v in u.items() if k != "row"},
+                 **source_status.describe(u["row"], provider, known, origin)} for u in used]
+
+    out, seen = [], set()
+    for entry in registered():
+        key = (entry["entry_field"], entry["name"])
+        seen.add(key)
+        used = told(uses.get(key, []), entry["name"], True, entry["origin"])
+        asked = [u for u in used if u["state"] != "not_asked"]
+        latest = max(asked, key=lambda u: max(u["last_answer_at"] or "", u["last_failure_at"] or ""), default=None)
+        out.append({**entry, "used_by": used, "state": latest["state"] if latest else "not_asked",
+                    "last_answer_at": latest and latest["last_answer_at"],
+                    "last_failure_at": latest and latest["last_failure_at"],
+                    "last_failure": latest and latest["last_failure"], "data_until": latest and latest["data_until"]})
+    missing = [{"name": name, "entry_field": field, "used_by": told(used, name, False, None)}
+               for (field, name), used in uses.items() if (field, name) not in seen]
+    return {"sources": out, "missing": missing}

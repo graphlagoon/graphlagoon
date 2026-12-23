@@ -571,6 +571,12 @@ async def run_showcase(api: str, log=print) -> dict[str, Any]:
                                    "Give the node's id; ask for fewer months to keep it short.",
                     "table_provider": {"name": "demo-activity", "params": {"months": 6},
                                        "runtime_params": ["node", "months", "channel"]},
+                }, {
+                    # Fed by a topic, through a table: it says until when its data goes, and is
+                    # late on purpose (3 h behind a promise of 1 h).
+                    "name": "card_declines",
+                    "label": "Demo · Card declines",
+                    "table_provider": {"name": "demo-declines", "params": {}, "runtime_params": ["party", "days"]},
                 }],
                 # A table from that source: right-click a node.
                 context_menu_actions=[{

@@ -19,6 +19,8 @@ from graphlagoon.models.schemas import (
     MenuActionTableRequest,
     MenuActionTableResponse,
     TableSourceRequest,
+    SourceTryRequest,
+    SourceTryResponse,
     GraphContextCreate,
     GraphContextUpdate,
     GraphContextResponse,
@@ -523,6 +525,33 @@ async def create_graph_context(
         )
         await _audit_context_write(user_email, AuditAction.CONTEXT_CREATE, context, None)
         return context_to_response(context, user_email)
+
+
+@router.get("/search")
+async def search_graph_contexts(
+    request: Request,
+    q: str = Query(..., min_length=1, max_length=200),
+    context_id: Optional[UUID] = Query(default=None, description="Look in this context only"),
+):
+    """What an agent's ``list_contexts(q)`` finds: the contexts you can read whose text,
+    or whose sources (what they answer and return), have the words of ``q``. Each with
+    ``matched_sources`` and, per source, the call that asks it. ``partial``: no context
+    has every word, these have the most."""
+    from graphlagoon.services import context_catalog
+
+    user_email = get_current_user(request)
+    readable = await accessible_contexts(user_email)
+    if context_id is not None:
+        readable = [c for c in readable if c.id == context_id]
+    found, partial = context_catalog.search(readable, q)
+    return {
+        "contexts": [
+            {**context_catalog.summary(context), "matched_sources": await context_catalog.matched_sources(context, entries)}
+            for context, entries in found[:50]
+        ],
+        "total": len(found),
+        "partial": partial,
+    }
 
 
 @router.get("/{context_id}", response_model=GraphContextResponse)
@@ -1140,6 +1169,54 @@ async def run_table_source(
         )
 
 
+@router.post("/{context_id}/sources/try", response_model=SourceTryResponse)
+async def try_source(
+    context_id: UUID,
+    body: SourceTryRequest,
+    request: Request,
+    warehouse: WarehouseClient = Depends(get_warehouse),
+):
+    """One question to a source, to see what it answers. ``source`` is the name of one
+    the context has (whoever can read the context may ask), or a whole entry not saved
+    yet: the same checks as saving it, and nothing is kept; that needs write access and
+    the "Create graph contexts" permission. ``target`` is the node or edge to ask about."""
+    from types import SimpleNamespace
+
+    from graphlagoon.middleware.auth import ACCESS_TOKEN_HEADER, get_current_actor
+    from graphlagoon.services import context_catalog
+    from graphlagoon.utils.context_access import get_context_with_access
+
+    user_email = get_current_user(request)
+    context = await get_context_with_access(context_id, user_email)
+    asked, name = context, body.source
+    if not isinstance(body.source, str):
+        if not can_write(context.owner_email, context.shares, user_email):
+            raise HTTPException(status_code=403, detail="No write access")
+        await require_permission("context.create")(request)
+        entry = body.source.model_dump()
+        name = entry["name"]
+        others = [t for t in context.enrichment_tables or [] if t.get("name") != name]
+        await _check_enrichment_tables(request, [*others, entry], others, context)
+        asked = SimpleNamespace(
+            **{k: getattr(context, k, None) for k in (
+                "id", "title", "description", "tags", "owner_email", "datasource_type", "datasource_name",
+                "edge_table_name", "node_table_name", "edge_structure", "node_structure", "node_types",
+                "relationship_types", "node_properties", "edge_properties", "identity_keys", "edge_semantics")},
+            enrichment_tables=[*others, entry], trial=True,
+        )
+    if get_current_actor():
+        await audit.record(user_email, AuditAction.AGENT_READ, resource_type="graph_context", resource_id=context.id,
+                           metadata={"tool": "sources/try", "source": name})
+    try:
+        return await context_catalog.try_source(
+            warehouse, asked, user_email, name, body.parameters,
+            body.target.model_dump(exclude_none=True) if body.target else None,
+            request.headers.get(ACCESS_TOKEN_HEADER, "").strip() or None)
+    except context_catalog.CatalogError as e:
+        raise HTTPException(
+            status_code=e.status, detail={"error": {"code": e.code, "message": e.message, "details": {}}})
+
+
 @router.get("/{context_id}/catalog")
 async def get_context_catalog(
     context_id: UUID,
@@ -1158,7 +1235,7 @@ async def get_context_catalog(
 
     user_email = get_current_user(request)
     context = await get_context_with_access(context_id, user_email)
-    out = context_catalog.catalog(context)
+    out = await context_catalog.catalog(context)
     if tables:
         try:
             described = await context_catalog.table_columns(warehouse, context, tables)

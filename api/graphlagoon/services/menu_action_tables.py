@@ -532,6 +532,7 @@ async def run_provider(
         TableProviderRequest,
         TableProviderResult,
     )
+    from graphlagoon.services import source_status
 
     entry = find_source(context, action)
     provider = find_provider(context, entry, target)
@@ -553,6 +554,7 @@ async def run_provider(
         "truncated": False,
         "error": None,
         "duration_ms": None,
+        "data_until": None,
     }
     if problems:
         return result
@@ -569,7 +571,8 @@ async def run_provider(
         except TimeoutError as e:  # the provider's own timeout is a failure, not ours
             raise RuntimeError("the provider raised TimeoutError") from e
 
-    def failed(code: str, message: str) -> dict:
+    async def failed(code: str, message: str) -> dict:
+        await source_status.record(context, entry["name"], provider.name, error=code)
         result.update(status="failed", error={"code": code, "message": message},
                       duration_ms=round((time.perf_counter() - t0) * 1000, 1))
         return result
@@ -579,16 +582,16 @@ async def run_provider(
     try:
         answer = await asyncio.wait_for(call(), provider.timeout_seconds)
     except asyncio.TimeoutError:
-        return failed("TABLE_PROVIDER_TIMEOUT", f"The provider took longer than {provider.timeout_seconds:g}s")
+        return await failed("TABLE_PROVIDER_TIMEOUT", f"The provider took longer than {provider.timeout_seconds:g}s")
     except TableProviderError as e:
-        return failed("TABLE_PROVIDER_FAILED", str(e) or "The provider failed")
+        return await failed("TABLE_PROVIDER_FAILED", str(e) or "The provider failed")
     except Exception:  # never leak the provider's internals
         log.exception("Table provider '%s' failed", provider.name)
-        return failed("TABLE_PROVIDER_FAILED", "The provider failed")
+        return await failed("TABLE_PROVIDER_FAILED", "The provider failed")
     if not isinstance(answer, TableProviderResult) or not isinstance(answer.rows, list):
         log.error("Table provider '%s' returned %s, not a TableProviderResult",
                   provider.name, type(answer).__name__)
-        return failed("TABLE_PROVIDER_FAILED", "The provider failed")
+        return await failed("TABLE_PROVIDER_FAILED", "The provider failed")
     columns = [str(c) for c in answer.columns]
     rows = _rows(columns, answer.rows, row_limit)
     result.update(
@@ -599,6 +602,10 @@ async def run_provider(
         truncated=bool(answer.truncated or len(answer.rows) > row_limit),
         duration_ms=round((time.perf_counter() - t0) * 1000, 1),
     )
+    until = source_status.as_utc(answer.data_until)
+    result["data_until"] = until.isoformat(timespec="seconds") if until else None
+    await source_status.record(context, entry["name"], provider.name, data_until=until,
+                               duration_ms=result["duration_ms"])
     return result
 
 

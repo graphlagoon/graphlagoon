@@ -530,6 +530,16 @@ async def revoke_any_agent_token(
     return {"status": "revoked"}
 
 
+@router.get("/sources")
+async def list_sources():
+    """Every source registered on this server (table and enrichment providers), where it
+    reads from, the contexts that added it and how their last question to it went. And
+    the names contexts still ask for that are not registered any more."""
+    from graphlagoon.services import context_catalog
+
+    return await context_catalog.server_sources()
+
+
 @router.get("/oauth-clients", dependencies=[Depends(require_agents_enabled)])
 async def list_oauth_clients():
     """MCP clients registered through DCR (CIMD clients are fetched, never stored)."""

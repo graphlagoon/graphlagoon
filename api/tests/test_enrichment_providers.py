@@ -144,7 +144,7 @@ def test_public_config_lists_copy_and_targets_only(env):
     config = asyncio.run(build_public_config(OWNER))
     assert config["enrichment_providers"] == [
         {"name": "kyc-demo", "label": "KYC (demo)", "description": "Lakebase KYC", "targets": ["nodes"],
-         "params": [], "columns": []}
+         "params": [], "columns": [], "origin": None}
     ]
 
 
