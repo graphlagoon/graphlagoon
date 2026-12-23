@@ -23,7 +23,7 @@ every embedder gets wrong.
 ```python
 from graphlagoon import (
     create_app, create_mountable_app, create_api_router,
-    create_frontend_router, add_mount_redirect,
+    create_frontend_router, add_mount_redirect, add_mcp_oauth_routes,
     configure_auth, get_oauth_service,
     register_similarity_endpoint, register_rest_connection,
     register_precomputed_graph_provider, volume_provider,
@@ -112,6 +112,12 @@ work. It must be called **before** `app.mount(...)`.
 `AuthMiddleware` on the app it returns (agent tokens, the sign-in session and
 `auth_mode=databricks` live there). Pass `install_auth_middleware=False` only
 when your host installs `AuthMiddleware` itself — see the next section.
+
+**With MCP over OAuth** (`mcp_oauth_enabled`), also call
+`add_mcp_oauth_routes(app, "/graphlagoon")` before mounting: it serves the
+OAuth discovery documents at the host's root, where some MCP clients look
+first. It does nothing while OAuth is off. See
+[MCP over OAuth](./agents-mcp-oauth.md#mounted-inside-your-own-app).
 
 ## Authentication: `configure_auth` and `UserProvider`
 

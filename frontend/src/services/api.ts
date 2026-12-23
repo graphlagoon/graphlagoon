@@ -39,6 +39,8 @@ import type {
   AdminPermissionUpdate,
   AdminUserPage,
   AgentToken,
+  OAuthClient,
+  OAuthConsentRequest,
   AuditPage,
   ClearEnvironmentResponse,
   OrgLibraryDoc,
@@ -148,6 +150,8 @@ declare global {
       table_providers?: import('@/types/graph').TableProviderInfo[];
       /** Personal agent tokens (GRAPH_LAGOON_AGENTS_ENABLED). */
       agents_enabled?: boolean;
+      /** MCP clients may connect with OAuth instead of a pasted token (GRAPH_LAGOON_MCP_OAUTH_ENABLED). */
+      mcp_oauth_enabled?: boolean;
       /** Upload ceiling for case files, in bytes (413 above it). */
       investigation_file_max_bytes?: number;
       /** Scripts in a case's HTML items (GRAPH_LAGOON_INVESTIGATION_HTML_SCRIPTS); see utils/htmlSandbox. */
@@ -1111,6 +1115,19 @@ class ApiService {
     await this.client.delete(`/api/agent-tokens/${tokenId}`);
   }
 
+  // MCP over OAuth: the consent page (OAuthConsentView) answers a client's request.
+  async getOAuthRequest(requestId: string): Promise<OAuthConsentRequest> {
+    const response = await this.client.get(`/api/oauth/requests/${encodeURIComponent(requestId)}`);
+    return response.data;
+  }
+
+  async answerOAuthRequest(requestId: string, approve: boolean): Promise<{ redirect_to: string }> {
+    const response = await this.client.post(
+      `/api/oauth/requests/${encodeURIComponent(requestId)}/${approve ? 'approve' : 'deny'}`,
+    );
+    return response.data;
+  }
+
   // Org library and case types (05 §6, 06 §1): read by everyone, written in the admin area.
   /** What writing case types and library docs needs (schema, placeholders, operators, tools). */
   async getOrgAuthoring(): Promise<OrgAuthoring> {
@@ -1207,6 +1224,16 @@ class ApiService {
 
   async revokeAgentTokenAsAdmin(tokenId: string): Promise<void> {
     await this.client.delete(`/api/admin/agent-tokens/${tokenId}`);
+  }
+
+  /** MCP clients registered through DCR (only when MCP over OAuth is on). */
+  async getAdminOAuthClients(): Promise<OAuthClient[]> {
+    const response = await this.client.get('/api/admin/oauth-clients');
+    return response.data;
+  }
+
+  async deleteAdminOAuthClient(clientId: string): Promise<void> {
+    await this.client.delete(`/api/admin/oauth-clients/${encodeURIComponent(clientId)}`);
   }
 
   async getAuditLog(

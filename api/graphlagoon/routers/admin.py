@@ -529,6 +529,30 @@ async def revoke_any_agent_token(
     return {"status": "revoked"}
 
 
+@router.get("/oauth-clients", dependencies=[Depends(require_agents_enabled)])
+async def list_oauth_clients():
+    """MCP clients registered through DCR (CIMD clients are fetched, never stored)."""
+    from graphlagoon.services import mcp_oauth
+
+    return await mcp_oauth.list_clients()
+
+
+@router.delete("/oauth-clients/{client_id}", dependencies=[Depends(require_agents_enabled)])
+async def delete_oauth_client(client_id: str, admin_email: str = Depends(require_superuser)):
+    """Remove a DCR client; every connection it holds is revoked."""
+    from graphlagoon.services import mcp_oauth
+
+    if not await mcp_oauth.delete_client(client_id):
+        raise _error(404, "OAUTH_CLIENT_NOT_FOUND", f"OAuth client '{client_id}' not found")
+    await audit.record(
+        admin_email,
+        AuditAction.OAUTH_CLIENT_DELETE,
+        resource_type="oauth_client",
+        metadata={"client_id": client_id},
+    )
+    return {"status": "deleted"}
+
+
 # ---------------------------------------------------------------------------
 # Org library and case types (05 §6, 06 §1): what agents read as org://
 # resources and every case is built from. Everyone reads them through

@@ -522,6 +522,13 @@ commands, scopes and the Claude Code flow: [AI Agents (MCP)](./agents-mcp.md).
 | `GRAPH_LAGOON_API_DOCS_ENABLED` | *(dev mode)* | Serve the OpenAPI spec and Swagger UI at `{prefix}/docs`, `{prefix}/redoc` and `{prefix}/openapi.json`, behind the same login as the API. Unset: on in dev mode, off otherwise. The spec is also published with these docs ([REST API](./rest-api.md)). |
 | `GRAPH_LAGOON_AGENT_IMAGE_MAX_BYTES` | `2000000` | PNG, JPEG, GIF and WebP items up to this size reach an agent as MCP image content in `read_item` (multimodal models look at them); `0` = never. Other binaries never reach agents. |
 | `GRAPH_LAGOON_AGENT_UPLOAD_MAX_BYTES` | `10485760` | Largest file (decoded) an agent may add in one `upload_file` call, including text sent inline; bigger files go to the REST upload route. Capped by `GRAPH_LAGOON_INVESTIGATION_FILE_MAX_BYTES`. |
+| `GRAPH_LAGOON_MCP_OAUTH_ENABLED` | `false` | MCP clients connect with OAuth (the person clicks *Allow* in the browser) instead of a pasted token: [MCP over OAuth](./agents-mcp-oauth.md). |
+| `GRAPH_LAGOON_MCP_OAUTH_ISSUER_URL` | *(dev: `http://localhost:{port}/graphlagoon`)* | Public URL of the app including its mount prefix; tokens are issued for `{issuer}/mcp`. HTTPS outside dev mode, or the app does not start. |
+| `GRAPH_LAGOON_MCP_OAUTH_CIMD_ENABLED` | `true` | Accept clients identified by a metadata document at an HTTPS URL (CIMD). |
+| `GRAPH_LAGOON_MCP_OAUTH_DCR_ENABLED` | `true` | Accept clients that register themselves with `POST /register` (DCR, RFC 7591). |
+| `GRAPH_LAGOON_MCP_OAUTH_REDIRECT_HOSTS` | `localhost,127.0.0.1` | Hosts a client may be sent back to after consent, any port; `http` only for loopback. Add the hosts of web clients you allow (e.g. `claude.ai`). |
+| `GRAPH_LAGOON_MCP_OAUTH_ACCESS_TOKEN_MINUTES` | `60` | Lifetime of an OAuth access token; the client renews it with its refresh token. |
+| `GRAPH_LAGOON_MCP_OAUTH_REFRESH_DAYS` | `30` | Lifetime of an OAuth connection, capped by `GRAPH_LAGOON_AGENT_TOKEN_MAX_DAYS`. |
 
 With `GRAPH_LAGOON_AUTH_MODE=databricks` a token is bound to its owner's
 login: used under someone else's Databricks identity it answers

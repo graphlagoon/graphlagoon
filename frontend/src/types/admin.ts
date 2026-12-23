@@ -235,6 +235,28 @@ export interface AgentToken {
   /** Last request with the token (bumped at most once a minute). */
   last_used_at?: string | null;
   active: boolean;
+  /** "manual" (minted on the Agents page) or "oauth" (a client approved on the consent page). */
+  kind?: 'manual' | 'oauth';
+  client_id?: string | null;
+}
+
+/** A pending MCP-over-OAuth request, as the consent page shows it. */
+export interface OAuthConsentRequest {
+  client_label: string;
+  client_id: string;
+  /** "cimd": identified by metadata it publishes at an HTTPS URL; "dcr": registered itself, unverified. */
+  registration: 'cimd' | 'dcr';
+  /** Where the answer is sent (host:port of the client's redirect URI). */
+  redirect_host: string;
+  expires_at: string;
+}
+
+/** An MCP client that registered itself through DCR (admin area). */
+export interface OAuthClient {
+  client_id: string;
+  client_name: string | null;
+  redirect_uris: string[];
+  created_at: string | null;
 }
 
 // --- Org library (05 §6; superusers write, everyone reads) ---

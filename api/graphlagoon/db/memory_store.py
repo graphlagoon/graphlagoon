@@ -294,6 +294,24 @@ class MemoryAgentToken:
     created_at: datetime = field(default_factory=datetime.now)
     revoked_at: Optional[datetime] = None
     last_used_at: Optional[datetime] = None
+    kind: str = "manual"
+    client_id: Optional[str] = None
+    resource: Optional[str] = None
+    refresh_hash: Optional[str] = None
+    access_expires_at: Optional[datetime] = None
+
+
+@dataclass
+class MemoryOAuthGrant:
+    """In-memory twin of db.models.OAuthGrant (single process only)."""
+
+    id: str
+    kind: str
+    client_id: str
+    data: Dict[str, Any]
+    expires_at: datetime
+    browser_hash: Optional[str] = None
+    owner_email: Optional[str] = None
 
 
 @dataclass
@@ -349,6 +367,8 @@ class InMemoryStore:
         self.case_types: Dict[str, MemoryCaseType] = {}
         self.org_library: Dict[str, MemoryOrgLibrary] = {}
         self.agent_tokens: Dict[UUID, MemoryAgentToken] = {}
+        self.oauth_clients: Dict[str, Dict[str, Any]] = {}  # client_id -> info JSON
+        self.oauth_grants: Dict[str, MemoryOAuthGrant] = {}
         # token id -> monotonic timestamps of its requests in the last minute (rate limit)
         self.agent_request_times: Dict[UUID, Deque[float]] = {}
         # Audit trail, newest last. Bounded so a long-running dev server
@@ -975,6 +995,8 @@ class InMemoryStore:
         for table in INVESTIGATION_CHILDREN:
             getattr(self, table).clear()
         self.agent_tokens.clear()
+        self.oauth_clients.clear()
+        self.oauth_grants.clear()
         self.agent_request_times.clear()
         self.case_types.clear()
         self.org_library.clear()

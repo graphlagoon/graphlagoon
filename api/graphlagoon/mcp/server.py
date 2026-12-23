@@ -263,6 +263,26 @@ def teach_argument_errors(server) -> None:
     manager.call_tool = call_tool
 
 
+AUTHOR_ONLY_TOOLS = frozenset({"apply_config"})
+
+
+def hide_tools_out_of_scope(server) -> None:
+    """``tools/list`` shows only what this token may call: the author-only
+    tools stay hidden from any token without the author scope (the call is
+    refused anyway; listing it would only invite a wasted call)."""
+    manager = server._tool_manager
+    inner = manager.list_tools
+
+    def list_tools():
+        tools = inner()
+        actor = auth.get_current_actor()
+        if actor is None or actor.get("scope") == "author":
+            return tools
+        return [t for t in tools if t.name not in AUTHOR_ONLY_TOOLS]
+
+    manager.list_tools = list_tools
+
+
 def _as_request(user: str):
     """What a router handler reads the caller from, for handlers the tools reuse."""
     from types import SimpleNamespace
@@ -2253,6 +2273,7 @@ def build_server():
         return org_library.render(doc["body"], investigation_id)
 
     teach_argument_errors(server)
+    hide_tools_out_of_scope(server)
     return server
 
 
@@ -2274,13 +2295,15 @@ class _AgentEndpoint:
         if getattr(request.state, "actor", None) is None:
             raw = auth._bearer_agent_token(request)
             if raw is None:
-                error = auth._error(401, "AGENT_TOKEN_REQUIRED", "MCP needs an agent token (Bearer glt_…).")
+                error = auth.mcp_token_required()
             else:
                 actor, error = await auth.authenticate_agent(raw)
                 if error is None:
+                    error = auth.oauth_audience_error(actor, on_mcp=True)
+                if error is None:
                     error = await auth.bind_agent_to_proxy_identity(request, actor)
             if error is not None:
-                return await error(scope, receive, send)
+                return await auth.with_mcp_challenge(error)(scope, receive, send)
             request.state.actor = actor
             request.state.user_email = actor["owner_email"]
         await self.manager.handle_request(scope, receive, send)
@@ -2289,7 +2312,8 @@ class _AgentEndpoint:
 def mount_mcp(app, prefix: str = "", settings=None) -> None:
     """Add ``{prefix}/mcp`` to ``app`` when agents are enabled and the ``mcp``
     extra is installed; enter ``mcp_lifespan(app)`` in the app's lifespan."""
-    if not (settings or get_settings()).agents_enabled:
+    settings = settings or get_settings()
+    if not settings.agents_enabled:
         return
     try:
         from mcp.server.transport_security import TransportSecuritySettings
@@ -2311,6 +2335,190 @@ def mount_mcp(app, prefix: str = "", settings=None) -> None:
         include_in_schema=False,
     )
     app.state.mcp_session_manager = server.session_manager
+    if settings.mcp_oauth_enabled:
+        mount_mcp_oauth(app, prefix, settings)
+
+
+class _RegisterThrottle:
+    """Wraps ``/register`` (DCR, unauthenticated by design): at most
+    ``REGISTER_PER_HOUR`` registrations per client address and process, so
+    nobody can grow ``oauth_clients`` without limit."""
+
+    REGISTER_PER_HOUR = 20
+
+    def __init__(self, app):
+        self.app = app
+        self.seen: dict[str, list[float]] = {}
+
+    async def __call__(self, scope, receive, send):
+        import time
+
+        from starlette.responses import JSONResponse
+
+        if scope.get("method") == "POST":
+            ip = (scope.get("client") or ("?", 0))[0]
+            now = time.time()
+            recent = [t for t in self.seen.get(ip, []) if now - t < 3600]
+            if len(recent) >= self.REGISTER_PER_HOUR:
+                response = JSONResponse(
+                    {"error": "slow_down", "error_description": "Too many registrations from this address."},
+                    status_code=429,
+                )
+                return await response(scope, receive, send)
+            recent.append(now)
+            self.seen[ip] = recent
+            if len(self.seen) > 10_000:
+                self.seen = {k: v for k, v in self.seen.items() if now - v[-1] < 3600}
+        await self.app(scope, receive, send)
+
+
+class _BrowserBinding:
+    """Wraps ``/authorize``: the pending request is bound to this browser by a
+    cookie nonce (services/mcp_oauth.current_browser_hash), so only the person
+    in the browser that started the flow can approve it."""
+
+    def __init__(self, app, cookie_path: str, secure: bool):
+        self.app = app
+        self.cookie_path = cookie_path or "/"
+        self.secure = secure
+
+    async def __call__(self, scope, receive, send):
+        import hashlib
+        import secrets
+
+        from graphlagoon.services import mcp_oauth
+
+        nonce = Request(scope).cookies.get(mcp_oauth.BROWSER_COOKIE) or secrets.token_urlsafe(24)
+        cookie = (
+            f"{mcp_oauth.BROWSER_COOKIE}={nonce}; Path={self.cookie_path}; HttpOnly; SameSite=Lax; Max-Age=86400"
+            + ("; Secure" if self.secure else "")
+        )
+
+        async def send_with_cookie(message):
+            if message["type"] == "http.response.start":
+                message = {**message, "headers": [*message.get("headers", []), (b"set-cookie", cookie.encode())]}
+            await send(message)
+
+        reset = mcp_oauth.current_browser_hash.set(hashlib.sha256(nonce.encode()).hexdigest())
+        try:
+            await self.app(scope, receive, send_with_cookie)
+        finally:
+            mcp_oauth.current_browser_hash.reset(reset)
+
+
+def oauth_documents(settings) -> dict[str, dict]:
+    """The discovery documents: authorization-server metadata (RFC 8414) and
+    protected-resource metadata (RFC 9728), as JSON."""
+    from mcp.server.auth.routes import build_metadata
+    from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
+    from mcp.shared.auth import ProtectedResourceMetadata
+    from pydantic import AnyHttpUrl
+
+    from graphlagoon.services import mcp_oauth
+
+    issuer = AnyHttpUrl(mcp_oauth.issuer_url(settings))
+    metadata = build_metadata(
+        issuer,
+        None,
+        ClientRegistrationOptions(enabled=settings.mcp_oauth_dcr_enabled),
+        RevocationOptions(enabled=True),
+    )
+    metadata.scopes_supported = [mcp_oauth.SCOPE]
+    metadata.client_id_metadata_document_supported = settings.mcp_oauth_cimd_enabled
+    metadata.authorization_response_iss_parameter_supported = True
+    # Public clients (every CIMD client, most DCR ones) authenticate with PKCE only.
+    methods = ["none", "client_secret_post", "client_secret_basic"]
+    metadata.token_endpoint_auth_methods_supported = methods
+    metadata.revocation_endpoint_auth_methods_supported = methods
+    resource = ProtectedResourceMetadata(
+        resource=AnyHttpUrl(mcp_oauth.mcp_resource_url(settings)),
+        authorization_servers=[issuer],
+        scopes_supported=[mcp_oauth.SCOPE],
+        bearer_methods_supported=["header"],
+        resource_name="Graph Lagoon",
+    )
+    return {
+        "authorization_server": metadata.model_dump(mode="json", exclude_none=True),
+        "protected_resource": resource.model_dump(mode="json", exclude_none=True),
+    }
+
+
+def _json_route(doc: dict):
+    from mcp.server.auth.routes import cors_middleware
+    from starlette.responses import JSONResponse
+
+    async def handler(request):
+        return JSONResponse(doc, headers={"Cache-Control": "public, max-age=3600"})
+
+    return cors_middleware(handler, ["GET", "OPTIONS"])
+
+
+def add_mcp_oauth_routes(app, mount_path: str, settings=None) -> None:
+    """For a host that mounts graphlagoon at ``mount_path``: serve the two
+    discovery documents at the host's root, where strict clients look first
+    (``/.well-known/oauth-protected-resource{mount}/mcp`` and
+    ``/.well-known/oauth-authorization-server{mount}``). Clients that follow
+    the ``WWW-Authenticate`` challenge find them under the mount already."""
+    settings = settings or get_settings()
+    if not (settings.agents_enabled and settings.mcp_oauth_enabled):
+        return
+    mount = "/" + mount_path.strip("/") if mount_path.strip("/") else ""
+    docs = oauth_documents(settings)
+    for path, doc in (
+        (f"/.well-known/oauth-protected-resource{mount}{MCP_PATH}", docs["protected_resource"]),
+        (f"/.well-known/oauth-authorization-server{mount}", docs["authorization_server"]),
+    ):
+        app.router.add_route(path, _json_route(doc), methods=["GET", "OPTIONS"], include_in_schema=False)
+
+
+def mount_mcp_oauth(app, prefix: str, settings) -> None:
+    """The OAuth endpoints next to ``{prefix}/mcp``: authorize, token, register
+    (when DCR is on), revoke, and the discovery documents."""
+    from mcp.server.auth.routes import create_auth_routes
+    from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
+    from pydantic import AnyHttpUrl
+    from urllib.parse import urlparse
+
+    from graphlagoon.services import mcp_oauth
+
+    mcp_oauth.validate_issuer(settings)
+    base = prefix.rstrip("/")
+    issuer = mcp_oauth.issuer_url(settings)
+    provider = mcp_oauth.GraphlagoonOAuthProvider()
+    routes = create_auth_routes(
+        provider,
+        AnyHttpUrl(issuer),
+        client_registration_options=ClientRegistrationOptions(
+            enabled=settings.mcp_oauth_dcr_enabled,
+            valid_scopes=[mcp_oauth.SCOPE],
+            default_scopes=[mcp_oauth.SCOPE],
+        ),
+        revocation_options=RevocationOptions(enabled=True),
+    )
+    parsed = urlparse(issuer)
+    for route in routes:
+        if route.path.startswith("/.well-known/"):
+            continue  # served below, with the CIMD and iss flags
+        endpoint = route.app
+        if route.path == "/revoke":
+            from mcp.server.auth.routes import cors_middleware
+
+            endpoint = cors_middleware(provider.revoke_endpoint, ["POST", "OPTIONS"])
+        if route.path == "/register":
+            endpoint = _RegisterThrottle(endpoint)
+        if route.path == "/authorize":
+            endpoint = _BrowserBinding(endpoint, parsed.path or "/", parsed.scheme == "https")
+        app.router.add_route(f"{base}{route.path}", endpoint, methods=list(route.methods), include_in_schema=False)
+    docs = oauth_documents(settings)
+    for path, doc in (
+        ("/.well-known/oauth-authorization-server", docs["authorization_server"]),
+        ("/.well-known/openid-configuration", docs["authorization_server"]),
+        ("/.well-known/oauth-protected-resource", docs["protected_resource"]),
+        (f"/.well-known/oauth-protected-resource{MCP_PATH}", docs["protected_resource"]),
+    ):
+        app.router.add_route(f"{base}{path}", _json_route(doc), methods=["GET", "OPTIONS"], include_in_schema=False)
+    if base:  # this app is the root (standalone): the root-level documents too
+        add_mcp_oauth_routes(app, base, settings)
 
 
 def mcp_lifespan(app):

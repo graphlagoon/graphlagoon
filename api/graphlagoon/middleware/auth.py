@@ -388,6 +388,59 @@ async def bind_agent_to_proxy_identity(request: Request, actor: dict) -> Optiona
     return None
 
 
+# The OAuth endpoints MCP clients call before anyone is signed in
+# (mcp/server.py::mount_mcp_oauth), under whatever prefix the app is mounted at.
+OAUTH_PUBLIC_ENDINGS = ("/authorize", "/token", "/register", "/revoke")
+
+
+OAUTH_DISCOVERY_DOCS = ("oauth-protected-resource", "oauth-authorization-server", "openid-configuration")
+
+
+def is_oauth_public_path(path: str) -> bool:
+    """The OAuth endpoints and discovery documents, never an API route: every
+    API path contains ``/api/``, so a crafted ``/api/…/.well-known/…`` or
+    ``/api/…/token`` still goes through authentication."""
+    if not get_settings().mcp_oauth_enabled or "/api/" in path:
+        return False
+    path = path.rstrip("/")
+    if "/.well-known/" in path:
+        return path.split("/.well-known/", 1)[1].split("/", 1)[0] in OAUTH_DISCOVERY_DOCS
+    return path.endswith(OAUTH_PUBLIC_ENDINGS)
+
+
+def is_mcp_path(path: str) -> bool:
+    """The MCP endpoint, not an API route whose last segment is "mcp"."""
+    return "/api/" not in path and "/.well-known/" not in path and path.rstrip("/").endswith("/mcp")
+
+
+def mcp_token_required() -> JSONResponse:
+    return _error(401, "AGENT_TOKEN_REQUIRED", "MCP needs an agent token (Bearer glt_…) or an OAuth sign-in.")
+
+
+def with_mcp_challenge(response: JSONResponse) -> JSONResponse:
+    """A 401 from /mcp tells an OAuth client where to start (RFC 9728 §5.1)."""
+    if response.status_code == 401 and get_settings().mcp_oauth_enabled:
+        from graphlagoon.services.mcp_oauth import SCOPE, resource_metadata_url
+
+        response.headers["WWW-Authenticate"] = (
+            f'Bearer resource_metadata="{resource_metadata_url()}", scope="{SCOPE}"'
+        )
+    return response
+
+
+def oauth_audience_error(actor: dict, on_mcp: bool) -> Optional[JSONResponse]:
+    """An OAuth token works on this server's /mcp only (RFC 8707 audience)."""
+    if actor.get("token_kind") != "oauth":
+        return None
+    if not on_mcp:
+        return _error(403, "AGENT_FORBIDDEN", "A token from an OAuth connection works on MCP only.")
+    from graphlagoon.services.mcp_oauth import _same_resource, mcp_resource_url
+
+    if not actor.get("resource") or not _same_resource(actor["resource"], mcp_resource_url()):
+        return _error(401, "INVALID_AGENT_TOKEN", "This token was issued for another server.")
+    return None
+
+
 def is_page_request(request: Request) -> bool:
     """A browser asking for the SPA (not the API, not MCP): in
     ``auth_mode=databricks`` it is served without identity so the sign-in
@@ -496,6 +549,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if getattr(request.state, "user_email", None):
             return await call_next(request)
 
+        # OAuth discovery, authorize, token, register, revoke: no identity yet.
+        if is_oauth_public_path(request.url.path):
+            return await call_next(request)
+
         settings = get_settings()
         _current_actor.set(None)
         _current_idp.set(None)
@@ -505,7 +562,12 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # owner, and every write must say so.
         raw_token = _bearer_agent_token(request)
         if raw_token is not None:
-            return await self._dispatch_agent(request, call_next, raw_token)
+            response = await self._dispatch_agent(request, call_next, raw_token)
+            if is_mcp_path(request.url.path) and isinstance(response, JSONResponse):
+                return with_mcp_challenge(response)
+            return response
+        if is_mcp_path(request.url.path) and settings.mcp_oauth_enabled:
+            return with_mcp_challenge(mcp_token_required())
 
         # The sign-in itself needs no identity (people only: an agent token
         # was already answered above).
@@ -583,6 +645,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
     async def _dispatch_agent(self, request: Request, call_next, raw_token: str):
         actor, error = await authenticate_agent(raw_token)
         if error is None:
+            error = oauth_audience_error(actor, on_mcp=is_mcp_path(request.url.path))
+        if error is None:
             error = await bind_agent_to_proxy_identity(request, actor)
         if error is not None:
             return error
@@ -647,6 +711,8 @@ async def authenticate_agent(raw_token: str):
         "owner_email": token["owner_email"],
         "scope": token["scope"],
         "investigation_ids": token["investigation_ids"],
+        "token_kind": token.get("kind", "manual"),  # "kind" above is the actor's: always "agent"
+        "resource": token.get("resource"),
     }
     return actor, None
 

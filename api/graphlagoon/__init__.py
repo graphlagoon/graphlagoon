@@ -148,6 +148,7 @@ from graphlagoon.services.databricks_oauth import (
     get_oauth_service,
 )
 from graphlagoon.middleware.auth import ExternalIdentity, UserProvider, configure_auth
+from graphlagoon.mcp.server import add_mcp_oauth_routes
 from graphlagoon.similarity import (
     SimilarityEndpointSpec,
     SimilarityEndpointParam,
@@ -195,6 +196,7 @@ __all__ = [
     "create_frontend_router",
     "create_mountable_app",
     "add_mount_redirect",
+    "add_mcp_oauth_routes",
     "Settings",
     "get_settings",
     "HeaderProvider",
