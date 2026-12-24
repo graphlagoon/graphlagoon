@@ -189,6 +189,20 @@ Click a context's name to open it.
 | **What agents see** | The search an AI agent runs, and what it gets |
 | **Settings** | How the tables are read, what [cases](./investigations.md) need, how the graph opens |
 
+#### Settings
+
+![Settings: how the tables are read, what cases use, and how the graph opens](/screenshots/getting-started-context-settings.png)
+
+| Part | What you set |
+|---|---|
+| **How the tables are read** | The columns that hold each edge's two ends, the types and the ids. **Check schema** compares the columns kept here with the tables now |
+| **For cases** | How to recognise the same person or thing in other contexts ([identity keys](./investigations.md#identity-keys)), and which edge properties are the amount and the time, to follow the money |
+| **How it opens** | The [look](./style-presets.md) and the behaviors the graph starts with |
+
+**Edit** opens that part only, and saves only what you changed:
+
+![Editing the For cases part: an identity key, and the amount and time of an edge](/screenshots/getting-started-context-edit-cases.png)
+
 Everyone who can read the context sees this page. Changing it needs write access. The tables themselves cannot be changed:
 create another context for other tables.
 

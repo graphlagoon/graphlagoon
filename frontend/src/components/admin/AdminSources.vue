@@ -37,7 +37,7 @@ onMounted(async () => {
     <template v-else>
       <div v-for="m in data.missing" :key="m.name" class="cx-note missing" data-testid="admin-source-missing">
         <b>“{{ m.name }}” is asked for but not registered.</b>
-        Used by <template v-for="(u, i) in m.used_by" :key="u.context_id">{{ i ? ', ' : '' }}<RouterLink :to="{ name: 'context', params: { id: u.context_id }, query: { tab: 'sources' } }">{{ u.context }}</RouterLink></template>.
+        Used by <template v-for="(u, i) in m.used_by" :key="u.context_id">{{ i ? ', ' : '' }}<RouterLink :to="{ name: 'context', params: { id: u.context_id }, query: { tab: 'sources' } }" class="cx-link">{{ u.context }}</RouterLink></template>.
       </div>
       <p v-if="!data.sources.length" class="cx-card cx-muted">None yet. They are passed to <code>create_mountable_app</code> as <code>table_providers</code> and <code>enrichment_providers</code>.</p>
       <div v-else class="cx-card cx-scroll">
@@ -52,7 +52,7 @@ onMounted(async () => {
                 <td><SourceState :source="s" detail /></td>
               </tr>
               <tr v-for="u in open === keyOf(s) ? s.used_by : []" :key="u.context_id + u.source" class="use">
-                <td colspan="2"><RouterLink :to="{ name: 'context', params: { id: u.context_id }, query: { tab: 'sources' } }">{{ u.context }}</RouterLink><span class="cx-muted"> as {{ u.source }}</span></td>
+                <td colspan="2"><RouterLink :to="{ name: 'context', params: { id: u.context_id }, query: { tab: 'sources' } }" class="cx-link">{{ u.context }}</RouterLink><span class="cx-muted"> as {{ u.source }}</span></td>
                 <td class="cx-muted">{{ u.owner_email }}</td>
                 <td><SourceState :source="u" /></td>
               </tr>

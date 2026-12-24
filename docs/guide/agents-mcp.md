@@ -344,7 +344,7 @@ loses it, the token answers 403 `AGENT_PERMISSION_REVOKED`.
 | Tool | Any token | What it does |
 |---|---|---|
 | `describe_config(kind)` | yes | the JSON Schema of a `context`, `case_type` or `library_doc`, examples of the parts the schema leaves open (right-click actions, enrichments), and what applying one does |
-| `validate_config(kind, document, target?)` | yes | a dry run: the same checks a save runs (the warehouse tables included) and what would happen — create, update or draft, the fields that change, the code held for review. Nothing is written. REST: `POST /api/org/config/validate` |
+| `validate_config(kind, document, target?)` | yes | a dry run: the same checks a save runs (the warehouse tables included), a `preview` of the graph of a new context, and what would happen — create, update or draft, the fields that change, the code held for review. Nothing is written. REST: `POST /api/org/config/validate` |
 | `apply_config(kind, document, target?)` | author only | writes it, as below |
 
 What an author agent's write becomes:
@@ -372,6 +372,22 @@ What an author agent's write becomes:
 
 Every write is in the audit log: `context.create` / `context.update` with
 the agent's token, `draft.write`, and `draft.publish` by the superuser.
+
+### Setting up a context, step by step
+
+An author agent asked to *"make a context over our transfers, with the card declines source"*:
+
+1. `describe_config(kind="context")` gives the schema and `registered_sources`: what exists on the server, with its
+   parameters.
+2. `validate_config(kind="context", document={…})` writes nothing and returns a `preview`: a few real edges, the columns
+   that were read (a guess for each one the document leaves out), how often an edge's ends are nodes, and better
+   columns when it knows them. A swapped direction shows there. It is what a person sees in **New context**.
+3. `apply_config(kind="context", document={…})` creates it, private to you, with the source in `enrichment_tables`.
+4. `query_source(…)` asks the source once, to see that it answers.
+5. You open the context's page, read it, and share it.
+
+The preview needs your **Create graph contexts** permission, since it shows rows of the tables. A case-scoped token
+gets none.
 
 ### Guides: the syntax the schema leaves open
 
@@ -438,8 +454,8 @@ one: its description is where the author says so. An agent that only wants to wr
 queries and the `tables` from `describe_context` as a starting point; `graph_edges` and `graph_nodes`
 exist only inside an enrichment, so a query of its own (`query_context`, or a query item in a case) reads the
 tables directly. To read a source's values without saving them anywhere, see
-[A context as a data catalog](#a-context-as-a-data-catalog). An agent
-cannot add or change a context's enrichments: that stays with people who hold **Create graph contexts**.
+[A context as a data catalog](#a-context-as-a-data-catalog). Changing a context's sources takes
+an [author token](#configuring-the-platform), and only on a context of yours that nobody else sees.
 
 The **look** is the agent's too: `create_exploration(look=…)` and
 `edit_exploration(look=…)` take the keys of a [style preset](./style-presets.md)
@@ -469,34 +485,82 @@ creates one only to attach it to one of its cases (`investigation_id`).
 
 ## A context as a data catalog
 
-An agent does not need a case, an exploration or an id from you to read data. A
-[graph context](./getting-started.md) is a graph over some tables, plus whatever its author attached to it.
-Four tools read it, and only read:
+An agent does not need a case, an exploration or an id from you to read data. It searches the
+[contexts](./getting-started.md#the-context-s-page) you can read, and the [sources](./sources.md) each one has: an
+internal API, a topic, another database.
 
-| Step | Tool | What comes back |
-|---|---|---|
-| Find | `list_contexts(q?, limit?, offset?)` | The contexts you can read, 20 at a time with the `total`: title, description (cut at 300 characters), node and relationship types, names of the declared sources. `q` is what you want to know, in words: it also searches what the [sources](./sources.md) are called, answer and return. A context whose source matches comes first, with `matched_sources`; `partial: true` means no context has every word. |
-| Understand | `describe_context(context_id)` | The author's **description**; the node and edge tables and which columns hold the id, the type and an edge's two ends; node and relationship types; properties with their types and descriptions; every table a query may read; and the **sources** (lookups, enrichment queries, providers) with their description, parameters, where each one reads from (`origin`), how its last question went (`state`, `data_until`) and the call that asks it (`ask_with`). |
-| | `describe_context(context_id, tables=[…])` | The same, plus the warehouse's own metadata for up to 10 of those tables (the ones a query may read): column names, types and comments (the Unity Catalog column comments on Databricks). |
-| Query | `query_context(context_id, query, language)` | Rows of one read-only SQL `SELECT` or Cypher query over the context's tables, with the same rules as the Query Console: no table outside the context, nothing but reads. 200 rows by default, 5,000 at most, so aggregate in the query. |
-| Ask a source | `query_source(context_id, name, ids)` | What one declared source knows about some ids: a lookup's rows per key, or the values an enrichment query or provider would write, per node id. Nothing is written to any graph. |
-| | `query_source(context_id, name, params={…})` | Rows from a **table source** (code the deployment registered, such as a call to an internal service), asked with the parameters the context lets a caller set. With `units` when declared and, when the data is not live, `data_until` and whether it is `late`. |
+### From a question to an answer
 
-**From a question to an answer in two calls.** Each entry of `matched_sources` says what the source answers and returns, and
-carries the call, so an agent need not read the whole context first:
+> *Did account 4471 have declined payments lately?*
+
+**1. Find who answers it.** `list_contexts(q="declined payments")` takes the question's words:
 
 ```json
-{"name": "card_declines", "answers": "The last declined card payments of one party, with the reason…",
- "returns": ["at", "amount (BRL)", "reason"], "origin": "topic card.declines.v1, through a table",
- "state": "late", "data_until": "2026-12-23T11:05:00+00:00",
- "ask_with": {"tool": "query_source", "args": {"context_id": "…", "name": "card_declines",
-                                               "params": {"party": "<node id>", "days": 30}}}}
+{"contexts": [{
+  "title": "Payments 2026",
+  "matched_sources": [{
+    "name": "card_declines",
+    "answers": "The last declined payments of one party…",
+    "returns": ["at", "amount (BRL)", "reason"],
+    "origin": "topic card.declines.v1, through a table",
+    "state": "late",
+    "data_until": "2026-12-23T11:05:00+00:00",
+    "ask_with": {
+      "tool": "query_source",
+      "args": {
+        "context_id": "…",
+        "name": "card_declines",
+        "params": {"party": "<node id>", "days": 30}
+      }
+    }
+  }]
+}]}
 ```
 
-On a case, `list_entity_actions` also returns `sources`: the ones that answer about that entity with no right-click
-action written for them, their call already filled in with its id. `describe_config(kind="context")` lists
-`registered_sources`, everything a developer registered on the server, for an agent that proposes a context. The context's
-page has the same search under [What agents see](./sources.md#would-an-agent-find-it).
+**2. Ask it.** `ask_with` is the call; the agent only fills in the id. `query_source` answers:
+
+```json
+{
+  "columns": ["at", "amount", "reason"],
+  "rows": [["2026-12-22T18:40", "1200.0", "insufficient funds"]],
+  "units": {"amount": "BRL"},
+  "data_until": "2026-12-23T11:05:00+00:00",
+  "late": true
+}
+```
+
+`late` tells the agent to say so: something may have been declined since 11:05.
+
+You can run the same search on a context's page, under **What agents see**, and read the exact answer an agent gets:
+
+![The search an agent runs over a context, and the answer it receives](/screenshots/sources-agents.png)
+
+### Which tool for what
+
+| The agent wants to | Tool | Good to know |
+|---|---|---|
+| Find the data that answers a question | `list_contexts` | `q` takes words in any order, accents ignored. A context whose source matches comes first, with `matched_sources`. `partial: true`: none has every word, these have the most. 20 at a time, with the `total` |
+| Know everything a context has | `describe_context` | The author's description, tables, types, properties and every source with its parameters, state and `ask_with` |
+| Know a table's columns | `describe_context` | With `tables`: the warehouse's names, types and comments, for up to 10 tables |
+| Ask a source | `query_source` | `params` for one that answers with a table, `ids` for one that knows values per node. Nothing is saved |
+| Ask the tables anything | `query_context` | One read-only SQL `SELECT` or Cypher query. 200 rows by default, 5,000 at most: aggregate in the query |
+| Know what can be asked about an entity of a case | `list_entity_actions` | `sources` are the ones that answer about that entity, their call already filled in with its id |
+| See what a developer registered on the server | `describe_config` | With `kind="context"`: `registered_sources`: also those no context uses yet |
+| Keep a result in a case | `run_query`, `enrich_exploration` | A versioned item (after `add_item` with `kind="query"`), or values saved on the exploration |
+
+All of them only read, except the last row. Each call is audited with the agent's token.
+
+### What a source's state tells an agent
+
+| `state` | What the agent should do |
+|---|---|
+| `answered` | Ask |
+| `late` | Ask, and say until when the data goes |
+| `last_failed` | Ask: the last question failed, this one may not. If it fails too, tell the person |
+| `not_asked` | Ask: nobody has yet. It is not a warning |
+| `not_registered` | Do not ask. The server no longer has it |
+
+### What makes it work
 
 **What makes a context legible to an agent** is what its author wrote, and none of it is required: the
 context's description (the place to say what each node type is, what each relationship means *and in which
@@ -513,9 +577,6 @@ parameters fixed by the author stay fixed; an agent sets only the ones marked `o
 add no reach: each is a call a reader of the context can already make from the page (the console query, an
 enrichment's **Run**, a lookup). A provider still owes any authorization narrower than the context
 ([Python API](./python-api.md#enrichment-providers)): "declared and readable" is not row-level security.
-
-To keep a result in a case, use `add_item(kind="query")` + `run_query` (a versioned item) or `enrich_exploration` (saved
-on the exploration) instead.
 
 ## What the agent does directly, what arrives suggested, what it never does
 

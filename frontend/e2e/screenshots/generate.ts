@@ -605,6 +605,11 @@ interface Scene {
   /** Distinguishes multiple images for the same guide. */
   scene: string;
   path: string;
+  /**
+   * A page of text and forms: drawn at about the width of the guide's column and cut to this
+   * element, so it can be read there. A full window shrinks to half its size.
+   */
+  cut?: string;
   /** Interactions to run before capturing (panels, menus, waits). */
   prepare?: (page: Page) => Promise<void>;
 }
@@ -705,6 +710,7 @@ const SCENES: Scene[] = [
     // and the node column mapping is hidden.
     guide: 'triple-stores',
     scene: 'nodeless-context',
+    cut: '.cx-cols',
     path: '/contexts',
     prepare: async (page) => {
       await page.route('**/graphlagoon/api/datasets', (route) => {
@@ -756,6 +762,7 @@ const SCENES: Scene[] = [
     // The context form's Enrichments: authorized tables, a query on edges, YAML import and "Ask an AI".
     guide: 'bring-your-own-data',
     scene: 'enrichment-tables',
+    cut: '[data-testid="sources-text"]',
     path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
       await page.getByTestId('sources-as-text').click();
@@ -767,6 +774,7 @@ const SCENES: Scene[] = [
     // A provider entry in the context form: what it adds, its parameters, and what a run may change.
     guide: 'bring-your-own-data',
     scene: 'enrichment-provider',
+    cut: '[data-testid="source-setup"]',
     path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
       await page.getByTestId('source-edit-company_risk').click();
@@ -778,6 +786,7 @@ const SCENES: Scene[] = [
     // A table source in the context form: the provider under the context's own name, and what a caller may set.
     guide: 'bring-your-own-data',
     scene: 'table-source',
+    cut: '[data-testid="source-setup"]',
     path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
       await page.getByTestId('source-edit-orders').click();
@@ -789,10 +798,12 @@ const SCENES: Scene[] = [
     // What is ready on the server, found by what it answers.
     guide: 'sources',
     scene: 'add',
+    cut: '[data-testid="source-choose"]',
     path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
       await page.getByTestId('source-add').click();
-      await page.getByTestId('source-question').fill('paid');
+      await page.getByTestId('source-question').fill('payments');
+      await expect(page.getByTestId('source-pick-failed-payments')).toBeVisible();
       await page.waitForTimeout(300);
     },
   },
@@ -800,6 +811,7 @@ const SCENES: Scene[] = [
     // Setting one up with a real question beside it.
     guide: 'sources',
     scene: 'setup',
+    cut: '[data-testid="source-setup"]',
     path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
       await mockSourceTry(page);
@@ -818,6 +830,7 @@ const SCENES: Scene[] = [
     // What each source answers and how it is doing: one answered, one late, one that failed.
     guide: 'sources',
     scene: 'list',
+    cut: '[data-testid="context-sources"]',
     path: '/contexts/ctx-screenshot?tab=sources',
     prepare: async (page) => {
       await expect(page.getByTestId('source-failed_payments')).toContainText('Data is late');
@@ -828,6 +841,7 @@ const SCENES: Scene[] = [
     // The search an agent runs, and its answer.
     guide: 'sources',
     scene: 'agents',
+    cut: '[data-testid="context-agents"]',
     path: '/contexts/ctx-screenshot?tab=agents',
     prepare: async (page) => {
       await page.route('**/graphlagoon/api/graph-contexts/search?**', (route) => route.fulfill({
@@ -848,6 +862,7 @@ const SCENES: Scene[] = [
   {
     guide: 'getting-started',
     scene: 'context',
+    cut: '.cx-page',
     path: '/contexts/ctx-screenshot',
     prepare: async (page) => {
       await expect(page.getByTestId('context-attention')).toContainText('late');
@@ -855,9 +870,35 @@ const SCENES: Scene[] = [
     },
   },
   {
+    // Settings: how the tables are read, what cases use, how the graph opens.
+    guide: 'getting-started',
+    scene: 'context-settings',
+    cut: '[data-testid="context-settings"]',
+    path: '/contexts/ctx-screenshot?tab=settings',
+    prepare: async (page) => {
+      await page.getByTestId('context-settings').waitFor();
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    // One part being edited: the same person in other contexts, amount and time.
+    guide: 'getting-started',
+    scene: 'context-edit-cases',
+    cut: '[data-testid="context-settings-modal"] .modal',
+    path: '/contexts/ctx-screenshot?tab=settings',
+    prepare: async (page) => {
+      await page.getByTestId('edit-cases').click();
+      await page.getByTestId('semantics-amount').fill('amount');
+      await page.getByTestId('semantics-currency').fill('EUR');
+      await page.getByTestId('semantics-time').fill('paid_at');
+      await page.waitForTimeout(300);
+    },
+  },
+  {
     // The tables, how their columns were read, and real edges, before saving.
     guide: 'getting-started',
     scene: 'new-context',
+    cut: '.cx-cols',
     path: '/contexts/new?edge_table=test_db.edges&node_table=test_db.nodes',
     prepare: async (page) => {
       await page.getByTestId('datasource-option-sql_warehouse').waitFor();
@@ -1396,6 +1437,7 @@ const SCENES: Scene[] = [
   {
     guide: 'rest-connections',
     scene: 'picker',
+    cut: '[data-testid="datasource-picker"]',
     path: '/contexts',
     prepare: async (page) => {
       await page.getByTestId('create-context-btn').click();
@@ -1412,8 +1454,14 @@ test.describe('Documentation Screenshots', () => {
 
   for (const s of SCENES) {
     test(`${s.guide}-${s.scene}`, async ({ page }) => {
+      if (s.cut) await page.setViewportSize({ width: 880, height: 1200 });
       await page.goto(s.path);
       await s.prepare?.(page);
+      if (s.cut) {
+        await page.mouse.move(0, 0);
+        await page.locator(s.cut).first().screenshot({ path: screenshotPath(`${s.guide}-${s.scene}`) });
+        return;
+      }
       await page.screenshot({
         path: screenshotPath(`${s.guide}-${s.scene}`),
         fullPage: false,
@@ -1445,6 +1493,41 @@ test.describe('Documentation Screenshots', () => {
       fullPage: false,
     });
 
+    await context.close();
+  });
+
+  test('sources-admin', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 880, height: 900 } });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      (window as any).__GRAPH_LAGOON_CONFIG__ = { dev_mode: false, database_enabled: false, is_superuser: true };
+      (window as any).__SCREENSHOT_MODE__ = true;
+      localStorage.setItem('userEmail', 'admin@graphlagoon.dev');
+    });
+    await setupAPIMocks(page);
+    await seedAdmin(page);
+    const states = demoStates();
+    const use = (title: string, source: string, state: object) => ({ context_id: title, context: title, owner_email: 'demo@graphlagoon.dev', source, ...state });
+    const entry = (over: object) => ({ entry_field: 'table_provider', does: '', description: '', params: [], ...over });
+    await page.route('**/graphlagoon/api/admin/sources', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        sources: [
+          entry({ ...FAILED_PAYMENTS, used_by: [use('Social Network', 'failed_payments', states.failed_payments), use('Payments', 'failed_payments', { state: 'not_asked' })], ...states.failed_payments }),
+          entry({ name: 'orders-api', label: 'Orders (sales service)', used_by: [use('Social Network', 'orders', states.orders)], ...states.orders }),
+          entry({ entry_field: 'provider', name: 'lakebase-risk', label: 'Company risk', used_by: [use('Social Network', 'company_risk', states.company_risk)], ...states.company_risk }),
+          entry({ name: 'new-devices', label: 'New devices', origin: { kind: 'topic', label: 'topic auth.device.v2, through a table' }, used_by: [], state: 'not_asked' }),
+        ],
+        missing: [{ name: 'ledger-v1', used_by: [use('Supply Chain', 'ledger', { state: 'not_registered' })] }],
+      }),
+    }));
+    await page.goto('/admin');
+    await page.getByTestId('admin-tab-sources').click();
+    await page.getByTestId('admin-source-failed-payments').getByRole('button').click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(300);
+    await page.getByTestId('admin-sources').screenshot({ path: screenshotPath('sources-admin') });
     await context.close();
   });
 

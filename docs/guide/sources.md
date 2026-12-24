@@ -60,7 +60,22 @@ has no state: the warehouse answers it.
 A superuser sees every registered source under **Admin → Sources**: who uses it, how it is doing, and names that
 contexts still ask for but nobody registers any more.
 
-## Would an agent find it?
+![Admin, Sources: every registered source, the contexts that use one, and a name nobody registers any more](/screenshots/sources-admin.png)
+
+## Agents and sources
+
+Agents need no new setup: they use sources through four [MCP tools](./agents-mcp.md#which-tool-for-what).
+
+| Tool | What it does with sources |
+|---|---|
+| `list_contexts(q)` | Finds a source by what it answers, across every context the person can read, and returns the call that asks it |
+| `query_source` | Asks it. Returns rows, units, and whether the data is late |
+| `describe_context` | Lists all the sources of one context, with parameters and state |
+| `list_entity_actions` | On a case, offers the ones that answer about the entity in hand |
+
+[From a question to an answer](./agents-mcp.md#from-a-question-to-an-answer) shows a whole exchange.
+
+### Would an agent find it?
 
 **What agents see** runs the search agents use over this context, and shows the exact answer they get.
 
@@ -103,7 +118,7 @@ app = create_mountable_app(table_providers=[TableProvider(
 
 All four are optional: a provider written before them works as it did.
 
-## A Kafka topic {#a-kafka-topic}
+## Bring in a Kafka topic {#a-kafka-topic}
 
 Graph Lagoon has no Kafka consumer, and does not need one. A topic is a stream: it cannot be asked "what is there
 about account 4471" without reading its messages. So **a job copies the topic to a table, and the source reads the
