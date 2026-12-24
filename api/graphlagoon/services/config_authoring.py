@@ -17,6 +17,7 @@ Three kinds, each with the schema a person's editor already validates against:
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import datetime
 from typing import Any, Optional
@@ -26,6 +27,8 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from graphlagoon.services.cases import InvestigationError
+
+logger = logging.getLogger(__name__)
 
 KINDS = ("context", "case_type", "library_doc")
 DRAFT_TARGETS = ("case_type", "library_doc")
@@ -306,9 +309,47 @@ async def _check_draft(target: str, slug: str, document: dict, published: bool =
 # -- the two entry points ---------------------------------------------------------------------
 
 
+async def _graph_preview(document: dict, user: str) -> Optional[dict]:
+    """The graph a new context's tables would make, as the page that creates one shows it:
+    the document's columns, or a guess for each one it leaves out. Reads rows of the tables,
+    so only for whoever may create contexts, and never for a token kept to some cases."""
+    from graphlagoon.middleware.auth import get_current_actor
+    from graphlagoon.routers import graph_contexts as routes
+    from graphlagoon.services import context_preview
+    from graphlagoon.services.permissions import check_permission
+
+    edge_table, node_table = document.get("edge_table_name"), document.get("node_table_name")
+    if document.get("datasource_type", "sql_warehouse") != "sql_warehouse" or not isinstance(edge_table, str):
+        return None
+    if (get_current_actor() or {}).get("scope") == "case" or not (await check_permission(user, "context.create")).allowed:
+        return None
+    given: dict = {}
+    for part in ("edge_structure", "node_structure"):
+        if isinstance(document.get(part), dict):
+            given.update({k: v for k, v in document[part].items() if isinstance(v, str)})
+    try:
+        seen = await context_preview.preview(
+            routes.get_warehouse(), edge_table, node_table if isinstance(node_table, str) else None, given)
+    except context_preview.PreviewError as exc:
+        return {"problem": f"{exc.code}: {exc.message[:300]}"}
+    except Exception as exc:  # the dry run answers without it
+        logger.warning("config preview failed: %s", exc)
+        return None
+    return {k: seen[k] for k in ("edges", "edge_structure", "node_structure", "match", "suggestions", "node_types",
+                                 "relationship_types", "edge_columns", "node_columns", "sampled")}
+
+
 async def validate(kind: str, document: dict, user: str, target: Optional[str] = None) -> dict:
     """What ``apply`` would do with ``document``: ``valid`` and the ``problems``,
-    and for a valid one the ``action``, the fields that change and what is held."""
+    and for a valid one the ``action``, the fields that change and what is held. A new
+    context over tables also gets a ``preview`` of its graph, valid or not."""
+    out = await _dry_run(kind, document, user, target)
+    if kind == "context" and not target and (preview := await _graph_preview(document, user)):
+        out["preview"] = preview
+    return out
+
+
+async def _dry_run(kind: str, document: dict, user: str, target: Optional[str]) -> dict:
     _model(kind)
     try:
         if kind == "context":

@@ -25,6 +25,9 @@ features:
   - title: Bring Your Own Graph Source
     details: SQL Warehouse tables, Amazon Neptune, custom REST connections, or precomputed graphs published by your pipelines — all behind the same UI
     link: /guide/rest-connections
+  - title: Ask Beyond the Graph
+    details: Connect internal APIs, Kafka topics and other databases as sources of a graph. People ask them with a right-click; AI agents find them by what they answer, over MCP
+    link: /guide/sources
   - title: Everything Is a Link
     details: Style presets (?style=), saved query templates (?template=), layout overrides (?layout=), and precomputed graphs (?precomputed=) compose into shareable URLs
     link: /guide/style-presets

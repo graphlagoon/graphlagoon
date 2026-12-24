@@ -64,7 +64,7 @@ Human twin: `GET /api/org/agent-guides`, `GET /api/org/agent-guides/{topic}`
 
 ### validate_config
 
-Dry run of apply_config: ``valid`` with the ``problems`` (the same checks saving runs, the warehouse tables included), and what would happen: ``action`` create / update / draft, the fields that change and the code ``held_for_review``. ``target``: the context id to edit, or the slug of the case type / library doc. Writes nothing; any token.
+Dry run of apply_config: ``valid`` with the ``problems`` (the same checks saving runs, the warehouse tables included), and what would happen: ``action`` create / update / draft, the fields that change and the code ``held_for_review``. ``target``: the context id to edit, or the slug of the case type / library doc. A new context over warehouse tables also gets ``preview``, when the person may create contexts: a few real edges, the columns (yours, or a guess for each one you left out of edge_structure / node_structure), how often an edge's ends are nodes (``match``) and better columns (``suggestions``). Read the edges: a swapped direction shows there. Writes nothing; any token.
 
 Human twin: `POST /api/org/config/validate`
 

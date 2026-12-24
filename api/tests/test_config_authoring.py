@@ -264,3 +264,37 @@ async def test_case_types_and_library_docs_arrive_as_drafts_a_superuser_publishe
         assert (await rest.get("/api/org/library", params={"kind": "draft"})).json() == []
         actions = [e["action"] for e in (await rest.get("/api/admin/audit", headers=admin)).json()["items"]]
         assert actions.count("draft.write") == 2 and actions.count("draft.publish") == 2
+
+
+@pytest.mark.asyncio
+async def test_a_dry_run_shows_the_graph_a_new_context_would_have(env, monkeypatch):
+    from tests.test_context_sources import EDGES, NODES, _Tables
+
+    monkeypatch.setattr(graph_contexts, "get_warehouse", lambda: _Tables(EDGES, NODES, "party_id"))
+    document = {"title": "Payments", "edge_table_name": "main.pay.transfers", "node_table_name": "main.pay.parties"}
+    async with mcp_lifespan(env), _rest(env) as rest:
+        token = (await rest.post("/api/agent-tokens", json={"name": "plain"})).json()["token"]
+        async with _mcp(env, token) as client:
+            out, _ = await _call(client, "validate_config", kind="context", document=document)
+            seen = out["preview"]
+            # Columns left out are guessed: what to write in the document comes back.
+            assert seen["edge_structure"]["src_col"] == "payer_id" and seen["node_structure"]["node_id_col"] == "party_id"
+            assert len(seen["edges"]) == 5 and seen["edges"][0]["src"]["name"] == "Party 0" and seen["match"]["payee_id"] == 1
+            out, _ = await _call(client, "validate_config", kind="context", document={
+                **document, "edge_structure": {"src_col": "payer_name"}})
+            assert out["preview"]["suggestions"][0]["column"] == "payer_id"
+            out, _ = await _call(client, "validate_config", kind="context", document={**document, "edge_table_name": "main.pay.gone"})
+            assert "TABLE_UNREADABLE" in out["preview"]["problem"]
+            out, _ = await _call(client, "validate_config", kind="context", document={"title": "N", "datasource_type": "neptune"})
+            assert "preview" not in out
+        # Rows of a table are for whoever may create a context over it, not for a token kept to some cases.
+        case = (await rest.post("/api/investigations", json={"title": "Caso"})).json()["id"]
+        scoped = (await rest.post("/api/agent-tokens", json={"name": "c", "scope": "case", "investigation_ids": [case]})).json()["token"]
+        async with _mcp(env, scoped) as client:
+            out, refused = await _call(client, "validate_config", kind="context", document=document)
+            assert out is None or "preview" not in out, refused
+        admin = {"X-Forwarded-Email": ADMIN}
+        await rest.put("/api/admin/permissions/context.create", json={"mode": "restricted", "rules": []}, headers=admin)
+        async with _mcp(env, token) as client:
+            out, _ = await _call(client, "validate_config", kind="context", document=document)
+            assert "preview" not in out
