@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The enrichment query of one authorized table in the context form: the author's SELECT over
+ * The enrichment query of one authorized table in a context's sources: the author's SELECT over
  * the loaded graph (`graph_edges`, `graph_nodes`) and the context's authorized tables,
  * returning `edge_id` (or `node_id`) and the columns that become edge (or node) properties.
  */

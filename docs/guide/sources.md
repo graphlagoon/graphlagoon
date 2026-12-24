@@ -31,7 +31,7 @@ Open a context (its name in **Contexts**), then **Sources → Add a source**.
 
 1. **Say what you want to know.** The search looks at what each source answers, returns and reads from. Under
    *Or write one over a table* you can write a [query](./bring-your-own-data.md#writing-the-query) or a lookup by key
-   yourself. If what you need is not there, **What to send them** writes the request for a developer.
+   yourself, or [ask an AI](./bring-your-own-data.md#import-yaml-or-ask-an-ai) to write it as YAML. If what you need is not there, **What to send them** writes the request for a developer.
 2. **Set it up, and try it.** Write what it answers and when to ask, in the words people would use: agents search
    that text. For each parameter choose **Whoever asks** or **Nobody: always this value**. Fix whatever limits the
    data to this context (a region, a tenant).

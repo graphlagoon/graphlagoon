@@ -17,13 +17,15 @@ const props = defineProps<{
   skill: Omit<EnrichmentTablesSkillInput, 'currentYaml'>;
   /** Saves the imported entries; its failure is shown here. */
   save: (tables: EnrichmentTable[]) => Promise<unknown>;
+  /** Open on the prompt, with the box for its answer already under it. */
+  ask?: boolean;
 }>();
 
-const open = ref(false);
+const open = ref(!!props.ask);
 const text = ref('');
 const errors = ref<string[]>([]);
 const done = ref<string | null>(null);
-const asking = ref(false);
+const asking = ref(!!props.ask);
 const busy = ref(false);
 const skillText = computed(() =>
   buildEnrichmentTablesSkill({ ...props.skill, currentYaml: props.tables.length ? enrichmentTablesToYaml(props.tables) : '' }),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * "Ask an AI to write the enrichment tables": the prompt built from the context form
+ * "Ask an AI to write the enrichment tables": the prompt built from the context
  * (its tables, columns, types and current entries). The answer goes into Import YAML.
  */
 import { ref } from 'vue';
@@ -26,14 +26,14 @@ async function copy() {
     <div class="modal-overlay" @click.self="emit('close')">
       <div class="modal-container" data-testid="enrichment-skill-modal">
         <div class="modal-header">
-          <h2>Ask an AI to write the enrichment tables</h2>
+          <h2>Ask an AI to write the sources</h2>
           <button class="close-btn" title="Close" @click="emit('close')"><X :size="20" /></button>
         </div>
         <div class="modal-content">
           <p class="intro">
             Copy this into any AI assistant your organization allows (ChatGPT, Claude…) and describe, at the end, what
             you want on the edges or the nodes. It already holds this context's tables, columns, properties, types and
-            current entries, plus the rules the server enforces. Paste the YAML it answers into <strong>Import YAML</strong>.
+            current entries, plus the rules the server enforces. Close this and paste the YAML it answers into <strong>Import YAML</strong>.
             It carries table and column names, no data.
           </p>
           <div class="skill-toolbar">
