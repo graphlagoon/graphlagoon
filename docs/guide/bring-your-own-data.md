@@ -284,7 +284,7 @@ is later removed from the server stays listed and says so; actions that use it h
 
 ### Import YAML, or ask an AI
 
-**Sources → Import or export** has three helpers:
+**Sources → YAML or ask an AI** has three helpers (**Add a source → Ask an AI to write it** opens the last one):
 
 - **Import YAML** takes a list pasted or from a `.yaml` / `.json` file. Entries with the same `name` replace
   the ones the context has; the others are added; an entry that is wrong is skipped and says why. **Import and save**

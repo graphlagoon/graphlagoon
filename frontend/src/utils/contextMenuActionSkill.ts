@@ -96,7 +96,7 @@ function templateList(templates: SkillQueryTemplate[]): string {
 export function tableSourceList(sources: TableSourceInfo[]): string {
   const usable = sources.filter((t) => t.registered)
   if (usable.length === 0) {
-    return '  (this context declares no table source: do not write `run-table-provider` actions; someone with the "Create graph contexts" permission can declare one in the context form)'
+    return '  (this context declares no table source: do not write `run-table-provider` actions; someone with the "Create graph contexts" permission can add one under Sources on the page of the context)'
   }
   return usable
     .map((t) => {

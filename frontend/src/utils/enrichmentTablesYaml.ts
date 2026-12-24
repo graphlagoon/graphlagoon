@@ -1,5 +1,5 @@
 /**
- * A context's authorized tables (`enrichment_tables`) as YAML: what the context form imports
+ * A context's authorized tables (`enrichment_tables`) as YAML: what the context's Sources imports
  * and exports, and what the "Ask an AI" prompt asks for. Same fields as the API (JSON is valid
  * YAML too). Pure; the server re-validates everything on save.
  */

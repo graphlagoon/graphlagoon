@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Add a source (choose it by what it answers, then set it up) or change one, with a try beside it. */
 import { computed, ref } from 'vue';
-import { Code2, Database, Globe, Radio, Table2 } from 'lucide-vue-next';
+import { Bot, Code2, Database, Globe, Radio, Table2 } from 'lucide-vue-next';
 import SourceFields from '@/components/context/SourceFields.vue';
 import SourceTry from '@/components/context/SourceTry.vue';
 import { useContextsStore } from '@/stores/contexts';
@@ -21,7 +21,7 @@ const props = defineProps<{
   /** Adding: straight to a table SQL may read. */
   allowTable?: boolean;
 }>();
-const emit = defineEmits<{ close: []; saved: [GraphContext] }>();
+const emit = defineEmits<{ close: []; saved: [GraphContext]; 'ask-ai': [] }>();
 
 const store = useContextsStore();
 const toast = useToast();
@@ -132,6 +132,7 @@ async function save() {
     <div class="picks">
       <button type="button" class="pick" data-testid="source-write-query" @click="write('query')"><b><Table2 :size="15" aria-hidden="true" /> A query</b><span>Adds values to the nodes or the edges with your SQL.</span></button>
       <button type="button" class="pick" data-testid="source-write-lookup" @click="write('lookup')"><b><Table2 :size="15" aria-hidden="true" /> A lookup by key</b><span>Finds the rows of a table that belong to a node.</span></button>
+      <button type="button" class="pick" data-testid="source-ask-ai" @click="emit('ask-ai')"><b><Bot :size="15" aria-hidden="true" /> Ask an AI to write it</b><span>Copy a prompt that knows this context, then paste the YAML it answers.</span></button>
     </div>
 
     <p class="cx-row more"><span class="cx-muted">Need another API or a Kafka topic? A developer registers it, then it shows up here.</span>

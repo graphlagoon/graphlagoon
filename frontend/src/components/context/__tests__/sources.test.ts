@@ -131,6 +131,21 @@ describe('adding a source', () => {
     expect((screen.getByTestId('enrichment-description') as HTMLTextAreaElement).value).toBe('Ask it often')
   })
 
+  it('an AI can write it: the prompt opens from adding, and its YAML is pasted under it and saved', async () => {
+    show()
+    await fireEvent.click(screen.getByTestId('source-add'))
+    await fireEvent.click(screen.getByTestId('source-ask-ai'))
+    const prompt = document.body.querySelector('[data-testid="enrichment-skill-text"]')!.textContent!
+    // It knows what is registered, where it reads, which parameter is the item, and how agents search.
+    for (const said of ['`declines`', 'Reads from: topic card.declines.v1', '`party` takes the id', 'use the words people would use', 'Sources → Import YAML']) expect(prompt).toContain(said)
+    expect(prompt).not.toContain('context form')
+    await fireEvent.click(document.body.querySelector('.close-btn')!)
+    await fireEvent.update(screen.getByTestId('enrichment-import-text'), 'enrichment_tables:\n  - {name: d, label: Declines, table_provider: {name: declines, runtime_params: [party]}}')
+    await fireEvent.click(screen.getByTestId('enrichment-import-apply'))
+    await waitFor(() => expect(api.updateGraphContext).toHaveBeenCalled())
+    expect(saved()![0]).toMatchObject({ name: 'd', table_provider: { name: 'declines', runtime_params: ['party'] } })
+  })
+
   it('when nothing is registered it says who can, and what to send them', async () => {
     ;(window as any).__GRAPH_LAGOON_CONFIG__ = {}
     show()

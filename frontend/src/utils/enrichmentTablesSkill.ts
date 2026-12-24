@@ -2,8 +2,8 @@ import type { EnrichmentProviderInfo, TableProviderInfo } from '@/types/graph';
 import { paramLines } from './providerParams';
 
 /**
- * "Ask an AI" for a context's Enrichments: a copy-paste prompt that carries this
- * context's tables, columns, types and current entries, the exact YAML the form imports, and
+ * "Ask an AI" for a context's sources: a copy-paste prompt that carries this
+ * context's tables, columns, types and current entries, the exact YAML the page imports, and
  * the rules the server enforces, so the answer pastes straight into "Import YAML".
  * Pure, like the other skill builders.
  */
@@ -21,12 +21,18 @@ export interface EnrichmentTablesSkillInput {
   relationshipTypes: string[];
   /** What a table may come from (catalog.schema or catalog.schema.table); null when unknown. */
   allowedSources?: string[] | null;
-  /** The entries in the form now, as YAML (empty when there are none). */
+  /** The entries the context has now, as YAML (empty when there are none). */
   currentYaml: string;
   /** Enrichment providers registered on this server (code, not SQL), with what each does. */
   providers?: EnrichmentProviderInfo[];
   /** Table providers registered on this server: what a `table_provider` entry (a table source) may name. */
   tableProviders?: TableProviderInfo[];
+}
+
+/** Where a provider reads from and which parameter is the item, when its developer said so. */
+function readsFrom(p: EnrichmentProviderInfo | TableProviderInfo): string {
+  const about = 'about' in p && p.about ? `\n  \`${p.about}\` takes the id of the item: list it in \`runtime_params\`.` : '';
+  return (p.origin ? `\n  Reads from: ${p.origin.label}.` : '') + about;
 }
 
 /** The registered table providers as the prompt lists them. */
@@ -36,7 +42,7 @@ export function tableProviderSection(providers: TableProviderInfo[] | undefined)
   }
   const items = providers.map((p) => {
     const returns = p.columns?.length ? `\n  Returns: ${p.columns.map((c) => `\`${c}\``).join(', ')}.` : '';
-    return `- \`${p.name}\` — ${p.label}. Has a table for: ${p.targets.join(', ')}.\n  ${p.description || '(no description)'}${returns}\n  Parameters:\n${paramLines(p.params)}`;
+    return `- \`${p.name}\` — ${p.label}. Has a table for: ${p.targets.join(', ')}.\n  ${p.description || '(no description)'}${readsFrom(p)}${returns}\n  Parameters:\n${paramLines(p.params)}`;
   });
   return `These are ALL the table providers registered on this server. Use only these names; never invent one.\n\n${items.join('\n')}`;
 }
@@ -48,7 +54,7 @@ export function providerSection(providers: EnrichmentProviderInfo[] | undefined)
   }
   const items = providers.map((p) => {
     const adds = p.columns?.length ? `\n  Adds: ${p.columns.map((c) => `\`${c}\``).join(', ')}.` : '';
-    return `- \`${p.name}\` — ${p.label}. Enriches: ${p.targets.join(', ')}.\n  ${p.description || '(no description)'}${adds}\n  Parameters:\n${paramLines(p.params)}`;
+    return `- \`${p.name}\` — ${p.label}. Enriches: ${p.targets.join(', ')}.\n  ${p.description || '(no description)'}${readsFrom(p)}${adds}\n  Parameters:\n${paramLines(p.params)}`;
   });
   return `These are ALL the providers registered on this server. Use only these names; never invent one.\n\n${items.join('\n')}`;
 }
@@ -116,8 +122,9 @@ An entry with neither just authorizes its table so another entry's query can joi
    for right-click actions and AI agents. See "Table sources" below.
 
 Give every entry that looks nodes up or runs a query a \`description\` (optional, up to 1000
-characters): what it adds and when to use it, in one or two sentences. People see it next to the
-enrichment, and an AI agent reads it to decide whether to run it.
+characters): what it answers and when to ask it, in one or two sentences. AI agents find an entry by
+searching this text for words, with no synonyms: use the words people would use in a question
+("risk", "failed payments"), not only the column names. Do the same for a provider or a table source.
 
 `
 
@@ -164,10 +171,10 @@ export function buildEnrichmentTablesSkill(input: EnrichmentTablesSkillInput): s
     ? `The context's own Delta tables (always readable by a query, no need to list them):\n${own.join('\n')}`
     : `This context reads its graph from \`${input.datasourceType}\`, not from Delta tables: every Delta table a query joins must be listed.`;
 
-  return `# Write the Enrichments of a Graph Lagoon context
+  return `# Write the sources of a Graph Lagoon context
 
-You are helping me configure the **Enrichments** (\`enrichment_tables\`) for the Graph Lagoon context "${input.title}".
-Answer with ONE \`\`\`yaml block I can paste into the context form's **Import YAML** box, then a
+You are helping me configure the **sources** (\`enrichment_tables\`) for the Graph Lagoon context "${input.title}".
+Answer with ONE \`\`\`yaml block I can paste into **Sources → Import YAML** on the context's page, then a
 short explanation. If you need a table's columns, ask me to run \`DESCRIBE TABLE <name>\` on
 Databricks and paste the output; never guess column names.
 

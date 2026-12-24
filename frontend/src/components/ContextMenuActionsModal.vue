@@ -132,7 +132,7 @@
                 </li>
                 <li v-if="importWarnings.missingProviders.length" data-testid="menu-action-import-missing-providers">
                   table sources this context does not declare (these actions stay hidden until someone
-                  declares them in the context form):
+                  adds them in the context's Sources):
                   {{ importWarnings.missingProviders.join(', ') }}
                 </li>
                 <li v-if="importWarnings.sessionMetricRefs.length">
@@ -423,8 +423,8 @@
             <div v-else-if="editing.kind === 'run-table-provider'" class="kind-fields" data-testid="menu-action-table-provider">
               <p class="hint">
                 Rows about the clicked item from a table source of this context: code this deployment
-                registered (for example a call to an internal service), declared in the context form under
-                <strong>Enrichments and data sources</strong>. Runs on the server, opens in the same table
+                registered (for example a call to an internal service), added in the context's page under
+                <strong>Sources</strong>. Runs on the server, opens in the same table
                 window as a query template's table, works on a case canvas, and agents can run it.
                 <a :href="guideUrl('context-menu-actions', 'table-provider')" target="_blank" rel="noopener">More in the guide</a>
               </p>
@@ -438,7 +438,7 @@
               </select>
               <p v-if="editingSource && !selectedSource" class="hint warning" data-testid="menu-action-provider-missing">
                 This context declares no table source with that name: the action stays hidden until someone
-                with the "Create graph contexts" permission declares it in the context form.
+                with the "Create graph contexts" permission adds it in the context's Sources.
               </p>
               <p v-else-if="selectedSource && !selectedSource.registered" class="hint warning" data-testid="menu-action-provider-missing">
                 Its provider ({{ selectedSource.provider }}) is not registered on this server: the action stays

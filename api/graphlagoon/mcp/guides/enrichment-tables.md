@@ -31,8 +31,9 @@ An entry with neither just authorizes its table so another entry's query can joi
    for right-click actions and AI agents. See "Table sources" below.
 
 Give every entry that looks nodes up or runs a query a `description` (optional, up to 1000
-characters): what it adds and when to use it, in one or two sentences. People see it next to the
-enrichment, and an AI agent reads it to decide whether to run it.
+characters): what it answers and when to ask it, in one or two sentences. AI agents find an entry by
+searching this text for words, with no synonyms: use the words people would use in a question
+("risk", "failed payments"), not only the column names. Do the same for a provider or a table source.
 
 ## Providers
 

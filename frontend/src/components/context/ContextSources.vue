@@ -37,6 +37,8 @@ const ICONS = { api: Globe, topic: Radio, database: Database, computed: Code2 };
 const editing = ref<{ entry: EnrichmentTable | null; allowTable?: boolean } | null>(null);
 const trying = ref<string | null>(null);
 const asText = ref(false);
+/** Come from "Ask an AI" while adding: its prompt opens at once. */
+const askAi = ref(false);
 const wanted = props.open ? entries.value.find((t) => t.name === props.open) : undefined;
 if (wanted) {
   if (canAdd.value) editing.value = { entry: wanted };
@@ -130,17 +132,18 @@ const skill = computed(() => ({
     :entry="editing.entry"
     :allow-table="editing.allowTable"
     @close="editing = null"
+    @ask-ai="editing = null; asText = true; askAi = true"
     @saved="onSaved"
   />
   <div v-else class="cx-stack" data-testid="context-sources">
     <div class="cx-title">
       <p class="cx-muted lead">What this context can ask beyond its graph. People use a source from a right-click or in a case; agents find it by what it answers.</p>
       <div v-if="canAdd" class="cx-row end">
-        <button type="button" class="btn btn-outline" :aria-expanded="asText" data-testid="sources-as-text" @click="asText = !asText">Import or export</button>
+        <button type="button" class="btn btn-outline" :aria-expanded="asText" data-testid="sources-as-text" @click="asText = !asText; askAi = false">YAML or ask an AI</button>
         <button type="button" class="btn btn-primary" data-testid="source-add" @click="editing = { entry: null }">Add a source</button>
       </div>
     </div>
-    <div v-if="asText" class="cx-card" data-testid="sources-text"><EnrichmentTablesTools :tables="entries" :skill="skill" :save="importAll" /></div>
+    <div v-if="asText" class="cx-card" data-testid="sources-text"><EnrichmentTablesTools :ask="askAi" :tables="entries" :skill="skill" :save="importAll" /></div>
 
     <section v-if="sources.length" class="cx-card list">
       <article v-for="{ entry, told } in sources" :key="entry.name" class="source" :data-testid="`source-${entry.name}`">
