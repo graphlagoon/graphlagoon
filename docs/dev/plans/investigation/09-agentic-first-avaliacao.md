@@ -25,14 +25,14 @@ Um objeto da organização, fora de qualquer caso, para "isto é o que procuramo
 |---|---|---|
 | Definição | consulta que devolve entidades | consulta que devolve nota e fatores |
 | Versão imutável | v1, v2… | v1, v2… |
-| Aprovação | agente propõe, pessoa publica | igual |
+| Publicação | agente ou pessoa publica; autor, motivo e versão ficam registrados | igual |
 | Execução | quem casa hoje, quem é novo | nota da empresa, com os valores de entrada |
 | Ligação com casos | casos abertos a partir dela | casos que a usaram |
 | Retorno | % confirmado nas decisões | inadimplência observada por faixa |
 
 - **Começar só com SQL/Cypher.** Um score linear cabe em SQL, e assim não é preciso executar código novo no servidor.
 - **O tipo de caso aponta para a definição em vigor.** É isso que leva o próximo agente ao mesmo score.
-- **Por que a biblioteca atual não basta:** `org_library` guarda texto e sobrescreve. Não tem versão, execução nem ligação com casos. Serve como paliativo: um superusuário pode publicar o score num playbook.
+- **Por que a biblioteca atual não basta:** `org_library` guarda texto e sobrescreve. Não tem versão, execução nem ligação com casos, e hoje só um superusuário publica nela. Serve como paliativo: o score pode ir num playbook.
 
 ### 2. Perguntar ao conjunto de casos
 
@@ -91,8 +91,8 @@ Os mesmos quatro trabalhos devem ser repetidos depois de cada etapa.
 
 ## Decisões necessárias
 
-1. **Um objeto só para padrão e score, ou dois?** Recomendo um, com dois usos: versão, aprovação e medição são iguais.
-2. **Quem publica uma versão?** Recomendo uma pessoa sempre; o agente propõe.
+1. **Um objeto só para padrão e score, ou dois?** Recomendo um, com dois usos: versão, publicação e medição são iguais.
+2. ~~Quem publica uma versão?~~ **Decidido em 2026-12-26: aprovação humana não é obrigatória; o agente pode publicar.** O controle passa a ser versão imutável, autor, comparação com a versão anterior e volta à anterior.
 3. **O que conta como acerto?** Recomendo que cada resultado do tipo de caso diga se confirma, descarta ou não conclui.
 
 ## Limites desta avaliação
