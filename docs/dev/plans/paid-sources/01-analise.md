@@ -47,8 +47,7 @@ Não achei documentação pública da Serasa nem da Neoway sobre chamadas assín
 
 ## O que a lei pede do desenho
 
-> Leitura técnica, não parecer. Validar com o jurídico antes da etapa 1.
+> Leitura técnica, não parecer. Cumprir essas regras cabe ao sistema interno que compra; aqui elas explicam o que ele pode pedir.
 
-- **A finalidade importa.** O [art. 7º da Lei 12.414](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12414.htm) limita os dados do cadastro positivo a análise de risco de crédito e a apoio a crédito e a transações com risco financeiro. Investigação de fraude não aparece com esse nome. Cada produto deve declarar as finalidades que aceita.
-- **O consultado pode saber quem consultou.** O art. 6º prevê informar os consulentes dos seis meses anteriores. É preciso saber responder quem consultou, em qual caso e por quê.
-- **Reaproveitar uma resposta é um novo uso do dado.** Também precisa de finalidade e registro, mesmo sem custo.
+- **A finalidade importa.** O [art. 7º da Lei 12.414](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12414.htm) limita os dados do cadastro positivo a análise de risco de crédito e a apoio a crédito e a transações com risco financeiro. Investigação de fraude não aparece com esse nome. Se o sistema interno exigir uma finalidade, a fonte pode pedi-la a quem compra.
+- **O consultado pode saber quem consultou.** O art. 6º prevê informar os consulentes dos seis meses anteriores. Quem responde é o sistema interno; o número da compra liga a consulta à pessoa e ao caso.

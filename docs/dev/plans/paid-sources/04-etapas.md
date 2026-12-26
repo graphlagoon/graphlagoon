@@ -10,15 +10,15 @@
 |---|---|
 | O quê | `bureau`, `provider`, `source`, `context_id`, `investigation_id` |
 | Quem | `user_email`, `paid_by_group_id` e `paid_by_name` (cópias, sem chave estrangeira), `agent_token_id`, `agent_name` |
-| Por quê | `purpose` |
+| Por quê | `purpose` (só se a fonte pedir) |
 | Quanto | `quoted_cost`, `actual_cost` (`Numeric`, nunca `float`) |
-| Pedido | `state`, `client_key` (único por pessoa), `params_hmac`, `external_ref`, `next_check_at`, `give_up_at` |
-| Resposta | `blob_key`, `answer_expires_at`, `reused_from` |
+| Pedido | `state`, `client_key` (único por pessoa) |
 | Datas | `created_at`, `settled_at` |
 
 - **As compras não são apagadas com o contexto ou o caso.** São registro financeiro.
 - **O gasto é a soma das compras do período**, sem contador separado que possa divergir. Índices por equipe, pessoa e bureau com data.
-- **Configuração nova:** moeda, fuso do período e chave do HMAC. Trocar a chave desfaz o reaproveitamento e a busca por documento.
+- **Configuração nova:** moeda e fuso do período.
+- **A etapa 2 acrescenta** `external_ref`, `next_check_at`, `give_up_at` e a resposta em espera. São colunas novas, sem mudar as da etapa 1.
 
 ### Reservar sem furar o limite
 
@@ -33,12 +33,12 @@ Se o banco falhar em qualquer passo, a compra não acontece. É o contrário da 
 
 | Rota | Para quê |
 |---|---|
-| As que já rodam uma fonte | Passam a aceitar `purchase` e a devolver `needs_purchase` ou `pending` |
-| `GET /api/purchases`, `GET /api/purchases/{id}` | As da pessoa; estado e resposta |
+| As que já rodam uma fonte | Passam a aceitar `purchase` e a devolver `needs_purchase` |
+| `GET /api/purchases` | As da pessoa, com saldos |
 | `/api/admin/budgets` (ler, criar, alterar, apagar) | Orçamentos |
 | `/api/admin/purchases` (ler, CSV, corrigir custo) | Conferência com a fatura |
 
-No MCP: `purchase` em `query_source` e `run_entity_action`, e a ferramenta nova `get_purchase`.
+No MCP: `purchase` em `query_source` e `run_entity_action`. A ferramenta `get_purchase` só vem com a etapa 2.
 
 ## Etapas
 
@@ -46,7 +46,7 @@ Cada uma é útil sozinha. Dá para parar em qualquer uma.
 
 ### Etapa 1 · Comprar com limite
 
-`Bureau`, `Purchase`, as duas tabelas, reserva, confirmação na janela, Admin → Bureaus, agentes. Só respostas imediatas. Uma fonte simulada no servidor de desenvolvimento.
+`Bureau`, `Purchase`, as duas tabelas, reserva, confirmação na janela, *Minhas compras*, Admin → Bureaus, agentes. Só respostas imediatas, com os estados `reserved`, `answered`, `failed` e `uncertain` de [03](03-assincrono.md#os-estados). Uma fonte simulada no servidor de desenvolvimento.
 
 **Pronto quando:**
 - 30 compras paralelas contra um limite de 10 resultam em exatamente 10, com PostgreSQL;
@@ -55,21 +55,17 @@ Cada uma é útil sozinha. Dá para parar em qualquer uma.
 - um agente sem permissão recebe a cotação e nada é gasto;
 - uma fonte sem `purchase` responde como hoje, com os testes atuais sem mudança.
 
-### Etapa 2 · Respostas que demoram
+### Etapa 2 · Respostas que demoram (adiada)
 
-`Pending`, `collect`, `deliver_purchase`, o laço, a resposta guardada, *Minhas compras*, `get_purchase`, aviso no caso.
+Só começa quando houver um sistema assíncrono real para ligar.
+
+`Pending`, `collect`, `deliver_purchase`, o laço, a resposta em espera, `get_purchase`, aviso no caso.
 
 **Pronto quando:**
 - um pedido sobrevive a reiniciar o servidor;
 - dois processos não buscam o mesmo pedido ao mesmo tempo;
 - um webhook que chega antes de `run` terminar encontra a compra;
 - um webhook repetido não muda nada.
-
-### Etapa 3 · Reaproveitar
-
-Oferta da resposta anterior, `reuse_days`, busca de quem consultou um documento.
-
-**Pronto quando:** quem não lê o caso da compra não fica sabendo que ela existe.
 
 ### Depois, só com demanda real
 
@@ -95,11 +91,10 @@ Oferta da resposta anterior, `reuse_days`, busca de quem consultou um documento.
 | O preço no código fica velho | Custo real na resposta e comparação mensal pelo CSV |
 | Somar as compras fica lento | Medir na etapa 1. Volume humano deve ser baixo; agentes podem mudar isso |
 | Claims do IdP vencidas tiram a pessoa da equipe | A compra é negada, com o motivo. Afeta mais agentes, que rodam sem a pessoa presente |
-| Finalidade vira um clique sem pensar | Lista curta por produto, sem opção "outros" |
+| O sistema interno também limita gasto | Os dois limites valem. A recusa dele chega como `TableProviderError(…, charged=False)`, com a mensagem dele |
 
 ## Em aberto
 
-1. **Quais são os dois primeiros bureaus?** Um imediato e um assíncrono reais validam o contrato melhor que qualquer revisão. Sem o segundo, a etapa 2 deve esperar.
-2. **Quem administra o orçamento?** Hoje só superusuário. Um gestor por equipe exigiria um papel novo.
-3. **O contrato dos bureaus permite guardar e reaproveitar a resposta?** Se não, a etapa 3 cai, e a 2 guarda só até a entrega.
-4. **O jurídico confirma as finalidades por produto?**
+1. **O sistema interno informa o preço antes e o custo depois?** Se só informa depois, a fonte precisa declarar um preço máximo.
+2. **Ele exige um motivo da consulta?** Se sim, a fonte declara `purposes`. Se não, ninguém preenche nada.
+3. **Ele aceita receber um número nosso** (o da compra) para cruzar os registros?

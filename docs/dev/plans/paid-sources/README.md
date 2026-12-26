@@ -1,6 +1,6 @@
 # Fontes pagas: bureaus, compras e orçamentos
 
-> Status (2026-12-26): **proposta, nada implementado.** Decisões 1 e 2 tomadas; as demais são recomendação.
+> Status (2026-12-26): **proposta, nada implementado.** Começa **só com fontes síncronas**. O assíncrono está desenhado, mas adiado.
 
 ## O problema
 
@@ -18,7 +18,19 @@ Investigar custa dinheiro por pergunta: um score, um relatório de crédito, um 
 
 ## A ideia em uma frase
 
-**Uma fonte paga é uma fonte comum que declara preço, e cada pergunta a ela vira uma linha em uma tabela de compras.** Essa linha serve para somar o orçamento, acompanhar o pedido assíncrono e reaproveitar a resposta.
+**Uma fonte paga é uma fonte comum que declara preço, e cada pergunta a ela vira uma linha em uma tabela de compras.** Essa linha soma o orçamento e, mais tarde, acompanha o pedido assíncrono.
+
+## Quem faz o quê
+
+Em geral a fonte não chama o bureau: chama um **sistema interno da empresa** que já compra dos bureaus.
+
+| Sistema interno | Graph Lagoon |
+|---|---|
+| Contrato, credenciais e fatura do bureau | Limite por pessoa e equipe, antes de perguntar |
+| Guardar e reaproveitar respostas | Mostrar o preço e pedir confirmação |
+| Regras de uso e registro legal da consulta | Registrar quem perguntou, em qual caso, e quanto custou |
+
+O Graph Lagoon envia o número da compra e o e-mail da pessoa, para os dois registros poderem ser cruzados.
 
 ## Documentos
 
@@ -26,7 +38,7 @@ Investigar custa dinheiro por pergunta: um score, um relatório de crédito, um 
 |---|---|
 | [01-analise.md](01-analise.md) | O que existe hoje e o que o mercado faz, com fontes e lacunas |
 | [02-desenho.md](02-desenho.md) | Conceitos, orçamento, telas, agentes, dados pessoais |
-| [03-assincrono.md](03-assincrono.md) | Bureaus assíncronos: contrato, estados, falhas |
+| [03-assincrono.md](03-assincrono.md) | Bureaus assíncronos: contrato, estados, falhas (**adiado**) |
 | [04-etapas.md](04-etapas.md) | Dados, rotas, etapas com critério de pronto, riscos |
 
 ## O que evita a maçaroca e a rigidez
@@ -46,10 +58,13 @@ Investigar custa dinheiro por pergunta: um score, um relatório de crédito, um 
 
 1. **Cada compra sai de uma equipe só.** Com várias possíveis, a pessoa escolhe ao confirmar.
 2. **Um agente só gasta onde o orçamento permitir.** A opção vem desligada.
+3. **Começa só com fontes síncronas.**
+4. **Só superusuário administra orçamentos.**
+5. **Guardar e reaproveitar respostas é do sistema interno.** O Graph Lagoon não faz cache.
 
 **Recomendadas, a confirmar antes da etapa 1**
 
-3. **Sem orçamento, não compra.** O orçamento é também a permissão, e superusuário não escapa dele.
-4. **Uma moeda por instalação**, sem câmbio.
-5. **Só fontes que respondem com tabela podem ser pagas.** Enriquecimento pode rodar sozinho a cada consulta e fica de fora.
-6. **Compra real exige banco.** Em memória, só fontes marcadas como simulação.
+6. **Sem orçamento, não compra.** O orçamento é também a permissão, e superusuário não escapa dele.
+7. **Uma moeda por instalação**, sem câmbio.
+8. **Só fontes que respondem com tabela podem ser pagas.** Enriquecimento pode rodar sozinho a cada consulta e fica de fora.
+9. **Compra real exige banco.** Em memória, só fontes marcadas como simulação.

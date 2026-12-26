@@ -1,5 +1,9 @@
 # 03 · Bureaus assíncronos
 
+> **Adiado.** A primeira versão é só síncrona. Este desenho serve para a etapa 1 não fechar a porta, e deve ser revisto com o primeiro sistema assíncrono real.
+>
+> Aqui o Graph Lagoon precisa guardar a resposta entre a chegada e a leitura. É uma espera curta, com prazo, não um cache.
+
 ## O contrato
 
 `run` pode devolver um pedido no lugar da tabela. A resposta chega por um de dois caminhos, e o bureau é que determina qual:

@@ -5,7 +5,7 @@
 | Conceito | O que é | Onde se define | Quem define |
 |---|---|---|---|
 | **Bureau** | Nome que agrupa fontes de um mesmo contrato | Código | Desenvolvedor |
-| **Compra** | Uma pergunta paga: quem, para quê, quanto, estado e resposta | Tabela `purchases` | Criada a cada pergunta |
+| **Compra** | Uma pergunta paga: quem, em qual caso, quanto e estado | Tabela `purchases` | Criada a cada pergunta |
 | **Orçamento** | Limite de pedidos ou de custo por período | Tabela `budgets`, em Admin | Superusuário |
 
 A fonte continua sendo um `TableProvider`. Declarar a compra é o que a torna paga:
@@ -19,9 +19,7 @@ TableProvider(
     purchase=Purchase(
         bureau=serasa,
         price=lambda params: Decimal("24.00") if params["detail"] == "full" else Decimal("5.40"),
-        purposes=("credit_risk",),      # o que o contrato e a lei aceitam
-        reuse_days=30,                  # 0 (padrão): nunca reaproveita
-        keep_days=180,                  # por quanto tempo guardar a resposta
+        purposes=(),                    # opcional: motivos que o sistema interno exige
     ),
 )
 ```
@@ -29,14 +27,15 @@ TableProvider(
 Os valores são ilustrativos.
 
 - **`price`** é um `Decimal` ou uma função dos parâmetros, que pode ser assíncrona. Devolve o **máximo** que a pergunta pode custar.
-- **O custo real** pode vir na resposta (`TableProviderResult(cost=…)`). Sem ele, vale o preço cotado.
+- **O custo real** pode vir na resposta (`TableProviderResult(cost=…)`). Sem ele, vale o preço cotado. Se o sistema interno reaproveitou uma resposta sem cobrar, devolve `cost=0`: o valor reservado volta, mas o pedido continua contando.
+- **`request.purchase_id`** vai para o sistema interno, para cruzar os registros.
 - **Se não der para saber o preço, não compra.**
 
 ### Por que não cadastrar bureaus pela tela
 
 Um cadastro útil teria URL, credencial e mapeamento de campos. Quem o editasse faria o servidor chamar qualquer endereço, o que o [plano de fontes](../contexts-and-sources/03-tecnico.md) já recusou. E cada bureau tem autenticação, erros e assincronia próprios: o formulário viraria uma linguagem de programação ruim.
 
-O custo dessa escolha é que mudar um preço fixo exige deploy. Quem precisar evitar isso faz `price` ler de uma tabela ou da API de preços do bureau.
+O custo dessa escolha é que mudar um preço fixo exige deploy. Quem precisar evitar isso faz `price` ler de uma tabela ou do sistema interno.
 
 ## Orçamento
 
@@ -85,25 +84,25 @@ A janela da tabela, que já existe, ganha um passo. Nada é gasto até confirmar
 │ Custa até R$ 24,00                                          │
 │ Pagar com   (•) Fraude PJ       restam R$ 312 este mês      │
 │             ( ) Crédito Varejo  restam R$ 1.040 este mês    │
-│ Finalidade  [ Análise de risco de crédito ▾ ]               │
 │                                                             │
-│ Comprada há 6 dias neste caso.      [ Usar essa, sem custo ]│
 │                              [ Cancelar ] [ Comprar ]       │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+Se a fonte declara `purposes`, a janela também pede o motivo.
 
 O preço também aparece antes do clique, no menu de contexto e na página de fontes. **Testar uma fonte paga também compra**, e passa pela mesma confirmação.
 
 ### Depois
 
 - **Resposta imediata:** a tabela, como hoje, com custo e data. *Add to case* leva o número da compra na proveniência.
-- **Resposta demorada:** *"Pedido enviado. Pode fechar; ele aparece no caso quando chegar."* Ver [03](03-assincrono.md).
+- **Resposta demorada (adiado):** *"Pedido enviado. Pode fechar; ele aparece no caso quando chegar."* Ver [03](03-assincrono.md).
 
 ### Quem acompanha
 
 | Tela | Mostra |
 |---|---|
-| **Minhas compras** | Pedidos pendentes, respostas, saldo da pessoa e das suas equipes |
+| **Minhas compras** | O que a pessoa comprou, e o saldo dela e das suas equipes |
 | **Admin → Bureaus** | Bureaus e suas fontes; orçamentos com gasto e barra; compras com filtro e CSV para conferir com a fatura |
 | **O caso** | Compras feitas nele e o total |
 
@@ -111,28 +110,16 @@ O preço também aparece antes do clique, no menu de contexto e na página de fo
 
 Sem ferramenta nova para comprar: as que perguntam passam a responder com a cotação.
 
-1. O agente chama `query_source` e recebe `needs_purchase`: preço, equipes com saldo, finalidades e compra reaproveitável.
-2. **Se o orçamento permite agentes**, chama de novo com `purchase={"max_cost": "24.00", "pay_with": "…", "purpose": "…", "key": "…"}`.
+1. O agente chama `query_source` e recebe `needs_purchase`: preço, equipes com saldo e, se houver, motivos.
+2. **Se o orçamento permite agentes**, chama de novo com `purchase={"max_cost": "24.00", "pay_with": "…", "key": "…"}`.
 3. **Se não permite**, recebe `AGENT_MAY_NOT_BUY` e pode criar uma tarefa no caso para uma pessoa comprar. As tarefas já existem.
 
-`max_cost` é o que foi aceito: se o preço subiu, volta uma nova cotação. `key` evita comprar duas vezes ao repetir a chamada. A tela usa os mesmos dois campos.
+`max_cost` é o que foi aceito: se o preço subiu, volta uma nova cotação. `key` evita comprar duas vezes ao repetir a chamada: a repetição recebe o estado da compra, não as linhas, porque a resposta não é guardada. A tela usa os mesmos dois campos.
 
 `list_contexts` e `describe_context` mostram o preço, para o agente preferir o que já é grátis.
 
-## Reaproveitar uma resposta
-
-- **Vale para a mesma fonte com os mesmos parâmetros**, dentro de `reuse_days`.
-- **Só para quem comprou ou para quem lê o caso onde foi comprada.** Ler o contexto não basta: a compra teve uma finalidade.
-- **É sempre oferecida, nunca automática**, com a idade à vista. Um score de 29 dias pode não servir.
-- **Gera uma linha de custo zero**, com a nova finalidade.
-
 ## Dados pessoais
 
-| Dado | Tratamento |
-|---|---|
-| Parâmetros (CPF, CNPJ) | Na compra, só um HMAC com chave do servidor, para achar repetições. Hash simples de CPF se quebra por tentativa |
-| Resposta | Arquivo separado, apagado após `keep_days`. A linha da compra fica |
-| O que foi para o caso | Segue a retenção do caso |
-| Auditoria | Fonte, custo e finalidade, sem parâmetros |
-
-Consequência do HMAC: para saber quem consultou um CPF, o admin digita o CPF e o servidor compara. A lista de compras nunca mostra o documento.
+- **A compra não guarda os parâmetros nem a resposta.** Um CPF consultado fica no sistema interno, encontrado pelo número da compra.
+- **O que alguém adiciona ao caso** vira evidência e segue a retenção do caso.
+- **A auditoria** registra fonte e custo, sem parâmetros. Hoje `query_source` os grava, e isso muda para as fontes pagas.
